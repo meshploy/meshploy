@@ -161,6 +161,7 @@ func Migrate(db *gorm.DB) error {
 
 		// Operations
 		&BackupConfig{},
+		&RestoreCheck{},
 		&SystemBackupConfig{},
 		&NotificationChannel{},
 		&NotificationDelivery{},

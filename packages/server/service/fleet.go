@@ -576,6 +576,28 @@ func (s *FleetService) Report(ctx context.Context) fleet.Report {
 		}
 	}
 
+	// Each database's newest restore check of the past eight days: a week
+	// and a day, so one checked weekly stays proved between its checks, and
+	// an older one proves little about the backups taken since.
+	var checks []db.RestoreCheck
+	q.Where("status <> ? AND started_at > ?", db.RestoreCheckRunning, time.Now().Add(-8*24*time.Hour)).
+		Order("started_at DESC").Find(&checks)
+	seen := map[uuid.UUID]bool{}
+	for _, c := range checks {
+		if seen[c.ServiceID] || !has[c.ServiceID] {
+			continue
+		}
+		seen[c.ServiceID] = true
+		if c.Status == db.RestoreCheckPassed {
+			r.Backups.Proved++
+			if r.Backups.LastProved == nil || (c.FinishedAt != nil && c.FinishedAt.After(*r.Backups.LastProved)) {
+				r.Backups.LastProved = c.FinishedAt
+			}
+		} else {
+			r.Backups.RestoreFailing++
+		}
+	}
+
 	if s.system != nil {
 		if v := s.system.GetVersionInfo(ctx); v.UpdateAvailable {
 			r.UpdateAvailable = v.Latest

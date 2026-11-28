@@ -40,6 +40,10 @@ func TestClickHouseBackupCommands(t *testing.T) {
 	if scratch < 0 || drop < 0 || live < 0 || !(scratch < drop && drop < live) {
 		t.Errorf("restore must prove the file in a scratch database, then drop and restore the live one:\n%s", r)
 	}
+	// A database never backed up has no backups folder for the file.
+	if mk := strings.Index(r, "mkdir -p '/var/lib/clickhouse/backups'"); mk < 0 || mk > strings.Index(r, "cat > ") {
+		t.Errorf("restore must make the backups folder before writing to it:\n%s", r)
+	}
 }
 
 func TestChIdentQuotes(t *testing.T) {

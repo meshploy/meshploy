@@ -511,6 +511,7 @@ var eventCatalogue = []EventDef{
 	{"backup.skipped", "Backup", "Backups not running", "A schedule came round for a database that is stopped, so there was nothing to back up. Sent once, not every night.", ToneWarning, true},
 	{"restore.success", "Backup", "Restore succeeded", "A restore finished and the data is back.", ToneGood, false},
 	{"restore.failed", "Backup", "Restore failed", "A restore did not finish. The service may be holding partial data.", ToneBad, true},
+	{"restore_check.failed", "Backup", "Restore check failed", "A backup was restored into a scratch copy of its database to prove it, and it did not come back. It may not bring the data back when you need it.", ToneBad, true},
 
 	{"member.joined", "Organization", "Member joined", "Someone accepted an invitation and can now sign in to this organization.", ToneWarning, true},
 	{"agent.token_created", "Organization", "Agent token created", "A token was minted for an agent. It can act on this organization until revoked.", ToneWarning, true},

@@ -447,7 +447,12 @@ func restoreCmd(engine db.DatabaseEngine, dbUser, dbName, dbPass string) ([]stri
 		client := fmt.Sprintf("clickhouse-client -u '%s' --password '%s' -q", u, p)
 		run := func(q string) string { return client + " '" + shellEsc(q) + "'" }
 		from := fmt.Sprintf("FROM File('%s')", f)
+		// A database that has never been backed up has no backups folder
+		// yet: a new level's own copy, or a restore check's scratch copy.
+		// The server writes there too, so it is made the data folder's.
+		dir := "mkdir -p '" + clickHouseBackupDir + "' && chown \"$(stat -c %u:%g '" + dbDataPath(db.DatabaseClickHouse) + "')\" '" + clickHouseBackupDir + "'"
 		steps := []string{
+			dir,
 			"cat > '" + path + "'",
 			run("DROP DATABASE IF EXISTS " + chIdent(scratch) + " SYNC"),
 			run(fmt.Sprintf("RESTORE DATABASE %s AS %s %s", clickHouseBackupDB, chIdent(scratch), from)),

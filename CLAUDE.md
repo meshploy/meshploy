@@ -187,7 +187,7 @@ Required in `.env` at the monorepo root:
 
 ---
 
-## packages/db — schema (67 CE tables)
+## packages/db — schema (68 CE tables)
 
 Full schema documented in `packages/db/README.md`. Key groups:
 
@@ -203,7 +203,7 @@ Full schema documented in `packages/db/README.md`. Key groups:
 | Discovery | `ignored_endpoints` |
 | History | `deployments`, `jobs`, `job_runs` |
 | Integrations | `storage_integrations`, `registry_integrations`, `git_integrations`, `dns_providers` |
-| Operations | `backup_configs`, `system_backup_configs`, `fleet_links`, `fleet_people`, `fleet_calls`, `notification_channels`, `notification_deliveries`, `org_email_configs` |
+| Operations | `backup_configs`, `restore_checks`, `system_backup_configs`, `fleet_links`, `fleet_people`, `fleet_calls`, `notification_channels`, `notification_deliveries`, `org_email_configs` |
 | Templates | `templates` |
 | Metrics | `node_metric_samples`, `service_metric_samples` |
 
@@ -297,6 +297,7 @@ packages/server/
 │   ├── deployment.go       # Deployment trigger, rollback, K8s Job lifecycle
 │   ├── backup.go           # Backup schedule, trigger, restore, retention reaper
 │   ├── backup_executor.go  # Backup/restore K8s Job execution
+│   ├── restore_check.go    # Restore checks: the newest backup restored into a scratch copy and counted
 │   ├── notification.go     # Dispatch: Slack, Discord, email, HMAC webhook
 │   ├── email_config.go     # Org SMTP config
 │   ├── variable_group.go   # Variable group CRUD + service attachment

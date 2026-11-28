@@ -1,8 +1,8 @@
 package handler
 
 import (
-	"errors"
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -43,6 +43,7 @@ type UpdateBackupBody struct {
 		RetentionDays *int    `json:"retention_days,omitempty"`
 		PathPrefix    *string `json:"path_prefix,omitempty"`
 		Enabled       *bool   `json:"enabled,omitempty"`
+		RestoreChecks *string `json:"restore_checks,omitempty" enum:"daily,weekly,off" doc:"How often the newest backup is restored into a scratch copy to prove it"`
 	}
 }
 
@@ -145,11 +146,17 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		if err != nil {
 			return nil, huma.Error400BadRequest("invalid ID")
 		}
+		var every *db.RestoreCheckEvery
+		if in.Body.RestoreChecks != nil {
+			e := db.RestoreCheckEvery(*in.Body.RestoreChecks)
+			every = &e
+		}
 		item, err := h.svc.Backups.Update(ctx, id, serviceID, service.UpdateBackupInput{
 			Schedule:      in.Body.Schedule,
 			RetentionDays: in.Body.RetentionDays,
 			PathPrefix:    in.Body.PathPrefix,
 			Enabled:       in.Body.Enabled,
+			RestoreChecks: every,
 		})
 		if err != nil {
 			return nil, err
@@ -257,6 +264,56 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 			return nil, err
 		}
 		return nil, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-restore-checks",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/orgs/{orgId}/projects/{projectId}/services/{serviceId}/restore-checks",
+		Summary:     "A database's restore checks, newest first: its backups restored into a scratch copy and counted",
+		Tags:        []string{tag},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, func(ctx context.Context, in *struct {
+		OrgID     string `path:"orgId"`
+		ProjectID string `path:"projectId"`
+		ServiceID string `path:"serviceId"`
+	}) (*struct{ Body []db.RestoreCheck }, error) {
+		_, _, serviceID, _, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionView, in.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		items, err := h.svc.Backups.RestoreChecks(ctx, serviceID, 30)
+		if err != nil {
+			return nil, err
+		}
+		return &struct{ Body []db.RestoreCheck }{Body: items}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "check-restore",
+		Method:        http.MethodPost,
+		Path:          "/api/v1/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/check",
+		Summary:       "Restore the newest backup into a scratch copy of the database and count it, without touching the database",
+		Tags:          []string{tag},
+		Security:      []map[string][]string{{"bearer": {}}},
+		DefaultStatus: http.StatusAccepted,
+	}, func(ctx context.Context, in *BackupPathInput) (*struct{ Body *db.RestoreCheck }, error) {
+		_, _, serviceID, _, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionDeploy, in.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		id, err := uuid.Parse(in.ID)
+		if err != nil {
+			return nil, huma.Error400BadRequest("invalid ID")
+		}
+		check, err := h.svc.Backups.CheckRestore(ctx, id, serviceID)
+		if errors.Is(err, service.ErrCheckRunning) {
+			return nil, huma.Error409Conflict(err.Error())
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &struct{ Body *db.RestoreCheck }{Body: check}, nil
 	})
 
 	// ── System backup (admin-only) ─────────────────────────────────────────

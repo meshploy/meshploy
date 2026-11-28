@@ -2,9 +2,10 @@ import { MetricTile, ResourceIntro } from "@/components/layout/resource-workbenc
 import { createFileRoute, useParams } from "@tanstack/react-router"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { AlertCircle, Check, HardDrive, Loader2, Plus } from "lucide-react"
+import { AlertCircle, Check, HardDrive, Loader2, Plus, ShieldCheck } from "lucide-react"
 import {
   backups as backupsApi,
+  services as servicesApi,
   storage as storageApi,
   type ApiBackupConfig,
   type ApiStorageIntegration,
@@ -18,7 +19,8 @@ import {
 import { inputCls } from "@/components/services/form-primitives"
 import { BackupCard } from "@/components/backups/backup-card"
 import { RestoreAccordion } from "@/components/backups/restore-accordion"
-import { cn } from "@/lib/utils"
+import { RestoreChecks, heldText } from "@/components/backups/restore-checks"
+import { cn, formatRelativeTime } from "@/lib/utils"
 
 export const Route = createFileRoute("/_app/projects/$id/services/$serviceId/backups")({
   component: ServiceBackupsPage,
@@ -43,13 +45,41 @@ function ServiceBackupsPage() {
     enabled: !!orgId,
   })
 
+  // Polled while a check runs: one takes a minute or more.
+  const { data: checks = [] } = useQuery({
+    queryKey: ["restore-checks", orgId, projectId, serviceId],
+    queryFn: () => backupsApi.restoreChecks(orgId, projectId, serviceId, token),
+    enabled: !!orgId && list.length > 0,
+    refetchInterval: (q) => (q.state.data?.some((c) => c.status === "running") ? 5000 : 60_000),
+  })
+  const engine = useQuery({
+    queryKey: ["database-config", orgId, projectId, serviceId],
+    queryFn: () => servicesApi.getDatabaseConfig(orgId, projectId, serviceId, token),
+    enabled: !!orgId,
+  }).data?.engine
+  const lastDone = checks.find((c) => c.status !== "running")
+  const lastPassed = checks.find((c) => c.status === "passed")
+
   return (
     <div className="console-page space-y-6">
       <ResourceIntro title="Backups" description="Schedule database backups to object storage and restore saved snapshots." action={!showForm && storageList.length > 0 ? <Button size="sm" onClick={() => setShowForm(true)}><Plus className="size-3.5" />Add backup</Button> : undefined} />
       <div className="resource-metrics">
         <MetricTile icon={HardDrive} label="Schedules" value={isLoading ? "…" : list.length} detail="Configured for this database" />
         <MetricTile icon={Check} label="Enabled" value={isLoading ? "…" : list.filter(config => config.enabled).length} detail="Automatic backup schedules" />
-        <MetricTile icon={HardDrive} label="Storage destinations" value={isLoading ? "…" : new Set(list.map(config => config.storage_integration_id)).size} detail="Used by these schedules" />
+        <MetricTile
+          icon={ShieldCheck}
+          label="Last proved"
+          value={isLoading ? "…" : lastPassed ? formatRelativeTime(new Date(lastPassed.finished_at ?? lastPassed.started_at)) : "Never"}
+          detail={
+            lastDone?.status === "failed" ? (
+              <span className="text-destructive">The last restore check failed</span>
+            ) : lastPassed ? (
+              heldText(lastPassed, engine) ?? "Restored into a scratch copy"
+            ) : (
+              "Restored into a scratch copy"
+            )
+          }
+        />
       </div>
 
       {showForm && (
@@ -101,6 +131,7 @@ function ServiceBackupsPage() {
               token={token}
             />
           ))}
+          <RestoreChecks checks={checks} configs={list} engine={engine} orgId={orgId} projectId={projectId} serviceId={serviceId} token={token} />
         </div>
       )}
     </div>

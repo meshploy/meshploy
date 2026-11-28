@@ -8,6 +8,7 @@ type BackupConfig struct {
 	RetentionDays        int    `json:"retention_days"`
 	PathPrefix           string `json:"path_prefix"`
 	Enabled              bool   `json:"enabled"`
+	RestoreChecks        string `json:"restore_checks,omitempty"`
 }
 
 type CreateBackupConfigBody struct {
@@ -22,6 +23,7 @@ type UpdateBackupConfigBody struct {
 	RetentionDays *int    `json:"retention_days,omitempty"`
 	PathPrefix    *string `json:"path_prefix,omitempty"`
 	Enabled       *bool   `json:"enabled,omitempty"`
+	RestoreChecks *string `json:"restore_checks,omitempty"`
 }
 
 type BackupObject struct {

@@ -396,6 +396,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 
 	go backups.StartScheduler(context.Background())
 	go backups.StartRetentionReaper(context.Background())
+	go backups.StartRestoreChecks(context.Background())
 	go deployments.StartRegistryGC(context.Background())
 	// What an API restart left in flight - a build being waited on, a rollout
 	// being watched, a stack rolling out layer by layer - is picked up again

@@ -465,6 +465,28 @@ export const db: Record<string, DemoRecord[]> = {
       last_backup_status: svc.id === seed.demoServiceDb.id ? "success" : null,
     })
   ),
+  // The demo database's backups, proved each night by restoring them into a
+  // scratch copy; one failed early in the week, when its storage was full.
+  restoreChecks: [0, 1, 2, 3, 4].map((day) => {
+    const at = Date.now() - (6 + 24 * day) * 3_600_000
+    const failed = day === 3
+    return record({
+      id: `00000000-0000-0000-0000-000000000${400 + day}`,
+      backup_config_id: "00000000-0000-0000-0000-000000000300",
+      service_id: seed.demoServiceDb.id,
+      key: `backups/demo-db/${new Date(at).toISOString().slice(0, 10)}.sql.gz`,
+      backup_at: new Date(at - 20 * 60_000).toISOString(),
+      bytes: 24_832_000 - day * 180_000,
+      manual: false,
+      status: failed ? "failed" : "passed",
+      started_at: new Date(at).toISOString(),
+      finished_at: new Date(at + 52_000).toISOString(),
+      restore_seconds: failed ? 0 : 38 - day,
+      tables: failed ? null : 14,
+      rows: failed ? null : 182_406 - day * 812,
+      error: failed ? "the restore failed: gzip: stdin: unexpected end of file" : "",
+    })
+  }),
   permissions: [
     record({ user_id: seed.DEMO_MEMBER_ID, resource_type: "service", resource_id: seed.DEMO_SVC_DB, action: "view" }),
   ],

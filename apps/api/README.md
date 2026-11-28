@@ -523,10 +523,12 @@ Verifying a domain, changing its DNS mode or removing one records the new domain
 |---|---|---|---|
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups` | ✓ | List backup configs for a service |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups` | ✓ | Add a backup config for a service |
-| PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}` | ✓ | Update a backup config |
+| PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}` | ✓ | Update a backup config. `restore_checks` (`daily`, `weekly` or `off`) is how often its newest backup is restore-checked |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}` | ✓ | Delete a backup config |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/objects` | ✓ | List restore points for a backup config |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/restore` | ✓ | Restore a database from a backup object |
+| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/check` | ✓ | Restore the newest backup into a scratch copy and count it, without touching the database (409 while one runs) |
+| GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/restore-checks` | ✓ | A database's restore checks, newest first |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/trigger` | ✓ | Manually trigger a backup |
 | GET | `/orgs/{orgId}/system-backup` | ✓ | Get system backup config for an org |
 | PUT | `/orgs/{orgId}/system-backup` | ✓ | Create or update system backup config |

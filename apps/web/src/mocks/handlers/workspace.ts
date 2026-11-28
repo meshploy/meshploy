@@ -1796,6 +1796,28 @@ workspaceHandlers.push(
     )
   ),
   http.post(`${S}/backups/:backupId/restore`, ok),
+  http.get(`${S}/restore-checks`, ({ params }) =>
+    json(
+      db.restoreChecks
+        .filter((c: any) => c.service_id === params.serviceId)
+        .sort((a: any, b: any) => b.started_at.localeCompare(a.started_at))
+    )
+  ),
+  http.post(`${S}/backups/:backupId/check`, ({ params }) => {
+    const b = find("backups", params.backupId)
+    if (!b) return missing()
+    if (db.restoreChecks.some((c: any) => c.backup_config_id === b.id && c.status === "running")) {
+      return json({ detail: "a restore check of this database is already running" }, 409)
+    }
+    const c = record({
+      backup_config_id: b.id, service_id: params.serviceId, key: "demo/backup.sql.gz", backup_at: b.last_backup_at ?? now(),
+      bytes: 24_832_000, manual: true, status: "running", started_at: now(), finished_at: null, restore_seconds: 0, tables: null, rows: null, error: "",
+    })
+    db.restoreChecks.push(c)
+    // A demo check takes a few seconds, not a minute.
+    setTimeout(() => Object.assign(c, { status: "passed", finished_at: now(), restore_seconds: 37, tables: 14, rows: 182_406 }), 6000)
+    return json(c, 202)
+  }),
   http.get(`${O}/system-backup/objects`, () => json([])),
   http.post(`${O}/system-backup/trigger`, ({ request }) => {
     const key = new URL(request.url).pathname.replace(/\/trigger$/, "")
@@ -1853,18 +1875,6 @@ workspaceHandlers.push(
         }))
     )
   )
-)
-// Seed a database backup without implying any external storage is connected.
-db.backups.push(
-  record({
-    service_id: DEMO_SVC_DB,
-    storage_integration_id: db["storage-integrations"][0].id,
-    schedule: "0 2 * * *",
-    retention_days: 7,
-    enabled: true,
-    last_backup_at: now(),
-    last_backup_status: "success",
-  })
 )
 
 // Environment levels. A level is a project row pointing at its production

@@ -1981,12 +1981,68 @@ type BackupConfig struct {
 	Enabled              bool          `gorm:"default:true"             json:"enabled"`
 	LastBackupAt         *time.Time    `json:"last_backup_at"`
 	LastBackupStatus     *BackupStatus `json:"last_backup_status"`
+	// RestoreChecks is how often the newest backup is restored into a
+	// scratch copy to prove it: daily, weekly, or off. A check can always
+	// be asked for.
+	RestoreChecks RestoreCheckEvery `gorm:"not null;default:'daily'" json:"restore_checks"`
 
 	Service            Service            `gorm:"foreignKey:ServiceID"            json:"-"`
 	StorageIntegration StorageIntegration `gorm:"foreignKey:StorageIntegrationID" json:"-"`
 }
 
 func (BackupConfig) TableName() string { return "backup_configs" }
+
+// RestoreCheckEvery is how often a backup config's backups are checked.
+type RestoreCheckEvery string
+
+const (
+	RestoreChecksDaily  RestoreCheckEvery = "daily"
+	RestoreChecksWeekly RestoreCheckEvery = "weekly"
+	RestoreChecksOff    RestoreCheckEvery = "off"
+)
+
+// RestoreCheckStatus is where a restore check is.
+type RestoreCheckStatus string
+
+const (
+	RestoreCheckRunning RestoreCheckStatus = "running"
+	RestoreCheckPassed  RestoreCheckStatus = "passed"
+	RestoreCheckFailed  RestoreCheckStatus = "failed"
+)
+
+// RestoreCheck is one backup restored into a scratch copy of its database
+// and counted, which proves it brings the data back. The copy is thrown away
+// afterwards; the check is kept, so a database shows when its backups were
+// last proved.
+type RestoreCheck struct {
+	Base
+	BackupConfigID uuid.UUID `gorm:"type:uuid;not null;index" json:"backup_config_id"`
+	ServiceID      uuid.UUID `gorm:"type:uuid;not null;index" json:"service_id"`
+	// Key is the backup restored; BackupAt when it was taken, and Bytes its
+	// size in storage.
+	Key      string    `gorm:"not null" json:"key"`
+	BackupAt time.Time `json:"backup_at"`
+	Bytes    int64     `gorm:"not null;default:0" json:"bytes"`
+	// Manual is a check someone asked for; otherwise one taken after a
+	// scheduled backup.
+	Manual     bool               `gorm:"not null;default:false" json:"manual"`
+	Status     RestoreCheckStatus `gorm:"not null" json:"status"`
+	StartedAt  time.Time          `json:"started_at"`
+	FinishedAt *time.Time         `json:"finished_at"`
+	// RestoreSeconds is how long the restore itself took, without starting
+	// the copy.
+	RestoreSeconds int `gorm:"not null;default:0" json:"restore_seconds"`
+	// Tables and Rows are what the restored copy holds: tables and rows,
+	// collections and documents, or for Redis no tables and its keys. Rows
+	// is the database's own estimate for SQL engines. Null when not counted.
+	Tables *int   `json:"tables"`
+	Rows   *int64 `json:"rows"`
+	// Error is why a check failed, in the database's own words where it gave
+	// any.
+	Error string `gorm:"not null;default:''" json:"error"`
+}
+
+func (RestoreCheck) TableName() string { return "restore_checks" }
 
 // VolumeBackupConfig defines an automated backup schedule for a Volume (PVC → S3).
 // At most one config per volume (uniqueIndex on volume_id).

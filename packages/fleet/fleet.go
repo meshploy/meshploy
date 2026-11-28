@@ -329,4 +329,11 @@ type BackupCounts struct {
 	Failing   int `json:"failing"`
 	// Unprotected is databases with no backup schedule.
 	Unprotected int `json:"unprotected"`
+	// Proved is databases whose newest restore check, within a week,
+	// restored their backup; RestoreFailing, those whose newest did not.
+	// LastProved is when the newest passing check ended. An install from
+	// before restore checks sends none of them.
+	Proved         int        `json:"proved,omitempty"`
+	RestoreFailing int        `json:"restore_failing,omitempty"`
+	LastProved     *time.Time `json:"last_proved,omitempty"`
 }

@@ -10,6 +10,8 @@ export interface ApiBackupConfig {
   enabled: boolean
   last_backup_at: string | null
   last_backup_status: "pending" | "running" | "success" | "failed" | "skipped" | null
+  /** How often the newest backup is restored to prove it. */
+  restore_checks?: RestoreCheckEvery
   created_at: string
   updated_at: string
 }
@@ -34,6 +36,26 @@ export interface BackupObject {
   last_modified: string
 }
 
+/** A backup restored into a scratch copy of its database and counted. */
+export interface RestoreCheck {
+  id: string
+  backup_config_id: string
+  service_id: string
+  key: string
+  backup_at: string
+  bytes: number
+  manual: boolean
+  status: "running" | "passed" | "failed"
+  started_at: string
+  finished_at: string | null
+  restore_seconds: number
+  /** Tables or collections; null for Redis, or when not counted. */
+  tables: number | null
+  /** Rows, documents or keys; the database's own estimate for SQL. */
+  rows: number | null
+  error: string
+}
+
 export interface CreateBackupBody {
   storage_integration_id: string
   schedule: string
@@ -41,11 +63,14 @@ export interface CreateBackupBody {
   path_prefix?: string
 }
 
+export type RestoreCheckEvery = "daily" | "weekly" | "off"
+
 export interface UpdateBackupBody {
   schedule?: string
   retention_days?: number
   path_prefix?: string
   enabled?: boolean
+  restore_checks?: RestoreCheckEvery
 }
 
 export const backups = {
@@ -108,6 +133,20 @@ export const backups = {
   triggerSystem: (orgId: string, token: string) =>
     apiFetch<ApiSystemBackupConfig>(
       `/api/v1/orgs/${orgId}/system-backup/trigger`,
+      { method: "POST" },
+      token
+    ),
+
+  restoreChecks: (orgId: string, projectId: string, serviceId: string, token: string) =>
+    apiFetch<RestoreCheck[]>(
+      `/api/v1/orgs/${orgId}/projects/${projectId}/services/${serviceId}/restore-checks`,
+      {},
+      token
+    ),
+
+  checkRestore: (orgId: string, projectId: string, serviceId: string, id: string, token: string) =>
+    apiFetch<RestoreCheck>(
+      `/api/v1/orgs/${orgId}/projects/${projectId}/services/${serviceId}/backups/${id}/check`,
       { method: "POST" },
       token
     ),

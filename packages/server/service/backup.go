@@ -36,6 +36,8 @@ type BackupService struct {
 	// sem caps the number of simultaneously running backup jobs (across both
 	// service and system backups). This bounds API memory and K8s pod CPU.
 	sem chan struct{}
+	// checkMu runs one restore check at a time (restore_check.go).
+	checkMu sync.Mutex
 }
 
 // BackupObject is a single restore point returned by ListObjects.
@@ -59,6 +61,7 @@ type UpdateBackupInput struct {
 	RetentionDays *int
 	PathPrefix    *string
 	Enabled       *bool
+	RestoreChecks *db.RestoreCheckEvery
 }
 
 func (s *BackupService) List(ctx context.Context, serviceID uuid.UUID) ([]db.BackupConfig, error) {
@@ -107,6 +110,9 @@ func (s *BackupService) Update(ctx context.Context, id, serviceID uuid.UUID, in 
 	}
 	if in.Enabled != nil {
 		updates["enabled"] = *in.Enabled
+	}
+	if in.RestoreChecks != nil {
+		updates["restore_checks"] = *in.RestoreChecks
 	}
 	if len(updates) > 0 {
 		if err := s.db.WithContext(ctx).Model(&item).Updates(updates).Error; err != nil {
