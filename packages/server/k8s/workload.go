@@ -2,7 +2,9 @@ package k8s
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strings"
@@ -128,7 +130,7 @@ func ApplyDeployment(ctx context.Context, client kubernetes.Interface, p Workloa
 			Strategy: rolloutStrategy(p),
 			Selector: &metav1.LabelSelector{MatchLabels: labels},
 			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: labels},
+				ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: podAnnotations(p)},
 				Spec:       podSpec,
 			},
 		},
@@ -144,6 +146,26 @@ func ApplyDeployment(ctx context.Context, client kubernetes.Interface, p Workloa
 	}
 	_, err = client.AppsV1().Deployments(p.Namespace).Update(ctx, desired, metav1.UpdateOptions{})
 	return err
+}
+
+// ConfigHashAnnotation is a hash of a workload's config files on its pod
+// template. The files reach the pod from a Secret the template only names, so
+// without it a changed file leaves the template as it was and nothing rolls.
+const ConfigHashAnnotation = "meshploy.com/config-hash"
+
+// podAnnotations are the annotations on a workload's pod template.
+func podAnnotations(p WorkloadParams) map[string]string {
+	if len(p.ConfigFiles) == 0 {
+		return nil
+	}
+	h := sha256.New()
+	for _, f := range p.ConfigFiles {
+		h.Write([]byte(f.Path))
+		h.Write([]byte{0})
+		h.Write([]byte(f.Content))
+		h.Write([]byte{0})
+	}
+	return map[string]string{ConfigHashAnnotation: hex.EncodeToString(h.Sum(nil))[:16]}
 }
 
 // workloadPod is the pod a workload runs, whether a Deployment keeps it up or
@@ -216,8 +238,10 @@ func workloadPod(p WorkloadParams) (map[string]string, corev1.PodSpec) {
 	// starting. subPath places the single file beside what the image ships.
 	//
 	// The trade is that a subPath mount does not receive updates - it is a copy
-	// taken at start - so a changed file reaches a running pod only on re-apply.
-	// Every path that edits or detaches a config file re-applies for that reason.
+	// taken at start - so a changed file reaches a running pod only through new
+	// pods. Every path that edits or detaches a config file re-applies, and the
+	// pod template carries a hash of the files (podAnnotations), so a re-apply
+	// with changed files rolls the pods and one without changes rolls nothing.
 	if len(p.ConfigFiles) > 0 {
 		const cfgVol = "meshploy-config"
 		podVolumes = append(podVolumes, corev1.Volume{
@@ -997,7 +1021,7 @@ func RunOnce(ctx context.Context, client kubernetes.Interface, p WorkloadParams,
 			Labels: map[string]string{"app": p.Name, "managed-by": "meshploy", "meshploy-run-once": "true"}},
 		Spec: batchv1.JobSpec{
 			BackoffLimit: &retries,
-			Template:     corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: podSpec},
+			Template:     corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: podAnnotations(p)}, Spec: podSpec},
 		},
 	}
 	_, err := client.BatchV1().Jobs(p.Namespace).Create(ctx, job, metav1.CreateOptions{})
