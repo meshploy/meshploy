@@ -57,6 +57,7 @@ const TROUBLE: Record<ApiTrouble["kind"], string> = {
   crashing: "Keeps crashing",
   image_pull: "Cannot pull its image",
   cannot_start: "Cannot start",
+  cpu_unsupported: "Needs a newer CPU",
 }
 
 /** depends_on of each compose service, as compose writes it: a list, or a map with conditions. */
@@ -118,7 +119,9 @@ export function buildProjectGraph(input: {
           t.memory_limit ? `limit ${t.memory_limit}` : "", t.message ?? ""].filter(Boolean).join(", "),
         fix: t.kind === "out_of_memory"
           ? { label: "Raise its memory limit", to: svcPage(s.id, "config") }
-          : { label: "Open its logs", to: svcPage(s.id, "logs") },
+          : t.kind === "cpu_unsupported"
+            ? { label: "Change its image or machine", to: svcPage(s.id, "settings") }
+            : { label: "Open its logs", to: svcPage(s.id, "logs") },
       })
     } else if (s.status === "failed") {
       health = "bad"

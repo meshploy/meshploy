@@ -698,6 +698,8 @@ func troubleTitle(name string, t *Trouble) string {
 		return name + " cannot pull its image"
 	case TroubleCannotStart:
 		return name + " cannot start"
+	case TroubleCPU:
+		return name + " needs a newer CPU than its machine has"
 	}
 	return name + " keeps stopping"
 }
@@ -714,7 +716,7 @@ func troubleDetail(t *Trouble) string {
 		}
 	case TroubleCrashing:
 		d += fmt.Sprintf("; exits with code %d", t.ExitCode)
-	case TroubleImagePull, TroubleCannotStart:
+	case TroubleImagePull, TroubleCannotStart, TroubleCPU:
 		if t.Message != "" {
 			d = t.Message
 		}

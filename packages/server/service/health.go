@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +27,10 @@ const (
 	TroubleCannotStart = "cannot_start"  // the container cannot be created: a missing secret, a bad command
 	TroubleOutOfMemory = "out_of_memory" // killed for going over its memory limit
 	TroubleCrashing    = "crashing"      // keeps exiting and being restarted
+	// TroubleCPU is a crash because the image needs a CPU feature the
+	// machine lacks: nothing in the app fixes it, the machine or the image
+	// version does.
+	TroubleCPU = "cpu_unsupported"
 )
 
 const troubleWindow = 30 * time.Minute
@@ -138,9 +144,48 @@ func (s *WorkloadService) Troubles(ctx context.Context, projectID uuid.UUID) (ma
 		if services[i].RunOnce {
 			continue
 		}
-		if t := troubleOf(byApp[s.k8sName(ctx, &services[i])], now); t != nil {
+		pods := byApp[s.k8sName(ctx, &services[i])]
+		if t := troubleOf(pods, now); t != nil {
+			if t.Kind == TroubleCrashing {
+				s.explainCPU(ctx, project.Slug, pods, t)
+			}
 			out[services[i].ID] = t
 		}
 	}
 	return out, nil
+}
+
+// cpuSeen remembers, per pod and restart, which CPU feature its last stop
+// needed ("" for none): a pod that crash-loops for days is read once per
+// restart, not on every page that shows its health.
+var cpuSeen = struct {
+	sync.Mutex
+	m map[string]string
+}{m: map[string]string{}}
+
+// explainCPU turns a crash into TroubleCPU when the container's last lines
+// say its image needs a CPU feature the machine lacks.
+func (s *WorkloadService) explainCPU(ctx context.Context, namespace string, pods []appk8s.PodInfo, t *Trouble) {
+	for _, p := range pods {
+		if p.Restarts == 0 || p.LastExitCode == 0 {
+			continue
+		}
+		key := fmt.Sprintf("%s/%s/%d", namespace, p.Name, p.Restarts)
+		cpuSeen.Lock()
+		feature, ok := cpuSeen.m[key]
+		cpuSeen.Unlock()
+		if !ok {
+			feature = appk8s.MissingCPUFeature(p.LastExitCode, appk8s.LastOutput(ctx, s.k8s, namespace, p.Name, true, 20))
+			cpuSeen.Lock()
+			if len(cpuSeen.m) > 1000 {
+				cpuSeen.m = map[string]string{}
+			}
+			cpuSeen.m[key] = feature
+			cpuSeen.Unlock()
+		}
+		if feature != "" {
+			t.Kind, t.Message = TroubleCPU, appk8s.CPUFeatureMessage(feature, p.NodeName)
+			return
+		}
+	}
 }

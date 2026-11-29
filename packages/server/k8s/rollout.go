@@ -266,6 +266,10 @@ func terminalPodFailure(
 				// one, or nothing started it at all.
 				if t.ExitCode == 0 {
 					extra += ". The app ran and finished instead of staying up: check that its start command runs a server, or set one on the service's Config page"
+				} else if f := MissingCPUFeature(t.ExitCode, LastOutput(ctx, client, namespace, p.Name, true, 20)); f != "" {
+					// The image is built for a newer processor than this
+					// machine's: no change to the app makes it start here.
+					extra = CPUFeatureMessage(f, p.Spec.NodeName)
 				}
 				msg = strings.TrimSpace(msg + " " + extra)
 			}

@@ -92,7 +92,7 @@ export interface ApiPodInfo {
 
 /** Why a service is not staying up, read from its pods; absent when it is fine. */
 export interface ApiTrouble {
-  kind: "out_of_memory" | "crashing" | "image_pull" | "cannot_start"
+  kind: "out_of_memory" | "crashing" | "image_pull" | "cannot_start" | "cpu_unsupported"
   restarts: number
   last_at?: string
   exit_code?: number

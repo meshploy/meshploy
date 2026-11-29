@@ -76,6 +76,7 @@ A service whose container keeps dying can still say "running", because it is res
 - **Out of memory**: it went over its memory limit and was killed. Raise the limit on its Configuration page, under resources, or find what uses more than expected. The default of 512 MB is too little for many apps that load a model or a large dataset.
 - **Keeps stopping**: its process exits and is restarted, with the exit code. Its log says why.
 - **Cannot pull its image**, or **cannot start**: the image name, the registry's credentials, or its configuration needs fixing.
+- **Needs a newer CPU**: the image needs a CPU feature the machine lacks (MySQL 8.4 needs x86-64-v2, MongoDB 5 and later needs AVX). Use a newer machine or an older image version. On a virtual machine, set the CPU type to host.
 
 A restart stops counting once the service has stayed up for two minutes since, so a service that recovered, or restarted only while something it needs was starting, stops being flagged.
 

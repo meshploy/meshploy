@@ -935,6 +935,7 @@ export const workspaceHandlers = [
     const troubleTitle: Record<string, string> = {
       out_of_memory: "keeps running out of memory", crashing: "keeps stopping",
       image_pull: "cannot pull its image", cannot_start: "cannot start",
+      cpu_unsupported: "needs a newer CPU than its machine has",
     }
     for (const [id, t] of Object.entries(troubles)) {
       const s = find("services", id)
