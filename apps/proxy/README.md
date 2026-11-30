@@ -19,6 +19,7 @@ Caddy (TLS) → Proxy (:8081) → WireGuard mesh → K3s worker node
 3. On a cache hit, it creates a `httputil.ReverseProxy` targeting `http://<target_ip>:<target_port>`
 4. The original `Host` is preserved as `X-Forwarded-Host` for host-aware upstreams
 5. A hostname missing from the cache is looked up in the database once and cached, while the database answers; if there is still no route it returns `404`. Upstream errors return `502`
+6. Headers naming who the visitor is signed in as (`X-Meshploy-User-*`, `X-Meshploy-Email`) are dropped from every request before anything else, so an app never receives ones the visitor wrote. Only a gate an edition registers sets them, for a visitor it lets through; with none, an app trusting them gets no identity and can refuse the request
 
 ---
 

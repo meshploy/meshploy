@@ -88,6 +88,7 @@ func NewHandler(c *cache.Cache) *Handler {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	forgetVisitorIdentity(r.Header)
 	hostname := r.Host
 	// Strip port if present (e.g. "app.domain.com:443" → "app.domain.com")
 	if i := strings.IndexByte(hostname, ':'); i != -1 {
@@ -246,6 +247,24 @@ func forwardedRequest(pr *httputil.ProxyRequest, target *url.URL) {
 		proto = "http"
 	}
 	pr.Out.Header.Set("X-Forwarded-Proto", proto)
+}
+
+// Headers naming who a visitor is signed in as are set only by a gate that
+// let the visitor through. Whatever a request arrives with is dropped before
+// any gate runs, so an app that trusts them is never handed an identity the
+// visitor wrote: behind no gate it gets none and can refuse the request.
+const (
+	visitorEmailHeader  = "X-Meshploy-Email"
+	visitorHeaderPrefix = "X-Meshploy-User-"
+)
+
+func forgetVisitorIdentity(h http.Header) {
+	for k := range h {
+		k = http.CanonicalHeaderKey(k)
+		if k == visitorEmailHeader || strings.HasPrefix(k, visitorHeaderPrefix) {
+			h.Del(k)
+		}
+	}
 }
 
 // visitor is who sent the request. Caddy, on this machine's loopback, says who
