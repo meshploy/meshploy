@@ -366,6 +366,13 @@ a {
 .console-shell {
   height: 100dvh;
 }
+/* The console is one screen whose panels scroll inside it. The page under it
+   never scrolls: whatever reaches past the screen (something placed outside
+   the panels, a popup near the bottom edge) would otherwise let the whole
+   layout slide up and leave empty background below it. */
+html:has(.console-shell) {
+  overflow: hidden;
+}
 .console-route {
   min-height: 0;
 }
