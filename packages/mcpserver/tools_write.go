@@ -108,6 +108,29 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 	)
 
 	ms.AddTool(
+		mcp.NewTool("set_env_var",
+			mcp.WithDescription("Set one env var on a service, adding it or changing its value, and keep every other variable as it is. Prefer this to set_env_vars, which replaces the whole set: it needs no other value read or resent. Values are not echoed back."),
+			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
+			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
+			mcp.WithString("key", mcp.Required(), mcp.Description("Variable name")),
+			mcp.WithString("value", mcp.Required(), mcp.Description("Its value, on one line; ${NAME} references another variable")),
+			mcp.WithBoolean("build", mcp.Description("Set a build-time variable instead of a runtime one")),
+		),
+		s.handleSetEnvVar,
+	)
+
+	ms.AddTool(
+		mcp.NewTool("delete_env_var",
+			mcp.WithDescription("DESTRUCTIVE: remove one env var from a service and keep every other variable as it is. Confirm with the user before calling."),
+			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
+			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
+			mcp.WithString("key", mcp.Required(), mcp.Description("Variable name")),
+			mcp.WithBoolean("build", mcp.Description("Remove a build-time variable instead of a runtime one")),
+		),
+		s.handleDeleteEnvVar,
+	)
+
+	ms.AddTool(
 		mcp.NewTool("rollback_deployment",
 			mcp.WithDescription("Roll back a service to a previous deployment. Use list_deployments to find the deployment_id."),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),

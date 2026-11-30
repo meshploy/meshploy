@@ -44,9 +44,10 @@ func (s *srv) registerReadTools(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("get_env_vars",
-			mcp.WithDescription("Get runtime env vars for a service as KEY=VALUE lines."),
+			mcp.WithDescription("Get runtime env vars for a service as KEY=VALUE lines. With keys_only, only their names, one per line: use that to see what is set without reading values such as API keys."),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
+			mcp.WithBoolean("keys_only", mcp.Description("Return the names only, without values")),
 		),
 		s.handleGetEnvVars,
 	)
@@ -80,9 +81,10 @@ func (s *srv) registerReadTools(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("get_build_env_vars",
-			mcp.WithDescription("Get the build-time env vars for a service as KEY=VALUE lines."),
+			mcp.WithDescription("Get the build-time env vars for a service as KEY=VALUE lines. With keys_only, only their names, one per line."),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
+			mcp.WithBoolean("keys_only", mcp.Description("Return the names only, without values")),
 		),
 		s.handleGetBuildEnvVars,
 	)
@@ -243,7 +245,7 @@ func (s *srv) handleGetEnvVars(_ context.Context, req mcp.CallToolRequest) (*mcp
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	return mcp.NewToolResultText(envVars), nil
+	return envResult(envVars, mcp.ParseBoolean(req, "keys_only", false)), nil
 }
 
 func (s *srv) handleListDeployments(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -329,7 +331,7 @@ func (s *srv) handleGetBuildEnvVars(_ context.Context, req mcp.CallToolRequest) 
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	return mcp.NewToolResultText(envVars), nil
+	return envResult(envVars, mcp.ParseBoolean(req, "keys_only", false)), nil
 }
 
 func (s *srv) handleListVariableGroups(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
