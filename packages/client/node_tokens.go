@@ -29,8 +29,21 @@ func (c *Client) GenerateNodeRegistrationToken(orgID string) (*RegistrationToken
 	return decodePtr[RegistrationToken](resp)
 }
 
+// CreateProvisioningToken mints a single-use token for a machine to join with,
+// as the default role (a workload and build node).
 func (c *Client) CreateProvisioningToken(orgID, label string) (*ProvisioningToken, error) {
-	resp, err := c.do("POST", "/api/v1/orgs/"+orgID+"/nodes/provisioning-tokens", map[string]string{"label": label})
+	return c.CreateProvisioningTokenFor(orgID, label, "")
+}
+
+// CreateProvisioningTokenFor mints one for a machine that joins as role:
+// "mesh" for one that only joins the network (a Mac, a Windows machine, a
+// desktop), or a cluster role; empty is the default.
+func (c *Client) CreateProvisioningTokenFor(orgID, label, role string) (*ProvisioningToken, error) {
+	body := map[string]string{"label": label}
+	if role != "" {
+		body["mesh_role"] = role
+	}
+	resp, err := c.do("POST", "/api/v1/orgs/"+orgID+"/node-provisioning-tokens", body)
 	if err != nil {
 		return nil, err
 	}
