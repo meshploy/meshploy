@@ -7,6 +7,7 @@ import { TabBar } from "@/components/layout/tab-bar"
 import { DBExplorer } from "@/components/explorer/db-explorer"
 import { NodeTerminal } from "@/components/terminal/node-terminal"
 import { ServiceTerminal } from "@/components/terminal/service-terminal"
+import { returnHere } from "@/lib/safe-next"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { useTabStore, type SessionTab, type ExplorerPayload, type TerminalPayload, type ServiceTerminalPayload } from "@/store/tab-store"
@@ -17,9 +18,10 @@ import { HelpDrawer } from "@/help/help-drawer"
 import { useHelp } from "@/help/store"
 
 export const Route = createFileRoute("/_app")({
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     const { token } = useAuthStore.getState()
-    if (!token) throw redirect({ to: "/login" })
+    // Signed out: sign in, then come back to the page that was opened.
+    if (!token) throw redirect({ to: "/login", search: { next: returnHere(location.href) } })
 
     // A gateway with no domain cannot run most of the console: every template
     // needs a subdomain, routes need a hostname, and workers join through
