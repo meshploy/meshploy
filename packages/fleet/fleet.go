@@ -307,6 +307,12 @@ type Report struct {
 	Nodes    Count     `json:"nodes"` // online of total
 	Projects int       `json:"projects"`
 	Services Count     `json:"services"` // running of total
+	// ServicesFailing are services that should be running and are not:
+	// crashing, unable to start, or gone from the cluster. One stopped on
+	// purpose, still deploying, or a one-off run that finished is not
+	// failing, so running of total says nothing about trouble and this does.
+	// Nil from an install that does not count it.
+	ServicesFailing *int `json:"services_failing,omitempty"`
 	// Backups: databases and volumes with a schedule, and how many of those
 	// failed their last run.
 	Backups BackupCounts `json:"backups"`

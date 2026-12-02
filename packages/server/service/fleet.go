@@ -551,6 +551,9 @@ func (s *FleetService) Report(ctx context.Context) fleet.Report {
 	r.Services.Total = int(n)
 	q.Model(&db.Service{}).Where("status = ?", db.ServiceRunning).Count(&n)
 	r.Services.N = int(n)
+	q.Model(&db.Service{}).Where("status = ?", db.ServiceFailed).Count(&n)
+	failingServices := int(n)
+	r.ServicesFailing = &failingServices
 
 	var scheduled, failing int64
 	q.Model(&db.BackupConfig{}).Where("enabled").Count(&n)
