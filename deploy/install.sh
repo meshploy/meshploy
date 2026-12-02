@@ -21,6 +21,11 @@ MESHPLOY_CLI="${MESHPLOY_CLI:-/usr/local/bin/meshploy}"
 # Empty = decide interactively. --dns-mode is the only way to reach the
 # self-managed path under --auto, where nothing can be asked.
 DNS_MODE_FLAG=""
+# --domain=<name> is a server install with that domain; --local (or
+# --dns-mode=local) is an install with no domain, on this machine's network.
+# Either answers the one question asked otherwise, so an unattended install
+# never depends on what this machine looks like.
+DOMAIN_FLAG=""
 # Empty = ask, on a worker. Set by `meshploy node install --role`; node init and
 # the console's install command set MESHPLOY_NODE_ROLE instead.
 NODE_ROLE_FLAG=""
@@ -44,11 +49,13 @@ for arg in "$@"; do
     --role=*)    NODE_ROLE_FLAG="${arg#*=}" ;;
     # Prepare this node for sandboxed projects (gVisor) once it is in the cluster.
     --sandbox)   MESHPLOY_SANDBOX=true ;;
+    --local)     DNS_MODE_FLAG="local" ;;
+    --domain=*)  DOMAIN_FLAG="${arg#*=}" ;;
     --dns-mode=*)
       DNS_MODE_FLAG="${arg#*=}"
       case "$DNS_MODE_FLAG" in
-        delegation|ondemand) ;;
-        *) echo "install.sh: --dns-mode must be 'delegation' or 'ondemand', got '${DNS_MODE_FLAG}'" >&2
+        delegation|ondemand|local) ;;
+        *) echo "install.sh: --dns-mode must be 'delegation', 'ondemand' or 'local', got '${DNS_MODE_FLAG}'" >&2
            exit 1 ;;
       esac
       ;;
@@ -530,6 +537,39 @@ existing_edge_detected() {
   return 1
 }
 
+# lan_ip is this machine's address on its local network: the source of its
+# default route, else its first private address on a real interface. Nothing
+# when it has neither.
+lan_ip() {
+  local a
+  a="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit }}')"
+  if [[ -z "$a" ]]; then
+    a="$(ip -4 -o addr show scope global 2>/dev/null \
+      | awk '$2 !~ /^(docker|br-|cni|flannel|veth|meshploy|tailscale|podman|virbr)/ { split($4, x, "/"); print x[1]; exit }')"
+  fi
+  printf '%s' "$a"
+}
+
+# public_iface_ip is a public IPv4 address on one of this machine's own
+# interfaces, or nothing. A cloud VM behind 1:1 NAT has none, which is why the
+# metadata endpoint is asked as well.
+public_iface_ip() {
+  local a
+  for a in $(ip -4 -o addr show scope global 2>/dev/null | awk '{ split($4, x, "/"); print x[1] }'); do
+    case "$a" in
+      10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|169.254.*) ;;
+      100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) ;;
+      *) printf '%s' "$a"; return ;;
+    esac
+  done
+}
+
+# cloud_metadata_answers reports whether a cloud provider's metadata service
+# answers, as it does on every major cloud's VMs and on no home network.
+cloud_metadata_answers() {
+  curl -s -o /dev/null --max-time 1 http://169.254.169.254/ 2>/dev/null
+}
+
 port_in_use() {
   local port="$1"
   if command -v ss &>/dev/null; then
@@ -964,11 +1004,86 @@ if [[ "$NODE_TYPE" == "master" ]]; then
 
   header "Master configuration"
 
+  # ── With a domain, or on this network only? ────────────────────────────────
+  # Flags decide first, then what a previous install recorded; only an
+  # interactive install with neither is asked. What the machine looks like
+  # picks the default answer, never the answer: a cloud VM can have only a
+  # private interface address, and a server with no domain may want local.
+  LOCAL_INSTALL=false
+  _PREV_MODE="$(read_env DNS_MODE)"
+  if [[ "$DNS_MODE_FLAG" == "local" ]]; then
+    LOCAL_INSTALL=true
+  elif [[ -n "$DOMAIN_FLAG" || -n "$DNS_MODE_FLAG" ]]; then
+    LOCAL_INSTALL=false
+  elif [[ -n "$_PREV_MODE" ]]; then
+    [[ "$_PREV_MODE" == "local" ]] && LOCAL_INSTALL=true
+  elif ! $AUTO_MODE; then
+    _SEEN_PUBLIC="$(public_iface_ip)"
+    _SEEN_LAN="$(lan_ip)"
+    _HAS_DOMAIN_DEFAULT="n"
+    if [[ -n "$_SEEN_PUBLIC" ]]; then
+      _SEEN="a public address on this machine (${_SEEN_PUBLIC}), as a server has"
+      _HAS_DOMAIN_DEFAULT="y"
+    elif cloud_metadata_answers; then
+      _SEEN="a cloud provider's metadata service, so this looks like a cloud server"
+      _HAS_DOMAIN_DEFAULT="y"
+    else
+      _SEEN="only private addresses (${_SEEN_LAN:-none}), as a computer at home or in an office has"
+    fi
+    echo
+    echo -e "  Meshploy runs either with a ${BOLD}domain${RESET} you own, reachable from the internet,"
+    echo -e "  or on ${BOLD}this network only${RESET}, at this machine's address, with no domain."
+    echo -e "  A domain can be added later either way."
+    info "Seen: ${_SEEN}."
+    if ask_yn "Do you have a domain to use for this?" "$_HAS_DOMAIN_DEFAULT"; then
+      LOCAL_INSTALL=false
+    else
+      LOCAL_INSTALL=true
+    fi
+  fi
+
+  if $LOCAL_INSTALL; then
+    DNS_MODE="local"
+    PUBLIC_IP=""
+    # Looked up on every run, not kept from the last: a machine whose address
+    # changed (a new DHCP lease, another network) is served where it is now.
+    _WAS_LAN_IP="$(read_env LAN_IP)"
+    LAN_IP="${LAN_IP:-$(lan_ip)}"
+    LAN_IP="${LAN_IP:-$_WAS_LAN_IP}"
+    if [[ -n "$_WAS_LAN_IP" && "$_WAS_LAN_IP" != "$LAN_IP" ]]; then
+      warn "This machine's network address changed from ${_WAS_LAN_IP} to ${LAN_IP}."
+      warn "Machines that joined through the old address rejoin through the new one."
+    fi
+    [[ -n "$LAN_IP" ]] || die "No address on a local network was found. Set LAN_IP to this machine's address and re-run."
+    _HOST="$(hostname -s 2>/dev/null | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' '-' | sed 's/^-*//; s/-*$//')"
+    _HOST="${_HOST:-meshploy}"
+    LAN_NAME="${LAN_NAME:-$(read_env LAN_NAME)}"
+    LAN_NAME="${LAN_NAME:-${_HOST}.local}"
+    LAN_HEADSCALE_PORT="${LAN_HEADSCALE_PORT:-$(read_env LAN_HEADSCALE_PORT)}"
+    LAN_HEADSCALE_PORT="${LAN_HEADSCALE_PORT:-8443}"
+    # The local domain names the platform and apps on the mesh. .internal is
+    # reserved for private use, so it never collides with a real one.
+    DOMAIN="$(read_env DOMAIN)"
+    [[ "$_PREV_MODE" == "local" && -n "$DOMAIN" ]] || DOMAIN="${_HOST}.internal"
+    success "Installing on this network only: ${BOLD}https://${LAN_IP}${RESET} (also ${LAN_NAME})"
+    _ALSO_PUBLIC="$(public_iface_ip)"
+    if [[ -n "$_ALSO_PUBLIC" ]]; then
+      warn "This machine also has a public address (${_ALSO_PUBLIC}). A local install"
+      warn "listens on ${LAN_IP} and the mesh only, never there."
+    fi
+  elif [[ -n "$DOMAIN_FLAG" ]]; then
+    DOMAIN="$DOMAIN_FLAG"
+  fi
+
   # ── Port availability ────────────────────────────────────────────────────────
   # On reinstall our own containers may already hold these ports — skip the check.
   if ! $REINSTALL; then
     _PORT_OK=true
-    for _port in 80 443 53; do
+    _PORTS="80 443 53"
+    # A local install answers DNS on the mesh only, so a resolver on 53 is no
+    # conflict; Headscale takes a port of its own on the LAN.
+    $LOCAL_INSTALL && _PORTS="80 443 ${LAN_HEADSCALE_PORT}"
+    for _port in $_PORTS; do
       if port_in_use "$_port"; then
         _holder=$(ss -tlnp 2>/dev/null | grep -v "127\." | grep ":${_port}[[:space:]]" \
           | grep -oP '"[^"]+"' | head -1 || echo "unknown process")
@@ -1003,17 +1118,24 @@ if [[ "$NODE_TYPE" == "master" ]]; then
   # security group or an upstream appliance is invisible from here, so the
   # console reports what was seen and lets the operator dismiss it.
   if command -v ufw &>/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
-    for _p in 80/tcp 443/tcp 53/tcp 53/udp 3478/udp; do
+    _FW_PORTS="80/tcp 443/tcp 53/tcp 53/udp 3478/udp"
+    # A local install also answers mDNS, for its .local name and its announcement.
+    $LOCAL_INSTALL && _FW_PORTS="80/tcp 443/tcp ${LAN_HEADSCALE_PORT}/tcp 3478/udp 5353/udp"
+    for _p in $_FW_PORTS; do
       ufw status | grep -q "^${_p%%/*}[[:space:]]\|^${_p}[[:space:]]" || \
         ufw allow "$_p" comment "Meshploy" >/dev/null 2>&1
     done
     FIREWALL_STATE="ufw"
-    success "UFW: 80/tcp, 443/tcp, 53 (TCP+UDP), 3478/udp opened"
+    success "UFW: ${_FW_PORTS// /, } opened"
   elif command -v firewall-cmd &>/dev/null && firewall-cmd --state 2>/dev/null | grep -q "running"; then
     firewall-cmd --permanent --add-service=http  >/dev/null 2>&1 || true
     firewall-cmd --permanent --add-service=https >/dev/null 2>&1 || true
     firewall-cmd --permanent --add-service=dns   >/dev/null 2>&1 || true
     firewall-cmd --permanent --add-port=3478/udp >/dev/null 2>&1 || true
+    if $LOCAL_INSTALL; then
+      firewall-cmd --permanent --add-port="${LAN_HEADSCALE_PORT}/tcp" >/dev/null 2>&1 || true
+      firewall-cmd --permanent --add-service=mdns >/dev/null 2>&1 || true
+    fi
     firewall-cmd --reload >/dev/null 2>&1
     FIREWALL_STATE="firewalld"
     success "firewalld: http, https, dns, 3478/udp opened"
@@ -1024,126 +1146,130 @@ if [[ "$NODE_TYPE" == "master" ]]; then
   fi
   FIREWALL_CHECKED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-  # Auto-detect public IP
-  DETECTED_IP="$(curl -4 -fsSL https://ifconfig.me 2>/dev/null || echo "")"
+  # A local install has no domain to ask for, no public address and no DNS
+  # to arrange: everything below is for a server with a domain.
+  if ! $LOCAL_INSTALL; then
+    # Auto-detect public IP
+    DETECTED_IP="$(curl -4 -fsSL https://ifconfig.me 2>/dev/null || echo "")"
 
-  # ── Terminal, or browser? ───────────────────────────────────────────────────
-  # The two questions that follow are the ones most often answered wrongly, and
-  # a terminal cannot tell you that you got them wrong -- it finds out minutes
-  # later, after the answers are already baked into generated config.
-  #
-  # `meshploy setup serve` asks the same questions on a page that can check DNS
-  # live and re-check after a fix, then re-enters this script with --auto. So
-  # both paths run the same installer; only the asking differs.
-  #
-  # Defaults to staying here: pressing Enter must behave as it always has.
-  if ! $AUTO_MODE && [[ -x "$MESHPLOY_CLI" ]]; then
-    echo
-    echo -e "  ${BOLD}Where would you like to answer the setup questions?${RESET}"
-    echo -e "    • ${BOLD}Here${RESET} — the prompts you already know."
-    echo -e "    • ${BOLD}In a browser${RESET} — same questions, but it checks your DNS as"
-    echo -e "      you go and shows the exact records to add. Needs port"
-    echo -e "      ${CYAN}9000${RESET} reachable from wherever your browser is."
-    echo
-    if ask_yn "Continue setup in a browser?" "n"; then
-      # The token gates the installer page. Reuse an existing one so an operator
-      # part-way through setup is not handed a second token that invalidates the
-      # first. Appended, never written over: .env may already hold a previous
-      # install's configuration. Created private: it holds the setup token now
-      # and every secret of the install later.
-      touch .env && chmod 600 .env
-      if [[ -f .env ]] && grep -q '^SETUP_TOKEN=' .env; then
-        SETUP_TOKEN="$(grep -E '^SETUP_TOKEN=' .env | tail -1 | cut -d= -f2-)"
-      else
-        SETUP_TOKEN="ms_$(openssl rand -hex 16)"
-        printf 'SETUP_TOKEN=%s\n' "$SETUP_TOKEN" >> .env
+    # ── Terminal, or browser? ───────────────────────────────────────────────────
+    # The two questions that follow are the ones most often answered wrongly, and
+    # a terminal cannot tell you that you got them wrong -- it finds out minutes
+    # later, after the answers are already baked into generated config.
+    #
+    # `meshploy setup serve` asks the same questions on a page that can check DNS
+    # live and re-check after a fix, then re-enters this script with --auto. So
+    # both paths run the same installer; only the asking differs.
+    #
+    # Defaults to staying here: pressing Enter must behave as it always has.
+    if ! $AUTO_MODE && [[ -z "$DOMAIN_FLAG" && -x "$MESHPLOY_CLI" ]]; then
+      echo
+      echo -e "  ${BOLD}Where would you like to answer the setup questions?${RESET}"
+      echo -e "    • ${BOLD}Here${RESET} — the prompts you already know."
+      echo -e "    • ${BOLD}In a browser${RESET} — same questions, but it checks your DNS as"
+      echo -e "      you go and shows the exact records to add. Needs port"
+      echo -e "      ${CYAN}9000${RESET} reachable from wherever your browser is."
+      echo
+      if ask_yn "Continue setup in a browser?" "n"; then
+        # The token gates the installer page. Reuse an existing one so an operator
+        # part-way through setup is not handed a second token that invalidates the
+        # first. Appended, never written over: .env may already hold a previous
+        # install's configuration. Created private: it holds the setup token now
+        # and every secret of the install later.
+        touch .env && chmod 600 .env
+        if [[ -f .env ]] && grep -q '^SETUP_TOKEN=' .env; then
+          SETUP_TOKEN="$(grep -E '^SETUP_TOKEN=' .env | tail -1 | cut -d= -f2-)"
+        else
+          SETUP_TOKEN="ms_$(openssl rand -hex 16)"
+          printf 'SETUP_TOKEN=%s\n' "$SETUP_TOKEN" >> .env
+        fi
+        grep -q '^PUBLIC_IP=' .env 2>/dev/null || printf 'PUBLIC_IP=%s\n' "$DETECTED_IP" >> .env
+
+        echo
+        hr
+        echo -e "  ${BOLD}Setup token${RESET} — needed to open the page:"
+        echo -e "       ${BOLD}${CYAN}${SETUP_TOKEN}${RESET}"
+        hr
+        # exec, not call: the page re-runs this script with --auto once it has the
+        # answers, and two installers in one process tree would be one too many.
+        exec "$MESHPLOY_CLI" setup serve --public-ip "$DETECTED_IP"
       fi
-      grep -q '^PUBLIC_IP=' .env 2>/dev/null || printf 'PUBLIC_IP=%s\n' "$DETECTED_IP" >> .env
-
-      echo
-      hr
-      echo -e "  ${BOLD}Setup token${RESET} — needed to open the page:"
-      echo -e "       ${BOLD}${CYAN}${SETUP_TOKEN}${RESET}"
-      hr
-      # exec, not call: the page re-runs this script with --auto once it has the
-      # answers, and two installers in one process tree would be one too many.
-      exec "$MESHPLOY_CLI" setup serve --public-ip "$DETECTED_IP"
     fi
-  fi
 
-  ask DOMAIN       "Base domain (e.g. meshploy.example.com)"
-  ask PUBLIC_IP    "Public IP of this server" "$DETECTED_IP"
+    [[ -n "$DOMAIN_FLAG" ]] || ask DOMAIN "Base domain (e.g. meshploy.example.com)"
+    ask PUBLIC_IP    "Public IP of this server" "$DETECTED_IP"
 
-  # ── DNS mode: NS delegation (wildcard DNS-01) vs self-managed (on-demand TLS) ─
-  # Default path delegates ${DOMAIN} to the built-in CoreDNS via an NS record,
-  # yielding one wildcard cert for *.${DOMAIN} through DNS-01. Some providers
-  # (e.g. Hostinger) can't delegate a subdomain by NS at all — for them we offer
-  # on-demand TLS: the user adds a wildcard A record and Caddy issues a cert per
-  # hostname on first request. DNS_MODE flows into .env and the Caddy config.
-  # Precedence: --dns-mode, then the mode recorded by a previous install, then
-  # probe and (interactively) offer the choice.
-  #
-  # Honouring the recorded mode matters: a re-run of a working self-managed
-  # install would otherwise find no NS delegation, fall into the prompt, and on
-  # a bare Enter take the default and restore the delegation Caddyfile --
-  # breaking TLS on a gateway that was serving fine.
-  DNS_MODE_PREV=""
-  if [[ -f .env ]]; then
-    DNS_MODE_PREV="$(grep -E '^DNS_MODE=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)"
-  fi
-  DNS_MODE="${DNS_MODE_FLAG:-${DNS_MODE_PREV:-${DNS_MODE:-delegation}}}"
+    # ── DNS mode: NS delegation (wildcard DNS-01) vs self-managed (on-demand TLS) ─
+    # Default path delegates ${DOMAIN} to the built-in CoreDNS via an NS record,
+    # yielding one wildcard cert for *.${DOMAIN} through DNS-01. Some providers
+    # (e.g. Hostinger) can't delegate a subdomain by NS at all — for them we offer
+    # on-demand TLS: the user adds a wildcard A record and Caddy issues a cert per
+    # hostname on first request. DNS_MODE flows into .env and the Caddy config.
+    # Precedence: --dns-mode, then the mode recorded by a previous install, then
+    # probe and (interactively) offer the choice.
+    #
+    # Honouring the recorded mode matters: a re-run of a working self-managed
+    # install would otherwise find no NS delegation, fall into the prompt, and on
+    # a bare Enter take the default and restore the delegation Caddyfile --
+    # breaking TLS on a gateway that was serving fine.
+    DNS_MODE_PREV=""
+    if [[ -f .env ]]; then
+      DNS_MODE_PREV="$(grep -E '^DNS_MODE=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)"
+    fi
+    DNS_MODE="${DNS_MODE_FLAG:-${DNS_MODE_PREV:-${DNS_MODE:-delegation}}}"
 
-  if [[ -n "$DNS_MODE_FLAG" ]]; then
-    info "DNS mode set by --dns-mode: ${BOLD}${DNS_MODE}${RESET}"
-  elif [[ -n "$DNS_MODE_PREV" ]]; then
-    info "Keeping the DNS mode this server was installed with: ${BOLD}${DNS_MODE}${RESET}"
-    info "Override with ${BOLD}--dns-mode=delegation${RESET} or ${BOLD}--dns-mode=ondemand${RESET}."
-  elif ! $AUTO_MODE; then
-    info "Checking NS delegation for ${DOMAIN}…"
-    _NS_RESULT=""
-    _NS_RESULT="$(ns_lookup "${DOMAIN}" | head -1 || true)"
+    if [[ -n "$DNS_MODE_FLAG" ]]; then
+      info "DNS mode set by --dns-mode: ${BOLD}${DNS_MODE}${RESET}"
+    elif [[ -n "$DNS_MODE_PREV" ]]; then
+      info "Keeping the DNS mode this server was installed with: ${BOLD}${DNS_MODE}${RESET}"
+      info "Override with ${BOLD}--dns-mode=delegation${RESET} or ${BOLD}--dns-mode=ondemand${RESET}."
+    elif ! $AUTO_MODE; then
+      info "Checking NS delegation for ${DOMAIN}…"
+      _NS_RESULT=""
+      _NS_RESULT="$(ns_lookup "${DOMAIN}" | head -1 || true)"
 
-    if [[ -n "$_NS_RESULT" ]]; then
-      success "NS delegation found for ${DOMAIN} → ${_NS_RESULT}"
-      DNS_MODE="delegation"
-    else
-      warn "NS delegation for '${DOMAIN}' isn't visible at 8.8.8.8 yet."
-      echo
-      echo -e "  Your registrar may not have propagated the NS record — or may not"
-      echo -e "  support delegating a subdomain by NS at all (e.g. Hostinger)."
-      echo -e "  Choose how Meshploy should obtain TLS certificates:"
-      echo
-      echo -e "  ${BOLD}1) Keep NS delegation${RESET}  (recommended where your provider supports it)"
-      echo -e "       • One wildcard certificate for ${CYAN}*.${DOMAIN}${RESET} via DNS-01."
-      echo -e "       • Add ${BOLD}two records${RESET} where ${BOLD}${DOMAIN}${RESET}'s parent zone is hosted:"
-      echo -e "             ${CYAN}ns1.${DOMAIN}${RESET}   A    ${CYAN}${PUBLIC_IP}${RESET}"
-      echo -e "             ${CYAN}${DOMAIN}${RESET}       NS   ${CYAN}ns1.${DOMAIN}${RESET}"
-      echo -e "         The A record first: an NS record names a nameserver, so that"
-      echo -e "         name has to resolve before the delegation means anything."
-      echo -e "       • Certificates complete automatically once NS propagates"
-      echo -e "         (minutes to a few hours)."
-      echo
-      echo -e "  ${BOLD}2) Manage your own DNS${RESET}  (works on any provider, including Hostinger)"
-      echo -e "       • No NS delegation. Caddy issues a certificate ${BOLD}per hostname${RESET}"
-      echo -e "         on first request (on-demand TLS)."
-      echo -e "       • Add a ${BOLD}wildcard A record${RESET} at your DNS provider:"
-      echo -e "             ${CYAN}*.${DOMAIN}${RESET}   A   ${PUBLIC_IP}"
-      echo -e "             ${CYAN}${DOMAIN}${RESET}     A   ${PUBLIC_IP}"
-      echo -e "       • Trade-off: a cert per subdomain instead of a single wildcard."
-      echo
-      while true; do
-        printf "  ${BOLD}Select DNS mode${RESET} [${BOLD}1${RESET}/2]: "
-        read -r _DNS_CHOICE
-        case "${_DNS_CHOICE:-1}" in
-          1) DNS_MODE="delegation"
-             warn "Keeping NS delegation — TLS completes once the NS record propagates."
-             break ;;
-          2) DNS_MODE="ondemand"
-             success "On-demand TLS selected. Ensure the wildcard A record above is in place."
-             break ;;
-          *) warn "Please enter 1 or 2." ;;
-        esac
-      done
+      if [[ -n "$_NS_RESULT" ]]; then
+        success "NS delegation found for ${DOMAIN} → ${_NS_RESULT}"
+        DNS_MODE="delegation"
+      else
+        warn "NS delegation for '${DOMAIN}' isn't visible at 8.8.8.8 yet."
+        echo
+        echo -e "  Your registrar may not have propagated the NS record — or may not"
+        echo -e "  support delegating a subdomain by NS at all (e.g. Hostinger)."
+        echo -e "  Choose how Meshploy should obtain TLS certificates:"
+        echo
+        echo -e "  ${BOLD}1) Keep NS delegation${RESET}  (recommended where your provider supports it)"
+        echo -e "       • One wildcard certificate for ${CYAN}*.${DOMAIN}${RESET} via DNS-01."
+        echo -e "       • Add ${BOLD}two records${RESET} where ${BOLD}${DOMAIN}${RESET}'s parent zone is hosted:"
+        echo -e "             ${CYAN}ns1.${DOMAIN}${RESET}   A    ${CYAN}${PUBLIC_IP}${RESET}"
+        echo -e "             ${CYAN}${DOMAIN}${RESET}       NS   ${CYAN}ns1.${DOMAIN}${RESET}"
+        echo -e "         The A record first: an NS record names a nameserver, so that"
+        echo -e "         name has to resolve before the delegation means anything."
+        echo -e "       • Certificates complete automatically once NS propagates"
+        echo -e "         (minutes to a few hours)."
+        echo
+        echo -e "  ${BOLD}2) Manage your own DNS${RESET}  (works on any provider, including Hostinger)"
+        echo -e "       • No NS delegation. Caddy issues a certificate ${BOLD}per hostname${RESET}"
+        echo -e "         on first request (on-demand TLS)."
+        echo -e "       • Add a ${BOLD}wildcard A record${RESET} at your DNS provider:"
+        echo -e "             ${CYAN}*.${DOMAIN}${RESET}   A   ${PUBLIC_IP}"
+        echo -e "             ${CYAN}${DOMAIN}${RESET}     A   ${PUBLIC_IP}"
+        echo -e "       • Trade-off: a cert per subdomain instead of a single wildcard."
+        echo
+        while true; do
+          printf "  ${BOLD}Select DNS mode${RESET} [${BOLD}1${RESET}/2]: "
+          read -r _DNS_CHOICE
+          case "${_DNS_CHOICE:-1}" in
+            1) DNS_MODE="delegation"
+               warn "Keeping NS delegation — TLS completes once the NS record propagates."
+               break ;;
+            2) DNS_MODE="ondemand"
+               success "On-demand TLS selected. Ensure the wildcard A record above is in place."
+               break ;;
+            *) warn "Please enter 1 or 2." ;;
+          esac
+        done
+      fi
     fi
   fi
 
@@ -1192,21 +1318,37 @@ if [[ "$NODE_TYPE" == "master" ]]; then
     info "Auto-generated JWT_SECRET and ENCRYPTION_KEY."
   fi
 
+  # Where the platform is reached. A local install has one address, its LAN
+  # one, with the API under /api and Headscale on a port of its own; the
+  # names on its local domain answer on the mesh only.
+  if $LOCAL_INSTALL; then
+    CONSOLE_URL="https://${LAN_IP}"
+    API_URL="https://${LAN_IP}"
+    HEADSCALE_PUBLIC_URL="https://${LAN_IP}:${LAN_HEADSCALE_PORT}"
+  else
+    CONSOLE_URL="https://console.${DOMAIN}"
+    API_URL="https://api.${DOMAIN}"
+    HEADSCALE_PUBLIC_URL="https://headscale.${DOMAIN}"
+  fi
+
   echo
   hr
   echo -e "  ${BOLD}Summary${RESET}"
   hr
   echo -e "  Domain         ${CYAN}${DOMAIN}${RESET}"
-  if [[ "$DNS_MODE" == "ondemand" ]]; then
+  if $LOCAL_INSTALL; then
+    echo -e "  DNS mode       ${CYAN}local${RESET} (this network only, certificates from this machine's own authority)"
+    echo -e "  LAN address    ${CYAN}${LAN_IP}${RESET} (also ${LAN_NAME})"
+  elif [[ "$DNS_MODE" == "ondemand" ]]; then
     echo -e "  DNS mode       ${CYAN}on-demand TLS${RESET} (wildcard A record: *.${DOMAIN} → ${PUBLIC_IP})"
   else
     echo -e "  DNS mode       ${CYAN}NS delegation${RESET} (wildcard DNS-01)"
   fi
-  echo -e "  Public IP      ${CYAN}${PUBLIC_IP}${RESET}"
+  $LOCAL_INSTALL || echo -e "  Public IP      ${CYAN}${PUBLIC_IP}${RESET}"
   echo -e "  Mesh IP        ${CYAN}${MESH_IP}${RESET}"
-  echo -e "  Headscale URL  ${CYAN}https://headscale.${DOMAIN}${RESET}"
-  echo -e "  API URL        ${CYAN}https://api.${DOMAIN}${RESET}"
-  echo -e "  Dashboard URL  ${CYAN}https://console.${DOMAIN}${RESET}"
+  echo -e "  Headscale URL  ${CYAN}${HEADSCALE_PUBLIC_URL}${RESET}"
+  echo -e "  API URL        ${CYAN}${API_URL}${RESET}"
+  echo -e "  Dashboard URL  ${CYAN}${CONSOLE_URL}${RESET}"
   hr
   echo
   if ! ask_yn "Proceed with this configuration?"; then
@@ -1394,8 +1536,8 @@ REGEOF
     set_env JWT_SECRET          "${JWT_SECRET}"
     set_env ENCRYPTION_KEY      "${ENCRYPTION_KEY}"
     set_env SETUP_TOKEN         "${SETUP_TOKEN}"
-    set_env API_BASE_URL        "https://api.${DOMAIN}"
-    set_env FRONTEND_URL        "https://console.${DOMAIN}"
+    set_env API_BASE_URL        "${API_URL}"
+    set_env FRONTEND_URL        "${CONSOLE_URL}"
     set_env K3S_TOKEN           "${K3S_TOKEN}"
     set_env CONTAINER_RUNTIME   "${CONTAINER_RUNTIME}"
     set_env HOST_GATEWAY_IP     "${HOST_GATEWAY_IP}"
@@ -1415,6 +1557,12 @@ REGEOF
     fi
     # Added, never overwritten: it is filled in by hand after the first start.
     grep -q '^HEADSCALE_API_KEY=' .env || set_env HEADSCALE_API_KEY ""
+    if $LOCAL_INSTALL; then
+      set_env LAN_IP             "${LAN_IP}"
+      set_env LAN_NAME           "${LAN_NAME}"
+      set_env LAN_HEADSCALE_PORT "${LAN_HEADSCALE_PORT}"
+      set_env PLATFORM_URLS      "console=${CONSOLE_URL},api=${API_URL},headscale=${HEADSCALE_PUBLIC_URL}"
+    fi
     chmod 600 .env
     success ".env updated (keys this installer does not set were left alone)"
   else
@@ -1433,8 +1581,8 @@ POSTGRES_USER=meshploy
 JWT_SECRET=${JWT_SECRET}
 ENCRYPTION_KEY=${ENCRYPTION_KEY}
 SETUP_TOKEN=${SETUP_TOKEN}
-API_BASE_URL=https://api.${DOMAIN}
-FRONTEND_URL=https://console.${DOMAIN}
+API_BASE_URL=${API_URL}
+FRONTEND_URL=${CONSOLE_URL}
 K3S_TOKEN=${K3S_TOKEN}
 CONTAINER_RUNTIME=${CONTAINER_RUNTIME}
 HOST_GATEWAY_IP=${HOST_GATEWAY_IP}
@@ -1452,6 +1600,17 @@ POSTGRES_HOST_PORT=${POSTGRES_HOST_PORT}
 # Fill in after first start: $COMPOSE_CMD exec headscale headscale apikeys create
 HEADSCALE_API_KEY=
 ENVEOF
+  if $LOCAL_INSTALL; then
+    # A local install is reached at its LAN address: the console there, the API
+    # under /api, Headscale on a port of its own. The edge serves them while a
+    # domain is local; PLATFORM_URLS hands them to machines that join.
+    cat >> .env <<ENVEOF
+LAN_IP=${LAN_IP}
+LAN_NAME=${LAN_NAME}
+LAN_HEADSCALE_PORT=${LAN_HEADSCALE_PORT}
+PLATFORM_URLS=console=${CONSOLE_URL},api=${API_URL},headscale=${HEADSCALE_PUBLIC_URL}
+ENVEOF
+  fi
   # Every secret of the install is in here: the database password, the JWT
   # and encryption keys, the setup token. Readable by root alone.
   chmod 600 .env
@@ -1715,6 +1874,85 @@ NPEOF
     success "CoreDNS and Caddy started"
   fi
 
+  # ── This machine trusts its own certificate authority ─────────────────────────
+  # A local install's certificates come from Caddy's own authority, and the
+  # mesh's relay (DERP) always checks TLS against the system store: without
+  # this the gateway's own mesh daemon cannot use the relay it serves. The
+  # authority is also kept beside the install, where the console and the join
+  # scripts hand it to other machines.
+  if $LOCAL_INSTALL && [[ "$EDGE_DEFERRED" != "true" ]]; then
+    _CA=""
+    for _i in $(seq 1 30); do
+      _CA="$($COMPOSE_CMD exec -T caddy cat /data/caddy/pki/authorities/local/root.crt 2>/dev/null || true)"
+      [[ "$_CA" == *"BEGIN CERTIFICATE"* ]] && break
+      _CA=""
+      sleep 1
+    done
+    if [[ -z "$_CA" ]]; then
+      warn "Caddy's certificate authority was not ready, so this machine does not trust it yet."
+      warn "Re-run the installer, or trust caddy's root.crt by hand."
+    else
+      printf '%s\n' "$_CA" > local-ca.crt
+      chmod 644 local-ca.crt
+      if [[ -d /usr/local/share/ca-certificates ]] && command -v update-ca-certificates &>/dev/null; then
+        cp local-ca.crt /usr/local/share/ca-certificates/meshploy-local.crt
+        update-ca-certificates >/dev/null 2>&1 || true
+      elif [[ -d /etc/pki/ca-trust/source/anchors ]] && command -v update-ca-trust &>/dev/null; then
+        cp local-ca.crt /etc/pki/ca-trust/source/anchors/meshploy-local.crt
+        update-ca-trust >/dev/null 2>&1 || true
+      else
+        warn "No system certificate store found to add Meshploy's authority to."
+      fi
+      # A mesh daemon reads the store once, when it starts.
+      if systemctl is-active --quiet meshploy-tailscaled 2>/dev/null; then
+        systemctl restart meshploy-tailscaled
+      elif systemctl is-active --quiet tailscaled 2>/dev/null; then
+        systemctl restart tailscaled
+      fi
+      success "This machine trusts its own certificate authority ($(pwd)/local-ca.crt)"
+    fi
+
+    # ── Announced on the network ──────────────────────────────────────────────
+    # avahi answers ${LAN_NAME} and announces the install as _meshploy._tcp, so
+    # the desktop app finds it with nobody typing an address. The announcement
+    # carries the authority's fingerprint: a device fetches the authority from
+    # /meshploy-ca.crt and trusts it only when the two match.
+    if ! command -v avahi-daemon &>/dev/null; then
+      if command -v apt-get &>/dev/null; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq avahi-daemon >/dev/null 2>&1 || true
+      elif command -v dnf &>/dev/null; then
+        dnf install -y -q avahi >/dev/null 2>&1 || true
+      fi
+    fi
+    if command -v avahi-daemon &>/dev/null && [[ -f local-ca.crt ]]; then
+      _CA_FP="$(openssl x509 -in local-ca.crt -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+      mkdir -p /etc/avahi/services
+      cat > /etc/avahi/services/meshploy.service <<AVAHIEOF
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- Written by Meshploy's installer: this machine's local install. -->
+<service-group>
+  <name replace-wildcards="yes">Meshploy on %h</name>
+  <service>
+    <type>_meshploy._tcp</type>
+    <port>443</port>
+    <txt-record>v=1</txt-record>
+    <txt-record>console=${CONSOLE_URL}</txt-record>
+    <txt-record>api=${API_URL}</txt-record>
+    <txt-record>headscale=${HEADSCALE_PUBLIC_URL}</txt-record>
+    <txt-record>ca=sha256:${_CA_FP}</txt-record>
+  </service>
+</service-group>
+AVAHIEOF
+      systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
+      systemctl reload avahi-daemon >/dev/null 2>&1 || systemctl restart avahi-daemon >/dev/null 2>&1 || true
+      success "Announced on this network as ${LAN_NAME} (_meshploy._tcp)"
+    else
+      warn "avahi is not available, so ${LAN_NAME} does not resolve and the desktop app"
+      warn "will not find this install by itself: add it by its address, ${CONSOLE_URL}."
+    fi
+  fi
+
   # ── Upgrades from the console ───────────────────────────────────────────────
   # Lets the console upgrade the server: the API only ever queues the request,
   # and the host agent, which this also starts, runs it. Idempotent.
@@ -1828,9 +2066,10 @@ NEUNIT
     echo -e "      ${CYAN}https://console.${DOMAIN}${RESET}  ${CYAN}https://api.${DOMAIN}${RESET}  ${CYAN}https://headscale.${DOMAIN}${RESET}"
   else
     echo -e "  ${BOLD}Service URLs${RESET}"
-    echo -e "    Dashboard   ${CYAN}https://console.${DOMAIN}${RESET}"
-    echo -e "    API         ${CYAN}https://api.${DOMAIN}${RESET}"
-    echo -e "    Headscale   ${CYAN}https://headscale.${DOMAIN}${RESET}"
+    echo -e "    Dashboard   ${CYAN}${CONSOLE_URL}${RESET}"
+    $LOCAL_INSTALL && echo -e "                (also ${CYAN}https://${LAN_NAME}${RESET}, where this network resolves .local names)"
+    echo -e "    API         ${CYAN}${API_URL}${RESET}"
+    echo -e "    Headscale   ${CYAN}${HEADSCALE_PUBLIC_URL}${RESET}"
   fi
   echo
   # Shown once, and only while the server has no owner. The first account to
@@ -1841,7 +2080,7 @@ NEUNIT
   echo -e "       ${BOLD}${CYAN}${SETUP_TOKEN}${RESET}"
   # The same token in a link that opens the form filled in. It rides in the
   # fragment, which a browser never sends, so it reaches no server log.
-  _REGISTER_AT="https://console.${DOMAIN}"
+  _REGISTER_AT="${CONSOLE_URL}"
   $EDGE_DEFERRED && _REGISTER_AT="http://localhost:5173"
   echo -e "    Or open the form with it filled in:"
   echo -e "       ${CYAN}${_REGISTER_AT}/register#setup_token=${SETUP_TOKEN}${RESET}"
@@ -1870,6 +2109,14 @@ NEUNIT
     echo -e "    4. Hand over the ports:       ${BOLD}sudo meshploy migrate dokploy cutover${RESET}"
     echo -e "       or take them before the groups move: ${BOLD}cutover --edge-first${RESET}"
     echo -e "    Anything can be put back:     ${BOLD}sudo meshploy migrate dokploy rollback${RESET}"
+  elif $LOCAL_INSTALL; then
+    echo -e "    1. Open ${CYAN}${CONSOLE_URL}${RESET} from a machine on this network. It warns about"
+    echo -e "       the certificate until that machine trusts this one's authority:"
+    echo -e "         ${BOLD}$(pwd)/local-ca.crt${RESET}"
+    echo -e "    2. This install is reached on this network only. To reach it from"
+    echo -e "       anywhere, add a domain you own in the console, or link it to a"
+    echo -e "       Meshploy account."
+    echo -e "    3. Check mesh:  meshploy mesh status"
   elif [[ "$DNS_MODE" == "ondemand" ]]; then
     echo -e "    1. Add these records at your DNS provider:"
     echo -e "         ${CYAN}*.${DOMAIN}${RESET}   A   ${PUBLIC_IP}"
@@ -1897,7 +2144,10 @@ NEUNIT
   TLS_OK=0
   TLS_SKIPPED=0
   TLS_LAST_ERR=""
-  if [[ "$EDGE_DEFERRED" == "true" ]]; then
+  if $LOCAL_INSTALL; then
+    # Caddy signs these itself, at once; there is no authority to wait on.
+    TLS_SKIPPED=1
+  elif [[ "$EDGE_DEFERRED" == "true" ]]; then
     # Nothing to wait for: Meshploy's Caddy is not running, and every
     # certificate on this server still belongs to the platform holding the
     # ports. Cutover carries them across.
@@ -1987,6 +2237,8 @@ NEUNIT
     warn "Monitor: $COMPOSE_CMD logs -f caddy"
   elif [[ "$EDGE_DEFERRED" == "true" ]]; then
     : # already said, and Caddy is not running to have logs worth watching
+  elif $LOCAL_INSTALL; then
+    : # certificates from this machine's own authority, issued at start
   elif [[ $TLS_SKIPPED -eq 1 ]]; then
     warn "Skipped the certificate wait. Monitor: $COMPOSE_CMD logs -f caddy"
   else

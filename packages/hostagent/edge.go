@@ -33,9 +33,9 @@ type EdgeDomain struct {
 	// InternalSubdomain is the label the mesh-only zone hangs off, "internal"
 	// unless the domain says otherwise.
 	InternalSubdomain string `json:"internal_subdomain"`
-	// DNSMode is "delegation" or "ondemand". It decides how this domain's
-	// certificates are obtained, and it is per domain: a gateway can serve one
-	// of each.
+	// DNSMode is "delegation", "ondemand" or "local". It decides how this
+	// domain's certificates are obtained, and it is per domain: a gateway can
+	// serve one of each.
 	DNSMode string `json:"dns_mode"`
 	// Primary marks the domain whose platform subdomains actually serve -
 	// console, api, headscale. Exactly one is expected.
@@ -76,10 +76,63 @@ func (d EdgeDomain) Platform() bool { return d.Primary || d.ServesPlatform }
 
 // DNS modes a domain can be arranged in. The strings match db.DNSMode; this
 // package has no database dependency, so they are repeated rather than imported.
+//
+// A local domain is a private name no public DNS knows (meshbox.internal): it
+// is answered on the mesh alone and every certificate under it comes from
+// Caddy's own authority, so an install with no domain and no public IP still
+// has names for its platform and its apps. It needs the snapshot's LAN entry.
 const (
 	EdgeDNSDelegation = "delegation"
 	EdgeDNSOnDemand   = "ondemand"
+	EdgeDNSLocal      = "local"
 )
+
+// EdgeLAN is how a local install is reached before anything has joined its
+// mesh: an address on the local network, and the name it announces there.
+// The console and Headscale are served on it with certificates from Caddy's
+// own authority; a machine joins the mesh through it, so it is Headscale's
+// URL while the primary domain is local.
+type EdgeLAN struct {
+	// IP is the machine's address on the local network.
+	IP string `json:"ip"`
+	// Name is what it announces over mDNS, such as meshbox.local. Optional:
+	// the address alone serves.
+	Name string `json:"name,omitempty"`
+	// HeadscalePort is where Headscale answers on that address, beside the
+	// console on 443. Zero is 8443.
+	HeadscalePort int `json:"headscale_port,omitempty"`
+}
+
+// EdgeLANFrom is the LAN entry an install recorded (LAN_IP, LAN_NAME,
+// LAN_HEADSCALE_PORT in its .env), read through get; nil when it recorded no
+// address. The API and the CLI's --from-env both read it, so they agree.
+func EdgeLANFrom(get func(string) string) *EdgeLAN {
+	ip := strings.TrimSpace(get("LAN_IP"))
+	if ip == "" {
+		return nil
+	}
+	port, _ := strconv.Atoi(strings.TrimSpace(get("LAN_HEADSCALE_PORT")))
+	return &EdgeLAN{IP: ip, Name: strings.TrimSpace(get("LAN_NAME")), HeadscalePort: port}
+}
+
+// HasLocal reports whether any of the snapshot's domains is local, which is
+// when it needs a LAN entry.
+func (s EdgeSnapshot) HasLocal() bool {
+	for _, d := range s.Domains {
+		if d.DNSMode == EdgeDNSLocal {
+			return true
+		}
+	}
+	return false
+}
+
+// HeadscalePortOrDefault is HeadscalePort, or 8443.
+func (l EdgeLAN) HeadscalePortOrDefault() int {
+	if l.HeadscalePort > 0 {
+		return l.HeadscalePort
+	}
+	return 8443
+}
 
 // EdgeSnapshot is the generator's only input.
 type EdgeSnapshot struct {
@@ -122,6 +175,24 @@ type EdgeSnapshot struct {
 	// set exactly when PlatformElsewhere is: Caddy asks it before issuing a
 	// certificate on demand, as a gateway asks its own API on the loopback.
 	PlatformAPI string `json:"platform_api,omitempty"`
+	// LAN is the local network entry of an install with a local domain:
+	// required exactly when one of its domains is local.
+	LAN *EdgeLAN `json:"lan,omitempty"`
+}
+
+// LocalOnly reports whether every domain is local: an install with no public
+// name at all, which must listen on nothing but the local network, the mesh
+// and the loopback, and asks no public certificate authority for anything.
+func (s EdgeSnapshot) LocalOnly() bool {
+	if len(s.Domains) == 0 {
+		return false
+	}
+	for _, d := range s.Domains {
+		if d.DNSMode != EdgeDNSLocal {
+			return false
+		}
+	}
+	return true
 }
 
 // ProxyPortOrDefault is ProxyPort, or 8081.
@@ -205,10 +276,16 @@ func (s EdgeSnapshot) Validate() error {
 	if len(s.Domains) == 0 {
 		return errors.New("edge snapshot names no domains")
 	}
-	if s.PublicIP == "" || s.MeshIP == "" {
-		return errors.New("edge snapshot is missing the public or mesh address")
+	if s.MeshIP == "" {
+		return errors.New("edge snapshot is missing the mesh address")
+	}
+	// A local-only install has no public address: nothing it serves is
+	// answered from the internet.
+	if s.PublicIP == "" && !s.LocalOnly() {
+		return errors.New("edge snapshot is missing the public address")
 	}
 	primaries := 0
+	hasLocal := false
 	seen := map[string]bool{}
 	for _, d := range s.Domains {
 		if err := validEdgeName(d.BaseDomain); err != nil {
@@ -225,7 +302,11 @@ func (s EdgeSnapshot) Validate() error {
 		if strings.Contains(d.InternalSubdomain, ".") {
 			return fmt.Errorf("internal subdomain %q must be a single label", d.InternalSubdomain)
 		}
-		if d.DNSMode != EdgeDNSDelegation && d.DNSMode != EdgeDNSOnDemand {
+		switch d.DNSMode {
+		case EdgeDNSDelegation, EdgeDNSOnDemand:
+		case EdgeDNSLocal:
+			hasLocal = true
+		default:
 			return fmt.Errorf("domain %s: unknown DNS mode %q", d.BaseDomain, d.DNSMode)
 		}
 		if p := d.DNSProvider; p != nil {
@@ -256,6 +337,17 @@ func (s EdgeSnapshot) Validate() error {
 	}
 	if primaries != 1 {
 		return fmt.Errorf("edge snapshot names %d primary domains, want exactly 1", primaries)
+	}
+	if hasLocal != (s.LAN != nil) {
+		return errors.New("edge snapshot names a LAN entry exactly when one of its domains is local")
+	}
+	if s.LAN != nil {
+		if err := s.LAN.validate(); err != nil {
+			return fmt.Errorf("LAN entry: %w", err)
+		}
+		if s.PlatformElsewhere {
+			return errors.New("a local install runs its platform on the same machine")
+		}
 	}
 	for _, n := range s.ConsoleNames {
 		// Written into the Caddyfile and the zones as it is: one plain label,
@@ -304,6 +396,27 @@ func (s EdgeSnapshot) Validate() error {
 		if err := validPlatformAPI(s.PlatformAPI); err != nil {
 			return fmt.Errorf("platform API %q: %w", s.PlatformAPI, err)
 		}
+	}
+	return nil
+}
+
+// validate checks what is written into the Caddyfile and Headscale's URL as
+// it is: an IPv4 address, a .local name and a port that is neither 80 nor 443.
+func (l EdgeLAN) validate() error {
+	ip := net.ParseIP(l.IP)
+	if ip == nil || ip.To4() == nil {
+		return fmt.Errorf("address %q is not an IPv4 address", l.IP)
+	}
+	if l.Name != "" {
+		if err := validEdgeName(l.Name); err != nil {
+			return fmt.Errorf("name %q: %w", l.Name, err)
+		}
+		if !strings.HasSuffix(l.Name, ".local") {
+			return fmt.Errorf("name %q is not a .local name", l.Name)
+		}
+	}
+	if p := l.HeadscalePort; p != 0 && (p < 1 || p > 65535 || p == 80 || p == 443) {
+		return fmt.Errorf("Headscale port %d is not usable", p)
 	}
 	return nil
 }

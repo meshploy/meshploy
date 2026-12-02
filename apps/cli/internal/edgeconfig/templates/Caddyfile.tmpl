@@ -23,6 +23,16 @@
 # reads it, under secrets/, which only root can read.
 
 {
+{{- if .LocalOnly }}
+    # Every domain here is local: listen on the local network, the mesh and
+    # the loopback, never on whatever else this machine is connected to.
+    default_bind {{ .LAN.IP }} {{ .MeshIP }} 127.0.0.1
+{{- end }}
+{{- if .LAN }}
+    # A browser that opens the bare address sends no server name; it gets the
+    # certificate for the address.
+    default_sni {{ .LAN.IP }}
+{{- end }}
 {{- if .ACMEEmail }}
     # Two issuers, tried in order for every certificate: Let's Encrypt, then
     # ZeroSSL when Let's Encrypt fails or rate-limits. Global, so each site's
@@ -116,7 +126,7 @@
 # in it fails the config outright rather than at the first request.
 import conf.d/*.caddy
 {{ range .Domains }}
-# ═══ {{ .BaseDomain }} - {{ if eq .DNSMode "delegation" }}NS delegation{{ else if .DNSProvider }}on-demand, records through {{ .DNSProvider.Kind }}{{ else }}on-demand TLS{{ end }}{{ if .Primary }}, primary{{ else if .ServesPlatform }}, former primary{{ end }} ═══
+# ═══ {{ .BaseDomain }} - {{ if eq .DNSMode "delegation" }}NS delegation{{ else if eq .DNSMode "local" }}local, answered on the mesh, Caddy's own certificates{{ else if .DNSProvider }}on-demand, records through {{ .DNSProvider.Kind }}{{ else }}on-demand TLS{{ end }}{{ if .Primary }}, primary{{ else if .ServesPlatform }}, former primary{{ end }} ═══
 {{ if and (not .Primary) .ServesPlatform }}
 # No longer primary, and still serving the platform's names: this console may
 # be the one in use, and workers joined the mesh through this headscale name.
@@ -203,6 +213,10 @@ console.{{ .BaseDomain }}{{ $base := .BaseDomain }}{{ range $.ConsoleNames }}, {
             zone_file_path /etc/coredns/zones/_acme-challenge.{{ .BaseDomain }}
         }
     }
+{{- else if eq .DNSMode "local" }}
+    # No public certificate authority can see this name. One wildcard
+    # certificate from Caddy's own authority.
+    tls internal
 {{- else if .DNSProvider }}
     # One wildcard certificate by DNS-01, written through the provider.
 {{- template "provider_tls" . }}
@@ -243,6 +257,54 @@ console.{{ .BaseDomain }}{{ $base := .BaseDomain }}{{ range $.ConsoleNames }}, {
     reverse_proxy 127.0.0.1:{{ $.ProxyPort }}
 }
 {{ end }}
+{{- if and .LAN (not .PlatformElsewhere) }}
+(local_ca) {
+    handle /meshploy-ca.crt {
+        root * /data/caddy/pki/authorities/local
+        rewrite * /root.crt
+        header Content-Type application/x-x509-ca-cert
+        header Content-Disposition "attachment; filename=meshploy-ca.crt"
+        file_server
+    }
+}
+
+# ═══ The local network: {{ if .LAN.Name }}{{ .LAN.Name }}, {{ end }}{{ .LAN.IP }} ═══
+#
+# How this install is reached before anything has joined its mesh. Caddy's own
+# authority signs both; a device trusts it once, and until then it warns.
+
+# ── The authority, for a device to trust it ──────────────────────────────────
+# Its own certificate, at one path, over plain HTTP as well: a device that does
+# not trust the authority yet can fetch it without a warning. Everything else
+# on plain HTTP goes to HTTPS. A device compares its fingerprint with the one
+# the console and the network announcement show before trusting it.
+http://{{ .LAN.IP }}{{ if .LAN.Name }}, http://{{ .LAN.Name }}{{ end }} {
+    bind {{ .LAN.IP }} {{ .MeshIP }} 127.0.0.1
+    import local_ca
+    handle {
+        redir https://{host}{uri} 308
+    }
+}
+
+# ── Meshploy console ─────────────────────────────────────────────────────────
+https://{{ .LAN.IP }}{{ if .LAN.Name }}, https://{{ .LAN.Name }}{{ end }} {
+    bind {{ .LAN.IP }} {{ .MeshIP }} 127.0.0.1
+    tls internal
+    import local_ca
+    import console_site
+}
+
+# ── Headscale control plane ──────────────────────────────────────────────────
+# Its own port: it answers at the root of its URL, and some of its paths are
+# the console's too. A machine joins through here, and the mesh's own relay
+# (DERP) is served here as well.
+https://{{ .LAN.IP }}:{{ .LANHeadscalePort }}{{ if .LAN.Name }}, https://{{ .LAN.Name }}:{{ .LANHeadscalePort }}{{ end }} {
+    bind {{ .LAN.IP }} {{ .MeshIP }} 127.0.0.1
+    tls internal
+    reverse_proxy 127.0.0.1:{{ .HeadscalePort }}
+}
+{{ end }}
+{{- if not .LocalOnly }}
 # ── Custom domains ───────────────────────────────────────────────────────────
 # Any hostname none of the blocks above matched, such as a customer's own domain
 # on a route. The ask endpoint gates issuance, so only a hostname whose
@@ -253,6 +315,7 @@ console.{{ .BaseDomain }}{{ $base := .BaseDomain }}{{ range $.ConsoleNames }}, {
     }
     reverse_proxy 127.0.0.1:{{ $.ProxyPort }}
 }
+{{- end }}
 {{- define "named_tls" }}
 {{- if eq .DNSMode "delegation" }}
     tls {
@@ -260,6 +323,8 @@ console.{{ .BaseDomain }}{{ $base := .BaseDomain }}{{ range $.ConsoleNames }}, {
             zone_file_path /etc/coredns/zones/_acme-challenge.{{ .BaseDomain }}
         }
     }
+{{- else if eq .DNSMode "local" }}
+    tls internal
 {{- else if .DNSProvider }}
 {{- template "provider_tls" . }}
 {{- else }}

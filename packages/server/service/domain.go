@@ -39,8 +39,8 @@ type DomainService struct {
 // empty left to fill.
 func (s *DomainService) BackfillDNSModes(ctx context.Context, installMode string) error {
 	mode := db.DNSModeDelegation
-	if installMode == string(db.DNSModeOnDemand) {
-		mode = db.DNSModeOnDemand
+	if m := db.DNSMode(installMode); m == db.DNSModeOnDemand || m == db.DNSModeLocal {
+		mode = m
 	}
 	return s.db.WithContext(ctx).Model(&db.Domain{}).
 		Where("dns_mode = ''").Update("dns_mode", mode).Error
@@ -157,6 +157,12 @@ func (s *DomainService) Create(ctx context.Context, orgID uuid.UUID, baseDomain 
 	case "":
 		mode = db.DNSModeDelegation
 	case db.DNSModeDelegation, db.DNSModeOnDemand:
+	case db.DNSModeLocal:
+		// The one local domain is the installer's: a second would be
+		// served on the same LAN entry, and a name on no public DNS needs
+		// no domain added for it.
+		return nil, huma.Error422UnprocessableEntity(
+			"a local domain is set when Meshploy is installed without a domain; add a domain you own as delegated or on demand")
 	default:
 		return nil, huma.Error422UnprocessableEntity(
 			fmt.Sprintf("unknown DNS mode %q", mode))
@@ -219,6 +225,10 @@ func (s *DomainService) SetDNSMode(ctx context.Context, domainID uuid.UUID, mode
 	domain, err := s.Get(ctx, domainID)
 	if err != nil {
 		return nil, err
+	}
+	if domain.DNSMode == db.DNSModeLocal {
+		return nil, huma.Error422UnprocessableEntity(
+			"a local domain has no public DNS to arrange; add a domain you own and make it primary instead")
 	}
 	if domain.DNSProviderID != nil && mode != db.DNSModeOnDemand {
 		return nil, huma.Error422UnprocessableEntity(
@@ -355,7 +365,7 @@ func (s *DomainService) CreateSeeded(ctx context.Context, orgID uuid.UUID, baseD
 	if count >= 1 {
 		return nil // already seeded
 	}
-	if mode != db.DNSModeOnDemand {
+	if mode != db.DNSModeOnDemand && mode != db.DNSModeLocal {
 		mode = db.DNSModeDelegation
 	}
 	domain := &db.Domain{

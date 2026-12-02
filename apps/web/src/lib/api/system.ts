@@ -29,7 +29,7 @@ export interface Exposure {
   /** How this gateway gets certificates: "delegation" when it runs its own
    *  authoritative DNS and holds a wildcard, "ondemand" when DNS stays with
    *  the operator's provider. An internal route differs between the two. */
-  dns_mode?: "delegation" | "ondemand"
+  dns_mode?: "delegation" | "ondemand" | "local"
 }
 
 /** A stage of the migration, in the order they run. */

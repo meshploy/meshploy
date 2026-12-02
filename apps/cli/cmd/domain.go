@@ -300,6 +300,7 @@ func mergeEnvIntoSnapshot(existing *hostagent.EdgeSnapshot) (*hostagent.EdgeSnap
 				snap.MeshDomain = existing.MeshDomainOrDefault()
 			}
 			snap.WrittenAt = time.Now().UTC()
+			withLAN(&snap)
 			if err := snap.Validate(); err != nil {
 				return nil, fmt.Errorf("%s/.env does not describe a gateway that can be served: %w", meshployInstDir, err)
 			}
@@ -334,10 +335,21 @@ func mergeEnvIntoSnapshot(existing *hostagent.EdgeSnapshot) (*hostagent.EdgeSnap
 			snap.Domains = append(snap.Domains, d)
 		}
 	}
+	withLAN(&snap)
 	if err := snap.Validate(); err != nil {
 		return nil, fmt.Errorf("%s/.env does not describe a gateway that can be served: %w", meshployInstDir, err)
 	}
 	return &snap, nil
+}
+
+// withLAN gives a snapshot with a local domain the LAN entry .env records,
+// and takes it from one without: the edge serves the LAN entry exactly while
+// a domain is local.
+func withLAN(snap *hostagent.EdgeSnapshot) {
+	snap.LAN = nil
+	if snap.HasLocal() {
+		snap.LAN = hostagent.EdgeLANFrom(readEnvVar)
+	}
 }
 
 // validateCaddyfileWithCaddy asks Caddy itself whether it would accept the

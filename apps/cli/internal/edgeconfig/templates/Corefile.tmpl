@@ -4,7 +4,7 @@
 # {{ .SnapshotPath }}.
 # Edits here are lost the next time the set of base domains changes.
 {{ range .Domains }}
-# ═══ {{ .BaseDomain }} - {{ if eq .DNSMode "delegation" }}NS delegation{{ else }}on-demand TLS{{ end }} ═══
+# ═══ {{ .BaseDomain }} - {{ if eq .DNSMode "delegation" }}NS delegation{{ else if eq .DNSMode "local" }}local{{ else }}on-demand TLS{{ end }} ═══
 {{ if eq .DNSMode "delegation" }}
 {{- if $.PlatformElsewhere }}
 # The public zone is kept where the platform runs, which names the platform's
@@ -39,6 +39,16 @@ _acme-challenge.{{ .InternalSubdomain }}.{{ .BaseDomain }}:53 {
     bind {{ $.PublicIP }}
     file /etc/coredns/zones/_acme-challenge.{{ .InternalSubdomain }}.{{ .BaseDomain }}
     reload 2s
+    log
+    errors
+}
+{{ else if eq .DNSMode "local" }}
+# A local name no public DNS knows. The whole of it is answered on the mesh:
+# the platform's names and every app's are the gateway.
+{{ .BaseDomain }}:53 {
+    bind {{ $.MeshIP }}
+    file /etc/coredns/zones/{{ .BaseDomain }}
+    reload 5s
     log
     errors
 }

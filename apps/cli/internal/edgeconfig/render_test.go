@@ -58,6 +58,16 @@ func elsewhere(s hostagent.EdgeSnapshot) hostagent.EdgeSnapshot {
 	return s
 }
 
+// local is an install with no domain: one local base domain, reached on the
+// local network, no public address.
+func local() hostagent.EdgeSnapshot {
+	return hostagent.EdgeSnapshot{
+		MeshIP:  "100.64.0.1",
+		Domains: []hostagent.EdgeDomain{domain("meshbox.internal", hostagent.EdgeDNSLocal, true)},
+		LAN:     &hostagent.EdgeLAN{IP: "192.168.1.20", Name: "meshbox.local"},
+	}
+}
+
 // withACMEEmail adds ZeroSSL as the second issuer.
 func withACMEEmail(s hostagent.EdgeSnapshot) hostagent.EdgeSnapshot {
 	s.ACMEEmail = "ops@example.com"
@@ -92,6 +102,16 @@ func TestRenderMatchesGolden(t *testing.T) {
 			domain("example.com", hostagent.EdgeDNSDelegation, true),
 			withProvider(domain("second.test", hostagent.EdgeDNSOnDemand, false)),
 		))},
+		// An install with no domain.
+		{"local", local()},
+		// The same install once it has a domain of its own, still primary on
+		// its local one: the local network keeps serving.
+		{"local-plus", func() hostagent.EdgeSnapshot {
+			s := local()
+			s.PublicIP = "203.0.113.10"
+			s.Domains = append(s.Domains, domain("example.com", hostagent.EdgeDNSOnDemand, false))
+			return s
+		}()},
 		{"provider", withACMEEmail(snapshot(
 			withProvider(domain("example.com", hostagent.EdgeDNSOnDemand, true)),
 			domain("second.test", hostagent.EdgeDNSOnDemand, false),

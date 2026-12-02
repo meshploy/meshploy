@@ -1167,13 +1167,13 @@ type BuildConfig struct {
 	// WatchPaths narrows deploy-on-push to the parts of a repository this
 	// service is built from: a push that touches none of them is ignored.
 	// Empty means every push builds, which is what it did before.
-	WatchPaths  StringArray     `gorm:"type:jsonb;not null;default:'[]'" json:"watch_paths"`
+	WatchPaths StringArray `gorm:"type:jsonb;not null;default:'[]'" json:"watch_paths"`
 	// WorkspaceBuild builds an app of a JavaScript workspace from the
 	// repository's root, where the install links the workspace's own packages
 	// it imports; RootDir stays the app's folder, which its build and start
 	// commands name.
-	WorkspaceBuild bool `gorm:"not null;default:false" json:"workspace_build"`
-	DeployToken EncryptedString `gorm:"type:text"              json:"deploy_token"`
+	WorkspaceBuild bool            `gorm:"not null;default:false" json:"workspace_build"`
+	DeployToken    EncryptedString `gorm:"type:text"              json:"deploy_token"`
 	// DeployHookHost is the host the deploy webhook was last called through,
 	// and DeployHookCalledAt when. The webhook URL is pasted into someone's CI,
 	// which Meshploy cannot see or change - so the only way to know a CI job
@@ -1447,6 +1447,11 @@ const (
 	// issued per hostname over HTTP-01; internal names have no way to be
 	// validated by a public CA and are signed by Caddy's own authority.
 	DNSModeOnDemand DNSMode = "ondemand"
+	// DNSModeLocal - no public DNS at all: an install on a local network,
+	// reached by its LAN address and .local name. Every name is signed by
+	// Caddy's own authority and answered only on the mesh. Set by the
+	// installer; a domain is never switched into or out of it.
+	DNSModeLocal DNSMode = "local"
 )
 
 // Domain represents an org-owned base domain managed by the org's CoreDNS + Caddy.

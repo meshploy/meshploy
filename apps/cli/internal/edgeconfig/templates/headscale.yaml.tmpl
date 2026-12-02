@@ -4,10 +4,18 @@
 # {{ .SnapshotPath }}.
 # Edits here are lost the next time the set of base domains changes.
 
+{{ if eq .Primary.DNSMode "local" }}
+# The URL machines join through: this install's address on the local network,
+# with a certificate from Caddy's own authority. Nothing public names it, so a
+# machine joins from the same network, or through a relay once linked.
+server_url: https://{{ .LAN.IP }}:{{ .LANHeadscalePort }}
+{{- else }}
+
 # Public URL Tailscale/Headscale clients connect to — must be HTTPS on 443.
 # On the primary domain. A worker that joined through an earlier primary's name
 # keeps working: that name keeps being served until its domain is removed.
 server_url: https://headscale.{{ .Primary.BaseDomain }}
+{{- end }}
 
 # Headscale listens on this address inside the container.
 # Caddy proxies headscale.<domain>:443 → its loopback port → container:8080
@@ -29,6 +37,24 @@ prefixes:
 tls_cert_path: ""
 tls_key_path: ""
 
+{{ if eq .Primary.DNSMode "local" }}
+# DERP relay — Headscale's own, served at server_url, and nobody else's: the
+# machines of a local install reach each other with nothing from the internet.
+derp:
+  server:
+    enabled: true
+    region_id: 999
+    region_code: "headscale"
+    region_name: "Headscale Embedded DERP"
+    # The relay's own key, beside Headscale's: without a path it cannot
+    # start, and Headscale with it.
+    private_key_path: /var/lib/headscale/derp_server_private.key
+    stun_listen_addr: "0.0.0.0:3478"
+    automatically_add_embedded_derp_region: true
+    ipv4: {{ .LAN.IP }}
+  urls: []
+{{- else }}
+
 # DERP relay — use Tailscale's public servers
 derp:
   server:
@@ -39,6 +65,7 @@ derp:
     stun_listen_addr: "0.0.0.0:3478"
   urls:
     - https://controlplane.tailscale.com/derpmap/default
+{{- end }}
   auto_update_enabled: true
   update_frequency: 24h
 
@@ -71,6 +98,11 @@ dns:
     # never resolve.
     split:
 {{- range .Domains }}
+{{- if eq .DNSMode "local" }}
+      # Local: no public DNS knows it, so the whole of it is the mesh's.
+      "{{ .BaseDomain }}":
+        - {{ $.MeshIP }}
+{{- end }}
       "{{ .InternalSubdomain }}.{{ .BaseDomain }}":
         - {{ $.MeshIP }}
 {{- end }}

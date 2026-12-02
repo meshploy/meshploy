@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/meshploy/packages/hostagent"
 )
 
 type Config struct {
@@ -19,9 +21,14 @@ type Config struct {
 	// its own authoritative DNS and takes a wildcard by DNS-01, "ondemand" when
 	// DNS stays with the operator's provider and Caddy issues per hostname.
 	// It changes what an internal route can be promised, so the console needs
-	// it. Written by install.sh; anything unrecognised is treated as the
-	// default, since an old server predates the variable entirely.
-	DNSMode       string
+	// it. "local" is an install with no domain, on a local network. Written by
+	// install.sh; anything unrecognised is treated as the default, since an
+	// old server predates the variable entirely.
+	DNSMode string
+	// LAN is how a local install is reached on its network (LAN_IP, LAN_NAME,
+	// LAN_HEADSCALE_PORT), nil when the installer recorded none. The edge
+	// serves it while any domain is local.
+	LAN           *hostagent.EdgeLAN
 	JWTSecret     string
 	EncryptionKey string
 
@@ -157,8 +164,9 @@ func Load() (*Config, error) {
 		HeadscaleURL: os.Getenv("HEADSCALE_URL"),
 		HeadscaleKey: os.Getenv("HEADSCALE_API_KEY"),
 		DNSMode: func() string {
-			if os.Getenv("DNS_MODE") == "ondemand" {
-				return "ondemand"
+			switch m := os.Getenv("DNS_MODE"); m {
+			case "ondemand", "local":
+				return m
 			}
 			return "delegation"
 		}(),
@@ -193,6 +201,7 @@ func Load() (*Config, error) {
 		K3sSkipTLSVerify: envBool("K3S_SKIP_TLS_VERIFY"),
 		ClusterAgent:     envBool("CLUSTER_AGENT"),
 		PlatformURLs:     parsePlatformURLs(os.Getenv("PLATFORM_URLS")),
+		LAN:              hostagent.EdgeLANFrom(os.Getenv),
 
 		Domain:          os.Getenv("DOMAIN"),
 		GatewayIP:       os.Getenv("MESH_IP"),

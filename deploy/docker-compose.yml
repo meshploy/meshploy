@@ -34,6 +34,9 @@ services:
     ports:
       - "127.0.0.1:${HEADSCALE_HOST_PORT:-8085}:8080"
       - "127.0.0.1:${HEADSCALE_METRICS_PORT:-9090}:9090" # Prometheus metrics, localhost only
+      # STUN for Headscale's own relay, which only a local install runs: on its
+      # LAN address, and on loopback (where nothing asks) everywhere else.
+      - "${LAN_IP:-127.0.0.1}:3478:3478/udp"
     volumes:
       - ./headscale/config:/etc/headscale:z
       - ./headscale/data:/var/lib/headscale:z
@@ -153,9 +156,15 @@ services:
       FIREWALL_STATE: ${FIREWALL_STATE:-}
       FIREWALL_CHECKED_AT: ${FIREWALL_CHECKED_AT:-}
       NODEPORT_ADDRESSES: ${NODEPORT_ADDRESSES:-}
-      # delegation or ondemand. Decides whether an internal route gets a real
-      # certificate or one from Caddy's own CA, which the console has to say.
+      # delegation, ondemand or local. Decides whether an internal route gets a
+      # real certificate or one from Caddy's own CA, which the console has to say.
       DNS_MODE: ${DNS_MODE:-delegation}
+      # A local install's LAN entry, which the edge serves while a domain is
+      # local, and the addresses it hands to machines that join.
+      LAN_IP: ${LAN_IP:-}
+      LAN_NAME: ${LAN_NAME:-}
+      LAN_HEADSCALE_PORT: ${LAN_HEADSCALE_PORT:-}
+      PLATFORM_URLS: ${PLATFORM_URLS:-}
     extra_hosts:
       - "host.meshploy.internal:${HOST_GATEWAY_IP}"
     volumes:

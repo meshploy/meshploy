@@ -77,6 +77,13 @@ type caddyData struct {
 	PlatformElsewhere bool
 	// Where the on-demand ask endpoint is, http://<address>:<port>.
 	API string
+	// The local network entry of an install with a local domain, nil
+	// otherwise; LANHeadscalePort is its Headscale port.
+	LAN              *hostagent.EdgeLAN
+	LANHeadscalePort int
+	// Every domain is local: nothing listens on a public interface and no
+	// public certificate authority is asked for anything.
+	LocalOnly bool
 }
 
 // localAPI is the gateway's own API, on the loopback.
@@ -127,6 +134,10 @@ func Render(snap hostagent.EdgeSnapshot) (Files, error) {
 		ACMEEmail:    snap.ACMEEmail,
 		ConsoleNames: snap.ConsoleNames, ProjectConsoleNames: snap.ProjectConsoleNames,
 		PlatformElsewhere: snap.PlatformElsewhere, API: localAPI,
+		LAN: snap.LAN, LocalOnly: snap.LocalOnly(),
+	}
+	if snap.LAN != nil {
+		data.LANHeadscalePort = snap.LAN.HeadscalePortOrDefault()
 	}
 	if snap.PlatformElsewhere {
 		data.API = snap.PlatformAPI
@@ -166,6 +177,11 @@ func Render(snap hostagent.EdgeSnapshot) (Files, error) {
 		// for it to every node, so CoreDNS has to answer it on the mesh address
 		// or no internal name resolves.
 		zones := []zoneFile{{name: internal, tmpl: "zone_internal.tmpl"}}
+		// A local domain is known to no public DNS, so the whole of it is
+		// answered on the mesh: the platform's names and every app's.
+		if d.DNSMode == hostagent.EdgeDNSLocal {
+			zones = append(zones, zoneFile{name: d.BaseDomain, tmpl: "zone_local.tmpl"})
+		}
 		// The rest are delegation-only. On a domain whose DNS stays with the
 		// operator's provider nothing delegates here, and nothing references
 		// these files: the Caddyfile uses force_automate, on_demand and tls

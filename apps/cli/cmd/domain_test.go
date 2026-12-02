@@ -202,6 +202,22 @@ func TestSnapshotFromEnvDefaultsTheModeAndTheMeshAddress(t *testing.T) {
 	assert.Equal(t, "100.64.0.1", snap.MeshIP)
 }
 
+// An install with no domain: its local domain is served on the LAN entry .env
+// records, and a snapshot that later loses its local domain loses the entry.
+func TestSnapshotFromEnvServesALocalInstallOnItsLAN(t *testing.T) {
+	domainTestServer(t, "DOMAIN=meshbox.internal\nDNS_MODE=local\nMESH_IP=100.64.0.1\nLAN_IP=192.168.1.20\nLAN_NAME=meshbox.local\n")
+	snap, err := mergeEnvIntoSnapshot(nil)
+	require.NoError(t, err)
+	require.NotNil(t, snap.LAN)
+	assert.Equal(t, "192.168.1.20", snap.LAN.IP)
+	assert.Equal(t, 8443, snap.LAN.HeadscalePortOrDefault())
+	assert.True(t, snap.LocalOnly())
+
+	domainTestServer(t, "DOMAIN=meshbox.internal\nDNS_MODE=local\nMESH_IP=100.64.0.1\n")
+	_, err = mergeEnvIntoSnapshot(nil)
+	require.Error(t, err, "a local install with no LAN address cannot be served")
+}
+
 // The staged file has to sit beside the real one, or `import conf.d/*.caddy`
 // resolves against a directory with none of the operator's configuration in it
 // and validation passes something that then fails on reload.

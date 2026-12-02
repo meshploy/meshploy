@@ -216,3 +216,46 @@ func TestEdgeSnapshotProjectDomainIsNotThePlatforms(t *testing.T) {
 		t.Fatal("the primary must not be one project's")
 	}
 }
+
+func TestEdgeSnapshotLocal(t *testing.T) {
+	local := func() EdgeSnapshot {
+		return EdgeSnapshot{
+			MeshIP:  "100.64.0.1",
+			Domains: []EdgeDomain{{BaseDomain: "meshbox.internal", InternalSubdomain: "internal", DNSMode: EdgeDNSLocal, Primary: true}},
+			LAN:     &EdgeLAN{IP: "192.168.1.20", Name: "meshbox.local"},
+		}
+	}
+	if err := local().Validate(); err != nil {
+		t.Fatalf("a local install with no public address: %v", err)
+	}
+	if !local().LocalOnly() {
+		t.Error("a snapshot of local domains alone is local only")
+	}
+	bad := map[string]func(s *EdgeSnapshot){
+		"no LAN entry":              func(s *EdgeSnapshot) { s.LAN = nil },
+		"a LAN entry with no local": func(s *EdgeSnapshot) { s.Domains[0].DNSMode = EdgeDNSOnDemand; s.PublicIP = "203.0.113.10" },
+		"a public domain and no public address": func(s *EdgeSnapshot) {
+			s.Domains = append(s.Domains, EdgeDomain{BaseDomain: "example.com", InternalSubdomain: "internal", DNSMode: EdgeDNSOnDemand})
+		},
+		"a name that is not .local":  func(s *EdgeSnapshot) { s.LAN.Name = "meshbox.example.com" },
+		"an address that is not one": func(s *EdgeSnapshot) { s.LAN.IP = "meshbox" },
+		"an IPv6 address":            func(s *EdgeSnapshot) { s.LAN.IP = "fd00::20" },
+		"syntax in the name":         func(s *EdgeSnapshot) { s.LAN.Name = "a{b}.local" },
+		"Headscale on 443":           func(s *EdgeSnapshot) { s.LAN.HeadscalePort = 443 },
+		"the platform elsewhere": func(s *EdgeSnapshot) {
+			s.PlatformElsewhere, s.PlatformAPI = true, "http://100.64.0.2:4000"
+		},
+	}
+	for name, change := range bad {
+		s := local()
+		lan := *s.LAN
+		s.LAN = &lan
+		change(&s)
+		if err := s.Validate(); err == nil {
+			t.Errorf("%s: Validate() accepted it", name)
+		}
+	}
+	if got := (EdgeLAN{}).HeadscalePortOrDefault(); got != 8443 {
+		t.Errorf("default Headscale port = %d, want 8443", got)
+	}
+}

@@ -1,0 +1,231 @@
+# Meshploy Caddyfile - generated, do not edit.
+#
+# Rendered by `meshploy domain apply` from the edge snapshot at
+# /var/lib/meshploy/host/state/edge.json.
+# Every edit here is lost the next time a base domain is added, removed,
+# verified, or has its DNS mode changed. Put your own configuration in
+# conf.d/*.caddy, which is imported below and never written.
+#
+# Caddy runs with network_mode: host, so every reverse_proxy target is on the
+# loopback address. Written 127.0.0.1, never "localhost": some images map
+# localhost to ::1 alone, and the services behind are published on IPv4.
+#
+# `tls force_automate` on a platform subdomain of an on-demand domain is not
+# decoration. That domain's wildcard is on-demand, so it is never obtained up
+# front, and Caddy prefers a covering wildcard to an individual certificate -
+# leaving the named site in a gap where nothing issues its certificate and the
+# console is unreachable over HTTPS on a fresh install. A delegated domain does
+# not need it: its wildcard is a real certificate that genuinely covers them.
+#
+# An on-demand domain with a DNS provider is arranged as a delegated one is:
+# its wildcards are obtained up front by DNS-01, answered through the
+# provider's API. The token is not in this file. {file.*} names where Caddy
+# reads it, under secrets/, which only root can read.
+
+{
+    # A browser that opens the bare address sends no server name; it gets the
+    # certificate for the address.
+    default_sni 192.168.1.20
+    on_demand_tls {
+        # One ask endpoint for the whole server, because on_demand_tls is a
+        # global option and cannot vary per site. It approves an active workload
+        # route under any verified base domain, and a verified custom domain -
+        # the two things that may be issued without being named here.
+        ask http://127.0.0.1:4000/api/v1/internal/ondemand-tls-check
+    }
+}
+
+# Security headers for the platform's own names, never for a workload route:
+# those answer with whatever their app sends.
+# - HSTS without includeSubDomains, since an internal route may use Caddy's own
+#   certificate authority, which a browser must still be able to click through.
+# - No framing: the console's approval pages (an AI assistant connecting, a CLI
+#   signing in) are one click away from granting access, so no other site may
+#   frame them under a decoy.
+# - The console's session token lives in the browser's storage, so the
+#   console's CSP allows scripts from itself alone: an injected script would
+#   otherwise carry it off. Styles stay 'unsafe-inline', as some of its
+#   libraries insert <style> elements; a worker comes from a blob: URL.
+(platform_headers) {
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+}
+(console_csp) {
+    # form-action names github.com: a GitHub App is created by posting its
+    # manifest there as a form, which 'self' alone stops in the browser.
+    header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://{host}; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://github.com; object-src 'none'"
+}
+
+# What the console's names serve: the web app, with the API, remote MCP and
+# OAuth discovery beside it on the same origin.
+(console_site) {
+    import platform_headers
+    import console_csp
+    handle /api/* {
+        reverse_proxy 127.0.0.1:4000 {
+            # flush_interval -1 disables response buffering so SSE log streams
+            # reach the client immediately instead of being held until the
+            # connection closes.
+            flush_interval -1
+        }
+    }
+    # Remote MCP (Streamable HTTP): an agent token, or a client connected
+    # through OAuth, which finds how to connect at /.well-known/oauth-*. The
+    # approval page, /oauth/authorize, is the console's own.
+    handle /mcp* {
+        reverse_proxy 127.0.0.1:4000 {
+            flush_interval -1
+        }
+    }
+    handle /.well-known/oauth-* {
+        reverse_proxy 127.0.0.1:4000
+    }
+    handle {
+        # The web app compressed at the edge: its script and styles shrink to
+        # a fraction, and nothing behind compresses them. Only here: the API's
+        # log streams are events that must arrive as they happen, not when a
+        # compressor's buffer fills.
+        encode zstd gzip
+        reverse_proxy 127.0.0.1:5173
+    }
+}
+
+# Anything you add yourself. Imported before the site blocks, so a syntax error
+# in it fails the config outright rather than at the first request.
+import conf.d/*.caddy
+
+# ═══ meshbox.internal - local, answered on the mesh, Caddy's own certificates, primary ═══
+
+# ── Headscale control plane ──────────────────────────────────────────────────
+headscale.meshbox.internal {
+    tls internal
+    reverse_proxy 127.0.0.1:8085
+}
+
+# ── Meshploy API ─────────────────────────────────────────────────────────────
+# /docs (Swagger UI), /api/v1/*, and the SSE log endpoints.
+api.meshbox.internal {
+    tls internal
+    # No CSP here: /docs loads its viewer from a CDN.
+    import platform_headers
+    reverse_proxy 127.0.0.1:4000 {
+        flush_interval -1
+    }
+}
+
+# ── Meshploy console ─────────────────────────────────────────────────────────
+console.meshbox.internal {
+    tls internal
+    import console_site
+}
+
+# ── Public workload routes ───────────────────────────────────────────────────
+# The proxy reads the Host header, looks the route up, and forwards to the
+# target node over the mesh.
+*.meshbox.internal {
+    # No public certificate authority can see this name. One wildcard
+    # certificate from Caddy's own authority.
+    tls internal
+    reverse_proxy 127.0.0.1:8081
+}
+
+# ── Internal mesh traffic ────────────────────────────────────────────────────
+# Bound to the mesh address, so it is reachable only from inside the mesh.
+*.internal.meshbox.internal {
+    bind 100.64.0.1
+    # Without NS delegation there is no zone here to prove control of, and an
+    # internal name does not answer from the internet to prove it another way.
+    # Caddy signs these with its own authority; clients warn until it is trusted.
+    tls internal
+    reverse_proxy 127.0.0.1:8081
+}
+
+# ═══ example.com - on-demand TLS ═══
+
+# The platform's own subdomains are reserved on this domain but serve nothing.
+# They follow the primary; making this domain primary is what moves them.
+
+# ── Public workload routes ───────────────────────────────────────────────────
+# The proxy reads the Host header, looks the route up, and forwards to the
+# target node over the mesh.
+*.example.com {
+    # A certificate per hostname, issued on first request once the ask endpoint
+    # confirms a route exists for it.
+    tls {
+        on_demand
+    }
+    reverse_proxy 127.0.0.1:8081
+}
+
+# ── Internal mesh traffic ────────────────────────────────────────────────────
+# Bound to the mesh address, so it is reachable only from inside the mesh.
+*.internal.example.com {
+    bind 100.64.0.1
+    # Without NS delegation there is no zone here to prove control of, and an
+    # internal name does not answer from the internet to prove it another way.
+    # Caddy signs these with its own authority; clients warn until it is trusted.
+    tls internal
+    reverse_proxy 127.0.0.1:8081
+}
+
+(local_ca) {
+    handle /meshploy-ca.crt {
+        root * /data/caddy/pki/authorities/local
+        rewrite * /root.crt
+        header Content-Type application/x-x509-ca-cert
+        header Content-Disposition "attachment; filename=meshploy-ca.crt"
+        file_server
+    }
+}
+
+# ═══ The local network: meshbox.local, 192.168.1.20 ═══
+#
+# How this install is reached before anything has joined its mesh. Caddy's own
+# authority signs both; a device trusts it once, and until then it warns.
+
+# ── The authority, for a device to trust it ──────────────────────────────────
+# Its own certificate, at one path, over plain HTTP as well: a device that does
+# not trust the authority yet can fetch it without a warning. Everything else
+# on plain HTTP goes to HTTPS. A device compares its fingerprint with the one
+# the console and the network announcement show before trusting it.
+http://192.168.1.20, http://meshbox.local {
+    bind 192.168.1.20 100.64.0.1 127.0.0.1
+    import local_ca
+    handle {
+        redir https://{host}{uri} 308
+    }
+}
+
+# ── Meshploy console ─────────────────────────────────────────────────────────
+https://192.168.1.20, https://meshbox.local {
+    bind 192.168.1.20 100.64.0.1 127.0.0.1
+    tls internal
+    import local_ca
+    import console_site
+}
+
+# ── Headscale control plane ──────────────────────────────────────────────────
+# Its own port: it answers at the root of its URL, and some of its paths are
+# the console's too. A machine joins through here, and the mesh's own relay
+# (DERP) is served here as well.
+https://192.168.1.20:8443, https://meshbox.local:8443 {
+    bind 192.168.1.20 100.64.0.1 127.0.0.1
+    tls internal
+    reverse_proxy 127.0.0.1:8085
+}
+
+# ── Custom domains ───────────────────────────────────────────────────────────
+# Any hostname none of the blocks above matched, such as a customer's own domain
+# on a route. The ask endpoint gates issuance, so only a hostname whose
+# ownership was proved gets a certificate.
+:443 {
+    tls {
+        on_demand
+    }
+    reverse_proxy 127.0.0.1:8081
+}

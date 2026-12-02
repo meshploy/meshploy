@@ -1,0 +1,22 @@
+; Mesh zone for the local domain meshbox.internal - generated, do not edit.
+; Served only on the WireGuard interface.
+;
+; No public DNS knows this name. Every name under it, the platform's and every
+; app's, is the gateway on the mesh; Caddy serves them with certificates from
+; its own authority and the proxy reads the Host header from there.
+
+$TTL 300
+$ORIGIN meshbox.internal.
+
+@   IN SOA ns1.meshbox.internal. admin.meshbox.internal. (
+        2026040201  ; serial
+        3600        ; refresh
+        900         ; retry
+        604800      ; expire
+        300         ; minimum TTL
+    )
+
+@   IN NS  ns1.meshbox.internal.
+
+@   IN A   100.64.0.1
+*   IN A   100.64.0.1

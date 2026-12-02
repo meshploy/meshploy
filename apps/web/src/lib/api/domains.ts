@@ -1,7 +1,8 @@
 import { apiFetch } from "./core"
 
 /** How a base domain's DNS is arranged. Per domain, not per server. */
-export type DnsMode = "delegation" | "ondemand"
+/** local: an install with no domain, on its own network; set by the installer, never chosen here. */
+export type DnsMode = "delegation" | "ondemand" | "local"
 
 export interface ApiDomain {
   id: string

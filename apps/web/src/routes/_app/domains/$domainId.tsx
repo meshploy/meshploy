@@ -156,36 +156,44 @@ function DomainPage() {
         </ResourcePanel>
       )}
 
-      <ResourcePanel
-        title="DNS records"
-        action={!domain.verified && isAdmin ? <VerifyButton domain={domain} orgId={orgId} token={token} /> : undefined}
-      >
-        {domain.dns_provider_id ? (
-          <ProviderRecords
-            domain={domain.base_domain}
-            provider={providers.find((p) => p.id === domain.dns_provider_id)}
-            publicIp={publicIp}
-          />
-        ) : (
-          <DnsRecords
-            domain={domain.base_domain}
-            mode={domain.dns_mode}
-            verified={domain.verified}
-            verifyToken={domain.verify_token}
-            publicIp={publicIp}
-          />
-        )}
-      </ResourcePanel>
-
-      {domain.dns_mode === "ondemand" && isAdmin && (
-        <ResourcePanel title="Records" action={<TermInfo id="integrations.dns-provider" />}>
-          <RecordsSection domain={domain} providers={providers} orgId={orgId} token={token} />
+      {domain.dns_mode === "local" ? (
+        <ResourcePanel title="On this network">
+          <LocalDomain />
         </ResourcePanel>
-      )}
+      ) : (
+        <>
+          <ResourcePanel
+            title="DNS records"
+            action={!domain.verified && isAdmin ? <VerifyButton domain={domain} orgId={orgId} token={token} /> : undefined}
+          >
+            {domain.dns_provider_id ? (
+              <ProviderRecords
+                domain={domain.base_domain}
+                provider={providers.find((p) => p.id === domain.dns_provider_id)}
+                publicIp={publicIp}
+              />
+            ) : (
+              <DnsRecords
+                domain={domain.base_domain}
+                mode={domain.dns_mode}
+                verified={domain.verified}
+                verifyToken={domain.verify_token}
+                publicIp={publicIp}
+              />
+            )}
+          </ResourcePanel>
 
-      <ResourcePanel title="DNS mode" action={<TermInfo id={domain.dns_mode === "ondemand" ? "domains.on-demand" : "domains.delegation"} />}>
-        <DnsModeSection domain={domain} orgId={orgId} token={token} readOnly={!isAdmin} />
-      </ResourcePanel>
+          {domain.dns_mode === "ondemand" && isAdmin && (
+            <ResourcePanel title="Records" action={<TermInfo id="integrations.dns-provider" />}>
+              <RecordsSection domain={domain} providers={providers} orgId={orgId} token={token} />
+            </ResourcePanel>
+          )}
+
+          <ResourcePanel title="DNS mode" action={<TermInfo id={domain.dns_mode === "ondemand" ? "domains.on-demand" : "domains.delegation"} />}>
+            <DnsModeSection domain={domain} orgId={orgId} token={token} readOnly={!isAdmin} />
+          </ResourcePanel>
+        </>
+      )}
 
       <ResourcePanel title="Projects" action={<TermInfo id="domains.reserved" />}>
         <ReserveForProject domain={domain} orgId={orgId} token={token} readOnly={!isAdmin} />
@@ -324,6 +332,21 @@ function VerifyButton({ domain, orgId, token }: { domain: ApiDomain; orgId: stri
  * switches what this gateway expects, and the records at the provider have to
  * follow, or the domain stops resolving here.
  */
+/**
+ * A local domain has no public DNS: it is how an install with no domain names
+ * its platform and apps, answered on its mesh, with certificates from its own
+ * authority.
+ */
+function LocalDomain() {
+  return (
+    <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
+      No public DNS. This machine serves these names on its own network and mesh, with certificates from its own
+      authority, so they are reached only from there. To reach it from the internet, add a domain you own and make it
+      primary.
+    </p>
+  )
+}
+
 function DnsModeSection({
   domain,
   orgId,

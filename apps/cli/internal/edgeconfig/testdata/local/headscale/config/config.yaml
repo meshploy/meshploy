@@ -1,0 +1,90 @@
+# Headscale configuration for Meshploy - generated, do not edit.
+#
+# Rendered by `meshploy domain apply` from the edge snapshot at
+# /var/lib/meshploy/host/state/edge.json.
+# Edits here are lost the next time the set of base domains changes.
+
+# The URL machines join through: this install's address on the local network,
+# with a certificate from Caddy's own authority. Nothing public names it, so a
+# machine joins from the same network, or through a relay once linked.
+server_url: https://192.168.1.20:8443
+
+# Headscale listens on this address inside the container.
+# Caddy proxies headscale.<domain>:443 → its loopback port → container:8080
+listen_addr: 0.0.0.0:8080
+metrics_listen_addr: 127.0.0.1:9090
+
+# Key files — auto-generated on first start
+private_key_path: /var/lib/headscale/private.key
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+# IP address ranges assigned to mesh nodes
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+
+# TLS handled by Caddy — leave empty
+tls_cert_path: ""
+tls_key_path: ""
+
+# DERP relay — Headscale's own, served at server_url, and nobody else's: the
+# machines of a local install reach each other with nothing from the internet.
+derp:
+  server:
+    enabled: true
+    region_id: 999
+    region_code: "headscale"
+    region_name: "Headscale Embedded DERP"
+    # The relay's own key, beside Headscale's: without a path it cannot
+    # start, and Headscale with it.
+    private_key_path: /var/lib/headscale/derp_server_private.key
+    stun_listen_addr: "0.0.0.0:3478"
+    automatically_add_embedded_derp_region: true
+    ipv4: 192.168.1.20
+  urls: []
+  auto_update_enabled: true
+  update_frequency: 24h
+
+# The mesh's access policy lives in Headscale's database, where the API sets
+# it: generated from who owns each machine and what they may use, once an
+# owner enforces it on the Mesh page. Until then no policy is set, and every
+# machine reaches every other.
+policy:
+  mode: database
+
+# Database — SQLite, stored in the mounted data volume
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+
+# DNS — mesh nodes use CoreDNS at the gateway's WireGuard IP
+dns:
+  magic_dns: true
+  # Pinned to the install's domain: following the primary would rename every
+  # node in the mesh.
+  base_domain: mesh.meshbox.internal
+  nameservers:
+    global:
+      - 1.1.1.1
+      - 1.0.0.1
+    # Every base domain's internal zone, not only the primary's. CoreDNS serves
+    # each one on the mesh address, but a node asks it only for the zones
+    # listed here - so an internal route on any other domain would otherwise
+    # never resolve.
+    split:
+      # Local: no public DNS knows it, so the whole of it is the mesh's.
+      "meshbox.internal":
+        - 100.64.0.1
+      "internal.meshbox.internal":
+        - 100.64.0.1
+  search_domains:
+    - internal.meshbox.internal
+
+log:
+  format: text
+  level: info
+
+ephemeral_node_inactivity_timeout: 30m

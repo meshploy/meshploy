@@ -259,8 +259,8 @@ func (s *SystemService) edgeSnapshot(ctx context.Context, orgID uuid.UUID) (*hos
 			// Only a row the startup backfill has not reached yet. The
 			// install's mode is the one it was set up in.
 			mode = hostagent.EdgeDNSDelegation
-			if s.cfg.DNSMode == hostagent.EdgeDNSOnDemand {
-				mode = hostagent.EdgeDNSOnDemand
+			if s.cfg.DNSMode == hostagent.EdgeDNSOnDemand || s.cfg.DNSMode == hostagent.EdgeDNSLocal {
+				mode = s.cfg.DNSMode
 			}
 		}
 		internal := d.InternalSubdomain
@@ -292,6 +292,14 @@ func (s *SystemService) edgeSnapshot(ctx context.Context, orgID uuid.UUID) (*hos
 		return nil, err
 	}
 	snap.ProjectConsoleNames = names
+	// A local domain is reached through the LAN entry the installer recorded.
+	if snap.HasLocal() {
+		if s.cfg.LAN == nil {
+			return nil, errors.New("a local domain is served on this machine's LAN address, which the install did not record (LAN_IP)")
+		}
+		lan := *s.cfg.LAN
+		snap.LAN = &lan
+	}
 	// Node names hang off the install's domain and stay there, whichever
 	// domain is primary: moving them would rename every node in the mesh.
 	if s.cfg.Domain != "" {
