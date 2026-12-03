@@ -44,7 +44,7 @@ var toolKinds = map[string]toolKind{
 	"get_node_registration_token": read,
 	"list_git_integrations":       read, "list_git_repos": read, "list_git_branches": read, "detect_repository": read,
 	"list_registry_integrations": read, "list_storage_integrations": read, "list_dns_providers": read,
-	"list_my_reach": read,
+	"list_port_shares": read, "list_my_reach": read,
 
 	// add
 	"create_project": add, "create_service": add, "create_job": add, "create_volume": add, "create_stack": add,
@@ -58,7 +58,7 @@ var toolKinds = map[string]toolKind{
 	"retry_deployment": add, "cancel_deployment": add,
 	"start_service": add, "stop_service": add, "trigger_job": add, "trigger_backup": add, "trigger_system_backup": add,
 	"pause_route": add, "publish_route": add, "publish_tcp_port": add, "pause_tcp_port": add, "reopen_tcp_port": add,
-	"invite_member": add, "grant_permission": add, "share_app": add,
+	"invite_member": add, "grant_permission": add, "share_app": add, "share_port": add,
 
 	// change
 	"update_project": change, "update_service": change, "update_build_config": change, "update_job": change,
@@ -73,6 +73,7 @@ var toolKinds = map[string]toolKind{
 	"delete_config_file": change, "delete_route": change, "delete_backup_config": change, "delete_node": change,
 	"delete_notification_channel": change, "delete_git_integration": change, "delete_registry_integration": change,
 	"delete_storage_integration": change, "delete_dns_provider": change,
+	"extend_port_share": change, "stop_port_share": change,
 }
 
 // openWorld are the tools that act outside the workspace: on the public
@@ -81,7 +82,7 @@ var toolKinds = map[string]toolKind{
 // Everything else stays inside the workspace and its own servers.
 var openWorld = map[string]bool{
 	"create_route": true, "publish_route": true, "publish_tcp_port": true, "reopen_tcp_port": true, "deploy_template": true,
-	"invite_member": true, "share_app": true,
+	"invite_member": true, "share_app": true, "share_port": true,
 	"create_git_integration": true, "list_git_repos": true, "list_git_branches": true, "detect_repository": true,
 	"create_dns_provider": true, "check_dns_provider": true, "delete_dns_provider": true, "verify_route_hostname": true,
 	"create_registry_integration": true, "create_storage_integration": true,

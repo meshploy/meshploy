@@ -38,7 +38,7 @@ Shared GORM models and database utilities. Imported by `apps/api` and `apps/prox
 | `fleet_links` | This install's link to an account plane (Meshploy Cloud): its connector address, its own key, the account plane's key, and the owner's reporting and agent apps switches. At most one row |
 | `fleet_people` | People here who linked their own Meshploy account, so the agent apps they approved there act as them: the local user and the account plane's account id |
 | `fleet_calls` | Every call an agent app made here through the account plane: the app, the person it acted as, the method and path, and how it was answered or why it was refused. Kept 90 days |
-| `organizations` | Tenancy root. `network_isolation` closes each of its projects to the rest of the cluster; `metric_retention_days` is how long its metrics history is kept (0 is the default, 7) |
+| `organizations` | Tenancy root. `network_isolation` closes each of its projects to the rest of the cluster; `members_share_publicly` lets members share a port on the internet (owners and admins always may); `metric_retention_days` is how long its metrics history is kept (0 is the default, 7) |
 | `organization_members` | User ↔ Org join (roles: owner / admin / member) |
 | `mesh_reach` | Whether a member's machines may reach a granted service, stack or project on the mesh, once someone chose; without a row, databases are off and everything else on |
 | `mesh_rules` | Network rules: a machine, and ports on it, that a person's machines, one machine or every machine of the organisation may reach; for what is not a Meshploy resource. Added to the generated mesh policy, no console permission |
@@ -50,7 +50,7 @@ Shared GORM models and database utilities. Imported by `apps/api` and `apps/prox
 
 | Table | Purpose |
 |---|---|
-| `projects` | K8s namespace: slug becomes the namespace name. A row with `parent_project_id` is an environment level of that project (`env_name`, `env_level`: 0 is production, each level below counts up), with a namespace of its own, `<project slug>-<level>`. `network_open` exempts it from its organization's network isolation; `sandboxed` runs its pods on gVisor |
+| `projects` | K8s namespace: slug becomes the namespace name. `personal_of` marks a member's personal project, holding their shares, with no namespace and listed to them alone (`idx_one_personal_project`: one per member and organisation). A row with `parent_project_id` is an environment level of that project (`env_name`, `env_level`: 0 is production, each level below counts up), with a namespace of its own, `<project slug>-<level>`. `network_open` exempts it from its organization's network isolation; `sandboxed` runs its pods on gVisor |
 | `promotion_groups` | Services that move up a project's levels together, along their own `path` of level IDs, from the one that builds to production. `single` marks one made by copying one service down |
 | `promotion_group_members` | A service lineage in a group; at most one group per lineage per project |
 | `nodes` | Mesh worker nodes + K3s + Headscale metadata. `os` is `linux`, `darwin` or `windows`; anything but Linux is always mesh only. `needs_review` marks a machine that joined by itself and that no admin has looked at yet. `cluster_agent_cert`, `cluster_agent_token` (encrypted) and `cluster_agent_port` are the cluster agent's identity on the node holding the cluster's server, for an API that reaches its cluster through one; at most one node carries them (`idx_one_cluster_agent`) |
@@ -87,7 +87,7 @@ Shared GORM models and database utilities. Imported by `apps/api` and `apps/prox
 
 | Table | Purpose |
 |---|---|
-| `routes` | Hostname → service routing rule. In an environment level the hostname carries the level's name (`app-staging`) while `subdomain` stays the service's own; `awaiting_deploy` marks a route copied into a level with its service, published by that service's first deploy there |
+| `routes` | Hostname → service routing rule. In an environment level the hostname carries the level's name (`app-staging`) while `subdomain` stays the service's own; `awaiting_deploy` marks a route copied into a level with its service, published by that service's first deploy there. `share_owner_id` marks a share (`meshploy share`): a route to a port of its owner's machine, with `share_expires_at` (nil: kept until stopped) and `shared_from` naming whose machine it is for the proxy's page when it does not answer |
 | `ignored_endpoints` | Discovered endpoints recorded as known and correct (org-scoped: node + address + port). Written by the API, not yet by the console |
 | `route_targets` | Target per route: a service, a node port, an address (with `target_tls` when it speaks HTTPS), or a redirect |
 | `tcp_routes` | A port the gateway publishes and forwards over the mesh |

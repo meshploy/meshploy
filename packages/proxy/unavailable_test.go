@@ -56,3 +56,38 @@ func TestAStoppedServiceSaysSo(t *testing.T) {
 		t.Errorf("an API caller: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// A share whose machine does not answer names whose machine it is, rather
+// than a bare 502: a laptop asleep is the usual reason.
+func TestAShareThatDoesNotAnswerSaysWhoseItIs(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+
+	c := cache.New(nil, 0)
+	c.Set("3000-ravi.internal.example.com", []cache.TargetEntry{{TargetIP: "127.0.0.1", TargetPort: port, Path: "/",
+		SharedFrom: "ravi's <laptop>"}})
+	h := NewHandler(c)
+	r := httptest.NewRequest("GET", "http://3000-ravi.internal.example.com/", nil)
+	r.Header.Set("Accept", "text/html")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	body := rec.Body.String()
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(body, "shared from ravi&#39;s &lt;laptop&gt;") ||
+		!strings.Contains(body, "may be asleep") {
+		t.Fatalf("%d\n%s", rec.Code, body)
+	}
+
+	// A caller that is not a browser learns the same, as JSON, and never a 502.
+	r = httptest.NewRequest("GET", "http://3000-ravi.internal.example.com/", nil)
+	r.Header.Set("Accept", "application/json")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"shared_from":"ravi's \u003claptop\u003e"`) ||
+		!strings.Contains(rec.Body.String(), `"not answering"`) {
+		t.Fatalf("an API caller: %d %s", rec.Code, rec.Body.String())
+	}
+}

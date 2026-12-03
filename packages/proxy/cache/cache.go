@@ -29,6 +29,9 @@ type TargetEntry struct {
 	// Internal: the route is reached over the mesh, so who may open it is
 	// decided per caller.
 	Internal bool
+	// SharedFrom names whose machine a share is on ("ravi's laptop"); empty
+	// for a route that is not a share. A share that does not answer says so.
+	SharedFrom string `json:",omitempty"`
 
 	// Whose request this is, so a gate needs no lookup of its own. ServiceID
 	// is zero for a node or address target.
@@ -47,6 +50,7 @@ func entryFor(t db.RouteTarget, route *db.Route) TargetEntry {
 		TargetPort: t.TargetPort,
 		TargetTLS:  t.TargetTLS,
 		Internal:   route.Zone == db.RouteZoneInternal,
+		SharedFrom: route.SharedFrom,
 		RouteID:    route.ID,
 		ProjectID:  route.ProjectID,
 		OrgID:      route.OrganizationID,

@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"fmt"
 	"html"
 	"log"
@@ -163,6 +164,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	target, _ := url.Parse(fmt.Sprintf("%s://%s:%d", scheme, entry.TargetIP, entry.TargetPort))
 	proxy := &httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) { forwardedRequest(pr, target) }}
+	if entry.SharedFrom != "" {
+		// A share's machine is a laptop that sleeps: a visitor learns that
+		// in seconds, not after the usual dial timeout.
+		proxy.Transport = shareTransport
+	}
 	if entry.TargetTLS {
 		// The target is named by address, so its certificate has no name to be
 		// verified against - it is typically self-signed, on this machine's
@@ -173,7 +179,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		log.Printf("proxy: %s → %s error: %v", hostname, target.Host, err)
-		h.unavailable(w, r, hostname, entry.ServiceID, entry.OrgID)
+		h.unavailable(w, r, hostname, entry)
 	}
 
 	proxy.ServeHTTP(w, r)
@@ -182,15 +188,32 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // unavailable answers a request its target did not take. A browser gets a
 // page saying whether the service was stopped on purpose or is not answering,
 // which is what someone opening the address wants to know; every other caller
-// gets the JSON it always has.
-func (h *Handler) unavailable(w http.ResponseWriter, r *http.Request, hostname string, serviceID, orgID uuid.UUID) {
+// gets the JSON it always has, except for a share, which is never a 502.
+func (h *Handler) unavailable(w http.ResponseWriter, r *http.Request, hostname string, entry cache.TargetEntry) {
+	serviceID, orgID := entry.ServiceID, entry.OrgID
+	if entry.SharedFrom != "" && !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		// A script polling a share learns the same as a browser: whose
+		// machine it is, and that it is not answering, not a bad gateway.
+		b, _ := json.Marshal(map[string]string{"error": "not answering", "shared_from": entry.SharedFrom})
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		w.Write(b)
+		return
+	}
 	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
 		http.Error(w, `{"error":"upstream unavailable"}`, http.StatusBadGateway)
 		return
 	}
 	code, title, text := http.StatusBadGateway, "Not answering",
 		"It is not answering right now. If it was just deployed or restarted, it is starting: try again in a moment."
-	if h.serviceStopped(r.Context(), serviceID) {
+	if entry.SharedFrom != "" {
+		// A share is on someone's own machine, which may be asleep, offline
+		// or no longer running what was shared: whose it is, not a 502.
+		code, title = http.StatusServiceUnavailable, "Not answering"
+		text = "This is shared from " + html.EscapeString(entry.SharedFrom) + ", which is not answering right now: " +
+			"the computer may be asleep or offline, or what it shares is not running. It answers again once it is."
+	} else if h.serviceStopped(r.Context(), serviceID) {
 		code, title, text = http.StatusServiceUnavailable, "Stopped",
 			"It has been stopped by whoever runs it, and answers again once it is started."
 	}
@@ -287,6 +310,17 @@ func visitor(r *http.Request) string {
 
 // tlsBackendTransport is shared, so connections to TLS targets are pooled the
 // way the default transport pools plain ones.
+// shareTransport reaches a share's machine, giving up on one that does not
+// answer within seconds.
+var shareTransport = &http.Transport{
+	Proxy:                 http.ProxyFromEnvironment,
+	DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+	MaxIdleConns:          100,
+	IdleConnTimeout:       90 * time.Second,
+	ResponseHeaderTimeout: 2 * time.Minute,
+	ExpectContinueTimeout: time.Second,
+}
+
 var tlsBackendTransport = &http.Transport{
 	Proxy:                 http.ProxyFromEnvironment,
 	ForceAttemptHTTP2:     true,

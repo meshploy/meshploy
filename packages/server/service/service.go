@@ -41,6 +41,7 @@ type Services struct {
 	Domains         *DomainService
 	Brands          *BrandService
 	Routes          *RouteService
+	Shares          *ShareService
 	TCPRoutes       *TCPRouteService
 	EdgeFallback    *EdgeFallbackService
 	Edge            *EdgeService
@@ -465,6 +466,11 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 
 	if c != nil && cluster != nil {
 		go nodes.KeepBuilders(context.Background())
+	}
+
+	svc.Shares = &ShareService{db: db, routes: routes, domains: svc.Domains, permissions: svc.Permissions}
+	if c != nil {
+		go svc.Shares.Reap(context.Background())
 	}
 
 	svc.ProjectMaps = &ProjectMapService{db: db, workloads: workloads, stacks: svc.Stacks, routes: routes, volumes: volumes}

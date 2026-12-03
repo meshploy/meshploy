@@ -171,6 +171,15 @@ func (h *Handler) ListProjects(ctx context.Context, input *ListProjectsInput) (*
 	if err != nil {
 		return nil, err
 	}
+	// A personal project holds one member's shares: listed for them alone,
+	// whoever else can see a share in it.
+	own := projects[:0]
+	for _, p := range projects {
+		if p.PersonalOf == nil || *p.PersonalOf == callerID {
+			own = append(own, p)
+		}
+	}
+	projects = own
 	visibleIDs, isAdmin, err := h.svc.Permissions.VisibleProjectIDs(ctx, orgID, callerID)
 	if err != nil {
 		return nil, err

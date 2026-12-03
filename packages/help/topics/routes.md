@@ -38,6 +38,12 @@ A route can use a hostname outside your base domains, such as `shop.customer.com
 
 A whole hostname one label under a verified base domain, such as `shop.example.com` under `example.com`, is simply a route on that domain, and needs no proof, whichever way it was created. The TXT record of a proof is read once, so delete it after the route is verified; a route deleted and made again asks for a new one.
 
+## Sharing from your machine {#sharing}
+
+**Share** makes a port of a machine you joined yourself reachable at an address made from the port and your name: `meshploy share 3000` serves it at `3000-<you>.internal.<domain>`, for you and the members you name with `--with`, from their machines on the mesh. With `--public` it is on the internet at `<name>-<you>.<domain>`, which owners and admins may always do, and members only where the organisation allows it.
+
+Every share ends by itself, after a day unless you say otherwise, and at most after 30 days; `--until-stopped` keeps it until you stop it. A share is a route in your **personal project**, which only you see in the projects list. When your machine is asleep or not running what you shared, a visitor is told whose machine it is rather than getting an error.
+
 ## In environment levels {#levels}
 
 A route in a level takes the level's name: `app` in staging is served as `app-staging`. See [Projects & environments](/concepts/environments#routes).
@@ -48,4 +54,6 @@ A route in a level takes the level's name: `app` in staging is served as `app-st
 - **Preview zone** {#preview -> zones}: Names under preview.<domain>: public, and kept apart from your real names.
 - **Paused** {#paused -> routes}: Not serving, and not deleted. Publish it again to serve.
 - **TCP route** {#tcp -> routes}: A port on the gateway forwarded over the mesh as it is, for anything that does not speak HTTP.
+- **Share** {#share -> sharing}: A port of a machine of your own at an address, for people you name on the mesh, or for anyone where allowed. It ends by itself unless kept until stopped.
+- **Personal project** {#personal-project -> sharing}: Where your shares live, shown in the projects list to you alone.
 - **Strip path** {#strip-path -> targets}: Removes the path prefix before the request reaches the target.

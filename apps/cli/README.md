@@ -464,6 +464,20 @@ A route made with `--hostname` is a custom hostname: it is not a subdomain of a 
 
 A route carries a hostname through Caddy, with TLS, for anything that speaks HTTP. What does not - Postgres, Redis, SSH - takes a TCP route instead: the gateway listens on a port of its own and forwards it over the mesh. `--allow` restricts who may connect, by address or range, and an empty allow-list means anyone who can reach the gateway. The host firewall, and a cloud security group where there is one, must allow the port too: the gateway listens on it, but neither of those knows that. A managed database has to have mesh access before it can be published.
 
+### `meshploy share`
+
+| Command | Description |
+|---|---|
+| `share <port>` | Share a port of this machine at `<port>-<you>.internal.<domain>`, for you on the mesh |
+| `share <port> --with priya@acme.com` | And for the members named (repeat `--with`, or separate with commas) |
+| `share <port> --public --name demo` | On the internet at `demo-<you>.<domain>`, where the organisation lets members do so |
+| `share <port> --for 8h` / `--until-stopped` | How long it lasts: a day unless you say, at most 30 days, or until stopped |
+| `share list` | Your shares: address, machine, port, who can open it, when it ends (`--all`: everyone's, for owners and admins) |
+| `share extend <share> --for 7d` | A new end, from now (or `--until-stopped`) |
+| `share stop <share>` | Stop it, by its ID or address |
+
+The machine is one you joined to the mesh yourself, with a token you made: `share` uses this machine (its node ID from `/etc/meshploy/node.conf`, or its hostname), `--node` another of yours. A share is a route to that machine and port in your personal project, so the proxy, the mesh gate and grants treat it as any route; it stops by itself when it runs out, and a visitor reaching it while the machine is asleep is told whose machine it is. The MCP server has the same as `share_port`, `list_port_shares`, `extend_port_share` and `stop_port_share`; `share_app`, which shares a service's app with people by email, is a different thing.
+
 ---
 
 ## Integrations

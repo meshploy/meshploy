@@ -23,6 +23,13 @@ type Route struct {
 	// its DNS points at the gateway.
 	CustomDomainVerified    bool   `json:"custom_domain_verified"`
 	CustomDomainVerifyToken string `json:"custom_domain_verify_token"`
+
+	// ShareOwnerID marks a share (meshploy share): whose it is. ShareExpiresAt
+	// is when it stops by itself, nil when kept until stopped; SharedFrom
+	// names whose machine it is.
+	ShareOwnerID   *string `json:"share_owner_id,omitempty"`
+	ShareExpiresAt *string `json:"share_expires_at,omitempty"`
+	SharedFrom     string  `json:"shared_from,omitempty"`
 }
 
 // RouteTarget is one path rule of a route.

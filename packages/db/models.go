@@ -618,6 +618,11 @@ type Organization struct {
 	// service.SandboxService.NewProject). Existing projects keep their own.
 	SandboxNewProjects bool `gorm:"not null;default:false" json:"sandbox_new_projects"`
 
+	// MembersSharePublicly lets members share a port of their own machine on
+	// the internet (`meshploy share --public`). Off, only owners and admins
+	// do; sharing with named people on the mesh is always allowed.
+	MembersSharePublicly bool `gorm:"not null;default:false" json:"members_share_publicly"`
+
 	// MetricRetentionDays is how long its nodes' and services' metrics are
 	// kept, one of MetricRetentionChoices; 0 is the default.
 	MetricRetentionDays int `gorm:"not null;default:0" json:"metric_retention_days"`
@@ -755,6 +760,11 @@ type Project struct {
 	ParentProjectID *uuid.UUID `gorm:"type:uuid;index"                 json:"parent_project_id,omitempty"`
 	EnvName         string     `gorm:"not null;default:'production'"   json:"env_name"`
 	EnvLevel        int        `gorm:"not null;default:0"              json:"env_level"`
+
+	// PersonalOf marks a member's personal project, which holds what they
+	// share from their own machines (shares are routes in it): made with
+	// their first share, and shown in the projects list to them alone.
+	PersonalOf *uuid.UUID `gorm:"type:uuid;index" json:"personal_of,omitempty"`
 
 	// NetworkOpen exempts this project, or this level, from its
 	// organization's network isolation: any pod in the cluster may reach it.
@@ -1606,6 +1616,15 @@ type Route struct {
 	// pause. Nil on a route that was never changed.
 	PublishedChangedAt *time.Time `json:"published_changed_at"`
 	PublishedChangedBy *uuid.UUID `gorm:"type:uuid" json:"published_changed_by"`
+
+	// ShareOwnerID marks a share: a route a member made to a port of a
+	// machine of their own (`meshploy share`), in their personal project.
+	// ShareExpiresAt is when it is stopped by itself, nil for one kept until
+	// stopped; SharedFrom names whose machine it is, for the proxy's page
+	// when that machine does not answer.
+	ShareOwnerID   *uuid.UUID `gorm:"type:uuid;index" json:"share_owner_id,omitempty"`
+	ShareExpiresAt *time.Time `json:"share_expires_at,omitempty"`
+	SharedFrom     string     `gorm:"not null;default:''" json:"shared_from,omitempty"`
 
 	Organization Organization  `gorm:"foreignKey:OrganizationID" json:"-"`
 	Project      Project       `gorm:"foreignKey:ProjectID"      json:"-"`

@@ -63,6 +63,12 @@ type MCPRoute struct {
 	// RedirectRouteID is the route a redirect sends its visitors to, for a
 	// route whose main rule redirects instead of leading to a service.
 	RedirectRouteID string `json:"redirect_route_id,omitempty"`
+	// ShareOwnerID marks a share made with meshploy share: whose it is.
+	// ShareExpiresAt is when it stops by itself, empty when kept until
+	// stopped; SharedFrom names whose machine it is.
+	ShareOwnerID   string `json:"share_owner_id,omitempty"`
+	ShareExpiresAt string `json:"share_expires_at,omitempty"`
+	SharedFrom     string `json:"shared_from,omitempty"`
 	// CustomHostname is true when the hostname is its own, not a subdomain of a
 	// base domain. Every route create_route makes is one.
 	CustomHostname bool `json:"custom_hostname"`

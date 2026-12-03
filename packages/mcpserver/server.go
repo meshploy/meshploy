@@ -59,6 +59,7 @@ func New(c *client.Client, orgID string) *mcpsdk.MCPServer {
 	s.registerWriteToolsExtended(ms)
 	s.registerConfigFileTools(ms)
 	s.registerAppTools(ms)
+	s.registerPortShareTools(ms)
 	s.registerMyReachTools(ms)
 	s.registerMetricsTools(ms)
 	annotate(ms)

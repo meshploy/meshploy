@@ -1494,9 +1494,15 @@ func (s *srv) handleVerifyRouteHostname(_ context.Context, req mcp.CallToolReque
 // publicIP is looked up when empty and a proof is needed.
 func (s *srv) toMCPRoute(r client.Route, publicIP string) MCPRoute {
 	out := MCPRoute{
-		ID: r.ID, Hostname: r.Hostname, Target: r.Target(), Published: r.Published, Zone: r.Zone,
+		ID: r.ID, Hostname: r.Hostname, Target: r.Target(), Published: r.Published, Zone: r.Zone, SharedFrom: r.SharedFrom,
 		CustomHostname:    r.IsCustomHostname(),
 		OwnershipVerified: !r.NeedsOwnershipProof(),
+	}
+	if r.ShareOwnerID != nil {
+		out.ShareOwnerID = *r.ShareOwnerID
+	}
+	if r.ShareExpiresAt != nil {
+		out.ShareExpiresAt = *r.ShareExpiresAt
 	}
 	if t := r.Main(); t != nil {
 		out.Port = t.TargetPort

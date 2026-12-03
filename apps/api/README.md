@@ -478,6 +478,11 @@ A project is its own production level; each level below it is a project of its o
 | POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/pause` | ✓ | Keep a route, answer 404 and issue no certificate. Create one paused with `published: false` |
 | GET | `/orgs/{orgId}/routes` | ✓ | List all routes in an organization |
 | GET | `/orgs/{orgId}/mesh/mine` | ✓ | What the caller may connect to from their own machines: databases (engine, version, database name and user, never the password) and other services on a port of their own, each with its mesh endpoints (a TCP route on the gateway first, then NodePorts) and why. Every database for an owner or admin; for a member, what they were granted and switched on for their machines. `enforced` says whether the mesh obeys it yet |
+| GET | `/orgs/{orgId}/port-shares` | ✓ | The caller's shares (`meshploy share`); `?all=true` every share in the organisation, for owners and admins; `?with_me=true` the shares other people made with the caller |
+| POST | `/orgs/{orgId}/port-shares` | ✓ | Share a port of one of the caller's own machines: `node` (ID or name), `port`, `with` (member emails), `public`, `name`, `for` (`30m`, `8h`, `7d`; a day when empty, 30 days at most) or `until_stopped`. A route in the caller's personal project at a derived address; 403 for another person's machine, or `public` from a member where `members_share_publicly` is off |
+| GET | `/orgs/{orgId}/port-shares/{shareId}` | ✓ | One share: the owner's, or any for an owner or admin |
+| POST | `/orgs/{orgId}/port-shares/{shareId}/extend` | ✓ | A new end, from now (`for`), or none (`until_stopped`) |
+| DELETE | `/orgs/{orgId}/port-shares/{shareId}` | ✓ | Stop a share: its route and the grants it gave go. Expired shares are stopped every minute |
 | GET | `/orgs/{orgId}/tcp-routes` | ✓ | List every published TCP port in an organization, with the gateway's own |
 | GET | `/orgs/{orgId}/projects/{projectId}/tcp-routes` | ✓ | List TCP routes in a project |
 | POST | `/orgs/{orgId}/projects/{projectId}/tcp-routes` | ✓ | Publish a TCP port on the gateway |

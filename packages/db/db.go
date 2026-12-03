@@ -308,6 +308,11 @@ func applyConstraints(db *gorm.DB) error {
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_one_cluster_agent
 		 ON nodes ((true))
 		 WHERE cluster_agent_cert <> ''`,
+		// One personal project per member of an organisation: their first
+		// two shares at once must not make two.
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_one_personal_project
+		 ON projects (organization_id, personal_of)
+		 WHERE personal_of IS NOT NULL`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_one_primary_domain_per_org
 		 ON domains (organization_id)
 		 WHERE is_primary`,

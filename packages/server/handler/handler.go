@@ -35,6 +35,7 @@ func (h *Handler) Register(api huma.API) {
 	h.registerOnDemandTLSRoutes(api)
 	h.registerEdgeFallbackRoutes(api)
 	h.registerRouteRoutes(api)
+	h.registerShareRoutes(api)
 	h.registerTCPRouteRoutes(api)
 	h.registerDeploymentRoutes(api)
 	h.registerGitIntegrationRoutes(api)
