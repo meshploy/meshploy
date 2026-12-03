@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
+	"github.com/meshploy/packages/hostagent"
 	"gorm.io/gorm"
 )
 
@@ -29,6 +30,9 @@ type DomainService struct {
 	// fixed are platform addresses set by the operator (config PlatformURLs),
 	// used whatever the primary is.
 	fixed map[string]string
+	// host is the host agent's folder, where a local install's authority
+	// fingerprint is reported.
+	host hostagent.Folder
 }
 
 // BackfillDNSModes gives a DNS mode to domains that predate the column.

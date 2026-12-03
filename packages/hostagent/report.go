@@ -10,7 +10,10 @@ package hostagent
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io/fs"
 	"path"
@@ -320,9 +323,28 @@ type Facts struct {
 	NodePortAddresses string `json:"nodeport_addresses,omitempty"`
 	// FirewallState is what the install saw on the host: none, ufw or
 	// firewalld. FirewallCheckedAt is when, RFC3339.
-	FirewallState     string    `json:"firewall_state,omitempty"`
-	FirewallCheckedAt string    `json:"firewall_checked_at,omitempty"`
-	CheckedAt         time.Time `json:"checked_at"`
+	FirewallState     string `json:"firewall_state,omitempty"`
+	FirewallCheckedAt string `json:"firewall_checked_at,omitempty"`
+	// LocalCAFingerprint is a local install's own certificate authority, as
+	// "sha256:<hex>": what a person compares with the one a device shows
+	// before it trusts the install.
+	LocalCAFingerprint string    `json:"local_ca_fingerprint,omitempty"`
+	CheckedAt          time.Time `json:"checked_at"`
+}
+
+// LocalCAFile is a local install's own certificate authority, kept beside its
+// .env by install.sh.
+const LocalCAFile = "local-ca.crt"
+
+// CAFingerprint is the SHA-256 of the first certificate in a PEM text, as
+// "sha256:<hex>", the form a local install's announcement carries.
+func CAFingerprint(pemText []byte) (string, error) {
+	block, _ := pem.Decode(pemText)
+	if block == nil || block.Type != "CERTIFICATE" {
+		return "", errors.New("not a certificate")
+	}
+	sum := sha256.Sum256(block.Bytes)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
 // ReadFacts returns what the install recorded, or nil before the agent has

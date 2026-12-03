@@ -2071,6 +2071,19 @@ NEUNIT
     echo -e "    API         ${CYAN}${API_URL}${RESET}"
     echo -e "    Headscale   ${CYAN}${HEADSCALE_PUBLIC_URL}${RESET}"
   fi
+  # A local install's authority, for a person to compare with the fingerprint
+  # the Meshploy app shows before it trusts this machine. Anyone on the
+  # network can announce an install, so this is what tells this one apart.
+  if $LOCAL_INSTALL && [[ -f local-ca.crt ]]; then
+    _CA_FP_SHOWN="$(openssl x509 -in local-ca.crt -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2 | tr -d ':' | tr '[:upper:]' '[:lower:]' | sed 's/..../& /g; s/ $//')"
+    if [[ -n "$_CA_FP_SHOWN" ]]; then
+      echo
+      echo -e "  ${BOLD}Certificate fingerprint${RESET}"
+      echo -e "    The Meshploy app shows this before it trusts this machine. Check the two match."
+      echo -e "    ${CYAN}${_CA_FP_SHOWN}${RESET}"
+      echo -e "    The console shows it too, under Domains."
+    fi
+  fi
   echo
   # Shown once, and only while the server has no owner. The first account to
   # register owns the instance, so this is the credential that decides who that

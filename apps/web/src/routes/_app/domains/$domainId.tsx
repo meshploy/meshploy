@@ -17,7 +17,7 @@ import { ReserveForProject } from "@/components/domains/reserve-for-project"
 import { ControlNodes } from "@/components/domains/control-nodes"
 import { ProviderRegistrations } from "@/components/domains/provider-registrations"
 import { CIDeployHooks } from "@/components/domains/ci-deploy-hooks"
-import { useGatewayPublicIp } from "@/components/domains/use-gateway-ip"
+import { useGatewayEdge, useGatewayPublicIp } from "@/components/domains/use-gateway-ip"
 import { domains as domainsApi, dnsProviders as dnsProvidersApi, routes as routesApi, ApiError } from "@/lib/api"
 import type { ApiDNSProvider } from "@/lib/api/dns-providers"
 import type { ApiDomain, ApiDomainRoute, DnsMode } from "@/lib/api/domains"
@@ -158,7 +158,7 @@ function DomainPage() {
 
       {domain.dns_mode === "local" ? (
         <ResourcePanel title="On this network">
-          <LocalDomain />
+          <LocalDomain token={token} />
         </ResourcePanel>
       ) : (
         <>
@@ -337,13 +337,28 @@ function VerifyButton({ domain, orgId, token }: { domain: ApiDomain; orgId: stri
  * its platform and apps, answered on its mesh, with certificates from its own
  * authority.
  */
-function LocalDomain() {
+function LocalDomain({ token }: { token: string }) {
+  const edge = useGatewayEdge(token)
+  const fp = edge?.local_ca_fingerprint?.replace(/^sha256:/, "")
   return (
-    <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
-      No public DNS. This machine serves these names on its own network and mesh, with certificates from its own
-      authority, so they are reached only from there. To reach it from the internet, add a domain you own and make it
-      primary.
-    </p>
+    <div className="space-y-4">
+      <p className="max-w-[62ch] text-sm leading-relaxed text-muted-foreground">
+        No public DNS. This machine serves these names on its own network and mesh, with certificates from its own
+        authority, so they are reached only from there. To reach it from the internet, add a domain you own and make it
+        primary.
+      </p>
+      {fp && (
+        <div className="max-w-[62ch]">
+          <p className="text-sm font-medium">Certificate fingerprint</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            The Meshploy app shows this before it trusts this machine. Check that the two match.
+          </p>
+          <p className="mt-2 rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-xs leading-relaxed break-all select-all">
+            {fp.match(/.{1,4}/g)?.join(" ")}
+          </p>
+        </div>
+      )}
+    </div>
   )
 }
 

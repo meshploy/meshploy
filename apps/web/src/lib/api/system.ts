@@ -117,6 +117,8 @@ export interface GatewayEdge {
   name: string
   public_ip: string
   resolves: boolean
+  /** A local install's own certificate authority, "sha256:<hex>": what a device shows before trusting it. */
+  local_ca_fingerprint?: string
 }
 
 /** Stable slug for the host-exposure advisory. */

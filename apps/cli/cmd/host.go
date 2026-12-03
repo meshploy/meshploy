@@ -276,6 +276,9 @@ func hostServe(ctx context.Context, logw io.Writer) error {
 			FirewallCheckedAt: strings.TrimSpace(readEnvVar("FIREWALL_CHECKED_AT")),
 			CheckedAt:         time.Now().UTC(),
 		}
+		if b, err := os.ReadFile(filepath.Join(meshployInstDir, hostagent.LocalCAFile)); err == nil {
+			facts.LocalCAFingerprint, _ = hostagent.CAFingerprint(b)
+		}
 		factsTask := hostagent.Task{OK: true, At: facts.CheckedAt}
 		if err := writeHostJSON(filepath.Join(state, hostagent.FactsFile), facts); err != nil {
 			factsTask = hostagent.Task{Error: err.Error(), At: time.Now().UTC()}

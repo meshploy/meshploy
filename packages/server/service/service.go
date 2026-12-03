@@ -293,6 +293,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	host = hostFolder(host, c)
 	deployments.host = host
 	nodes.host = host
+	domains.host = host
 	nodes.nodePorts = workloads.nodePortMeshOnly.Store
 	tcpRoutes := &TCPRouteService{db: db, k8s: k8sClient, host: host}
 	workloads.tcpRoutes = tcpRoutes
