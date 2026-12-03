@@ -28,4 +28,13 @@ be distributed under the Meshploy name in a way that suggests it is the
 official one. Say "based on Meshploy" instead, and keep the attribution the
 licence requires.
 
+## The desktop app
+
+The same applies to the Meshploy app for computers, which people install
+trusting the name. Before you distribute a build of your own, change its name,
+its icon and its app ID (`com.meshploy.desktop`), so it installs beside the
+official app instead of replacing it, and no launcher or app store lists it as
+Meshploy. Packaging an unmodified build for a distribution or an app store is
+welcome, as long as the listing says who packaged it.
+
 Questions, and requests for permission: hello@meshploy.com

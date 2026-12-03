@@ -35,6 +35,8 @@ contents:
     dst: /usr/share/icons/hicolor/scalable/apps/com.meshploy.desktop.svg
   - src: ../../LICENSE
     dst: /usr/share/doc/meshploy-desktop/LICENSE
+  - src: ../../TRADEMARK.md
+    dst: /usr/share/doc/meshploy-desktop/TRADEMARK.md
 
 overrides:
   deb:

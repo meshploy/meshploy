@@ -78,7 +78,9 @@ them, with [nfpm](https://nfpm.goreleaser.com), as a `.deb` and an `.rpm` in
 `build/dist/`. Both depend on the distribution's GTK 3 and WebKitGTK 4.1
 (`libwebkit2gtk-4.1-0`, `webkit2gtk4.1`) instead of carrying their own, so
 the web engine gets the distribution's security fixes. They install the
-binary, a menu entry, the icons in `hicolor` and the licence. Build them on
+binary, a menu entry, the icons in `hicolor`, the licence and the
+[trademark policy](../../TRADEMARK.md), which says what a build of your own
+must change before you distribute it (its name, icon and app ID). Build them on
 the oldest system supported (Ubuntu 22.04) and on each architecture; the
 script packs the machine's own.
 
