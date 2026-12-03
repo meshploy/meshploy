@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Meshploy
+GenericName=Meshploy spaces
+Comment=Find Meshploy on your network, sign in, and open your apps
+Exec=meshploy-desktop
+Icon=com.meshploy.desktop
+Terminal=false
+Categories=Network;Utility;
+Keywords=meshploy;mesh;deploy;apps;
+StartupNotify=true
+StartupWMClass=com.meshploy.desktop

@@ -1,0 +1,51 @@
+# The app as a .deb and an .rpm, built by build/linux/package.sh.
+# Both depend on the system's GTK 3 and WebKitGTK (4.1 API), which the
+# distribution keeps patched, rather than carrying their own.
+name: meshploy-desktop
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: Meshploy <hello@meshploy.com>
+vendor: Meshploy
+homepage: https://meshploy.com
+license: Apache-2.0
+description: |
+  The Meshploy desktop app.
+  Finds Meshploy on this network, signs in to it and to a Meshploy account,
+  lists the apps you can open, and joins this computer to a space's network.
+  It runs in the system tray.
+
+contents:
+  - src: build/bin/package/meshploy-desktop
+    dst: /usr/bin/meshploy-desktop
+    file_info: { mode: 0755 }
+  - src: build/linux/com.meshploy.desktop.desktop
+    dst: /usr/share/applications/com.meshploy.desktop.desktop
+  - src: build/linux/icons/meshploy-desktop-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/com.meshploy.desktop.png
+  - src: build/linux/icons/meshploy-desktop-256.png
+    dst: /usr/share/icons/hicolor/256x256/apps/com.meshploy.desktop.png
+  - src: build/linux/icons/meshploy-desktop-128.png
+    dst: /usr/share/icons/hicolor/128x128/apps/com.meshploy.desktop.png
+  - src: build/linux/icons/meshploy-desktop-64.png
+    dst: /usr/share/icons/hicolor/64x64/apps/com.meshploy.desktop.png
+  - src: frontend/public/favicon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/com.meshploy.desktop.svg
+  - src: ../../LICENSE
+    dst: /usr/share/doc/meshploy-desktop/LICENSE
+
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0
+      - libwebkit2gtk-4.1-0
+  rpm:
+    depends:
+      - gtk3
+      - webkit2gtk4.1
+
+scripts:
+  postinstall: build/linux/postinstall.sh
+  postremove: build/linux/postinstall.sh

@@ -1,0 +1,23 @@
+# The Linux build machine: Ubuntu 22.04, the oldest system the packages
+# support, so the binary and everything the AppImage carries need no newer
+# glibc than it has (2.35).
+#
+#   podman build -t meshploy-desktop-build -f build/linux/Containerfile build/linux
+#   podman run --rm -v "$PWD/../..:/src:Z" -w /src/apps/desktop meshploy-desktop-build \
+#     sh -c 'build/linux/package.sh && build/linux/appimage.sh'
+FROM docker.io/library/ubuntu:22.04
+
+ARG GO_VERSION=1.26.0
+ARG NODE_MAJOR=22
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl file git build-essential pkg-config patchelf desktop-file-utils \
+      libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-common \
+    && curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-$(dpkg --print-architecture).tar.gz" | tar -xz -C /usr/local
+ENV PATH=/usr/local/go/bin:/root/go/bin:$PATH \
+    GOFLAGS=-buildvcs=false \
+    APPIMAGE_EXTRACT_AND_RUN=1

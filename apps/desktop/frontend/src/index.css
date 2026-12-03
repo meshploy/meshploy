@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+/* The console's type and dark palette (apps/web/src/index.css), so the app
+   reads as the same product. Only the dark theme: the app opens in it, as the
+   console does. */
+@font-face {
+  font-family: "Manrope";
+  src: url("/fonts/Manrope-variable.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/GeistMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/GeistMono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@theme inline {
+  --font-sans: "Manrope", ui-sans-serif, -apple-system, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-next: var(--next);
+  --radius-lg: 0.75rem;
+  --radius-xl: 1.05rem;
+  --text-sm: 0.875rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.625rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.175 0.014 165);
+  --foreground: oklch(0.96 0.008 160);
+  --card: oklch(0.205 0.015 165);
+  --popover: oklch(0.235 0.016 165);
+  --primary: oklch(0.86 0.03 88);
+  --primary-foreground: oklch(0.16 0.014 165);
+  --secondary: oklch(0.255 0.016 165);
+  --muted: oklch(0.235 0.016 165);
+  --muted-foreground: oklch(0.76 0.02 160);
+  --accent: oklch(0.28 0.017 165);
+  --destructive: oklch(0.72 0.18 25);
+  --border: oklch(0.32 0.016 165);
+  --ring: oklch(0.86 0.03 88);
+  --next: oklch(0.78 0.12 55);
+  --ok: oklch(0.72 0.17 160);
+  /* A warning: the console's dark amber. */
+  --warn: oklch(0.828 0.189 84.429);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+input,
+.selectable {
+  user-select: text;
+}
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm transition-colors hover:bg-accent disabled:opacity-50;
+  }
+  .btn-small {
+    @apply inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium transition-colors hover:bg-accent disabled:opacity-40;
+  }
+}

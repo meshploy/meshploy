@@ -73,6 +73,10 @@ remove_own_mesh() {
   fi
   sudo rm -f /etc/systemd/system/k3s.service.d/10-meshploy-mesh.conf \
     /etc/systemd/system/k3s-agent.service.d/10-meshploy-mesh.conf
+  # A local install's authority, which the desktop app's join gave the mesh
+  # daemon alone.
+  sudo rm -rf /etc/systemd/system/meshploy-tailscaled.service.d /etc/meshploy/ca
+  sudo systemctl daemon-reload 2>/dev/null || true
   sudo rmdir /usr/local/lib/meshploy 2>/dev/null || true
   success "Meshploy's mesh removed; any Tailscale of this machine's own is untouched"
 }
