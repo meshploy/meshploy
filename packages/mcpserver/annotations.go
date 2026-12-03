@@ -44,6 +44,7 @@ var toolKinds = map[string]toolKind{
 	"get_node_registration_token": read,
 	"list_git_integrations":       read, "list_git_repos": read, "list_git_branches": read, "detect_repository": read,
 	"list_registry_integrations": read, "list_storage_integrations": read, "list_dns_providers": read,
+	"list_my_reach": read,
 
 	// add
 	"create_project": add, "create_service": add, "create_job": add, "create_volume": add, "create_stack": add,

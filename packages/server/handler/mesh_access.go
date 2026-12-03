@@ -48,6 +48,14 @@ func (h *Handler) registerMeshAccessRoutes(api huma.API) {
 		DefaultStatus: 204,
 	}, h.SetMeshEnforced)
 	huma.Register(api, huma.Operation{
+		OperationID: "get-my-reach",
+		Method:      "GET",
+		Path:        "/api/v1/orgs/{orgId}/mesh/mine",
+		Summary:     "What the caller may connect to from their own machines: databases and other services on the mesh, never a password",
+		Tags:        []string{"Nodes"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.GetMyReach)
+	huma.Register(api, huma.Operation{
 		OperationID: "get-mesh-access",
 		Method:      "GET",
 		Path:        "/api/v1/orgs/{orgId}/mesh/access",
@@ -85,6 +93,42 @@ func (h *Handler) GetMeshAccess(ctx context.Context, input *MeshAccessInput) (*M
 		if b, err := policy.Headscale(); err == nil {
 			out.Body.Policy = string(b)
 		}
+	}
+	return out, nil
+}
+
+type MyReachOutput struct {
+	Body struct {
+		// Enforced says the mesh obeys its policy; until it does, every
+		// machine still reaches every other, and this is what the caller
+		// may reach once it does.
+		Enforced  bool                `json:"enforced"`
+		Reachable []service.Reachable `json:"reachable"`
+	}
+}
+
+// GetMyReach is what the caller may connect to from their own machines on
+// the mesh: any member asks it for themselves.
+func (h *Handler) GetMyReach(ctx context.Context, input *MeshAccessInput) (*MyReachOutput, error) {
+	userID, orgID, _, err := h.checkOrgMemberAccess(ctx, input.OrgID, "")
+	if err != nil {
+		return nil, err
+	}
+	admin, err := h.svc.Permissions.IsAdminOrOwner(ctx, orgID, userID)
+	if err != nil {
+		return nil, err
+	}
+	list, err := h.svc.MeshAccess.MyReach(ctx, orgID, userID, admin)
+	if err != nil {
+		return nil, err
+	}
+	out := &MyReachOutput{}
+	out.Body.Reachable = list
+	if out.Body.Reachable == nil {
+		out.Body.Reachable = []service.Reachable{}
+	}
+	if st, err := h.svc.MeshAccess.State(ctx); err == nil {
+		out.Body.Enforced = st.Enforced
 	}
 	return out, nil
 }

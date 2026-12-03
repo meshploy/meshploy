@@ -477,6 +477,7 @@ A project is its own production level; each level below it is a project of its o
 | POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/publish` | ✓ | Serve a paused route again |
 | POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/pause` | ✓ | Keep a route, answer 404 and issue no certificate. Create one paused with `published: false` |
 | GET | `/orgs/{orgId}/routes` | ✓ | List all routes in an organization |
+| GET | `/orgs/{orgId}/mesh/mine` | ✓ | What the caller may connect to from their own machines: databases (engine, version, database name and user, never the password) and other services on a port of their own, each with its mesh endpoints (a TCP route on the gateway first, then NodePorts) and why. Every database for an owner or admin; for a member, what they were granted and switched on for their machines. `enforced` says whether the mesh obeys it yet |
 | GET | `/orgs/{orgId}/tcp-routes` | ✓ | List every published TCP port in an organization, with the gateway's own |
 | GET | `/orgs/{orgId}/projects/{projectId}/tcp-routes` | ✓ | List TCP routes in a project |
 | POST | `/orgs/{orgId}/projects/{projectId}/tcp-routes` | ✓ | Publish a TCP port on the gateway |
