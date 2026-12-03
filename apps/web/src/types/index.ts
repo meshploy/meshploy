@@ -41,6 +41,9 @@ export interface Node {
   organizationId: string
   /** The person this machine acts as on the mesh; null when it is the organisation's. */
   ownerId?: string | null
+  /** Joined by itself, and no admin has looked at it yet. */
+  needsReview: boolean
+  createdAt: Date | null
   // Headscale peer data
   headscaleId: string
   headscaleOnline: boolean

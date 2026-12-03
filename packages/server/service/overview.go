@@ -318,6 +318,23 @@ func (s *OverviewService) Get(ctx context.Context, orgID uuid.UUID, projectIDs [
 		add(AttentionItem{Kind: "node_offline", Severity: SeverityCritical,
 			Title: fmt.Sprintf("%s is %s", n.Name, n.Status), Detail: "its workloads cannot be scheduled there", NodeID: id(n.ID)})
 	}
+	if isAdmin {
+		// A machine that joined by itself, until an admin has looked at it:
+		// someone's laptop on the network should not go unnoticed.
+		var joined []db.Node
+		if err := s.db.WithContext(ctx).Preload("Owner").Where("organization_id = ? AND needs_review", orgID).
+			Order("created_at").Find(&joined).Error; err != nil {
+			return nil, err
+		}
+		for _, n := range joined {
+			detail := joinedAs(&n)
+			if n.Owner != nil && n.Owner.Username != "" {
+				detail += ", owned by " + n.Owner.Username
+			}
+			add(AttentionItem{Kind: "node_joined", Severity: SeverityInfo,
+				Title: n.Name + " joined the network", Detail: detail + ". Check it is a machine you expect.", NodeID: id(n.ID)})
+		}
+	}
 	for _, item := range s.diskItems(ctx, orgID) {
 		add(item)
 	}

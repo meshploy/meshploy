@@ -123,3 +123,48 @@ func TestAProvisioningTokenExpiresEvenWhenNobodySaidSo(t *testing.T) {
 	require.NoError(t, err)
 	assert.WithinDuration(t, far, *long.ExpiresAt, time.Second)
 }
+
+// A machine that joins by itself waits for an admin to look at it: the
+// overview asks admins (and only admins) to check it, and reviewing it ends
+// that. A laptop on the network should never go unnoticed.
+func TestAMachineThatJoinsByItselfWaitsToBeReviewed(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	svcs := newServices(db)
+	orgID := seedOrg(t, db, "acme", nil)
+	owner := meshdb.User{Username: "pritthish", Email: "p@example.test"}
+	require.NoError(t, db.Create(&owner).Error)
+
+	tok, _, err := svcs.Nodes.CreateProvisioningTokenBy(ctx, orgID, &owner.ID, "laptop", nil, meshdb.MeshRoleMesh)
+	require.NoError(t, err)
+	node, _, err := svcs.Nodes.RegisterWithProvisioningToken(ctx, tok, "laptop", "100.64.0.9", "", meshdb.NodeOSDarwin)
+	require.NoError(t, err)
+	assert.True(t, node.NeedsReview)
+
+	admin, err := svcs.Overview.Get(ctx, orgID, nil, true)
+	require.NoError(t, err)
+	var item *string
+	for _, a := range admin.Attention {
+		if a.Kind == "node_joined" {
+			d := a.Title + " / " + a.Detail
+			item = &d
+		}
+	}
+	require.NotNil(t, item, "admins are asked to check the new machine")
+	assert.Contains(t, *item, "laptop joined the network")
+	assert.Contains(t, *item, "a mesh-only Mac, owned by pritthish")
+
+	member, err := svcs.Overview.Get(ctx, orgID, nil, false)
+	require.NoError(t, err)
+	for _, a := range member.Attention {
+		assert.NotEqual(t, "node_joined", a.Kind, "only an admin reviews machines")
+	}
+
+	_, err = svcs.Nodes.MarkReviewed(ctx, orgID, node.ID)
+	require.NoError(t, err)
+	after, err := svcs.Overview.Get(ctx, orgID, nil, true)
+	require.NoError(t, err)
+	for _, a := range after.Attention {
+		assert.NotEqual(t, "node_joined", a.Kind, "a reviewed machine is no longer asked about")
+	}
+}

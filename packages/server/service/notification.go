@@ -516,6 +516,7 @@ var eventCatalogue = []EventDef{
 	{"member.joined", "Organization", "Member joined", "Someone accepted an invitation and can now sign in to this organization.", ToneWarning, true},
 	{"agent.token_created", "Organization", "Agent token created", "A token was minted for an agent. It can act on this organization until revoked.", ToneWarning, true},
 
+	{"node.joined", "Node", "Machine joined", "A machine joined the network by itself: a server, a laptop or a desktop added with a token. Whether it was expected is yours to judge.", ToneWarning, true},
 	{"node.offline", "Node", "Node went offline", "A node stopped answering on the mesh. Its workloads reschedule only if another node can take them.", ToneWarning, true},
 	{"node.online", "Node", "Node came back", "A node that was reported offline is answering again.", ToneGood, false},
 }

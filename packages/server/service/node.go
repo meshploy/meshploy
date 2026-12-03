@@ -358,11 +358,55 @@ func (s *NodeService) RegisterWithToken(ctx context.Context, token, name, tailsc
 	if err != nil {
 		return nil, err
 	}
-	if err := s.db.WithContext(ctx).Model(node).Updates(map[string]any{"mesh_role": role, "os": nodeOS}).Error; err != nil {
+	if err := s.db.WithContext(ctx).Model(node).Updates(map[string]any{"mesh_role": role, "os": nodeOS, "needs_review": true}).Error; err != nil {
 		return nil, err
 	}
-	node.MeshRole, node.OS = role, nodeOS
+	node.MeshRole, node.OS, node.NeedsReview = role, nodeOS, true
+	s.announceJoin(ctx, node)
 	return node, nil
+}
+
+// announceJoin tells the organisation a machine joined by itself: whether it
+// was expected is the reader's to judge, as with a member joining.
+func (s *NodeService) announceJoin(ctx context.Context, node *db.Node) {
+	if s.notif == nil {
+		return
+	}
+	detail := fmt.Sprintf("%s joined as %s", node.Name, joinedAs(node))
+	if node.OwnerID != nil {
+		var owner db.User
+		if err := s.db.WithContext(ctx).Select("username").First(&owner, "id = ?", *node.OwnerID).Error; err == nil && owner.Username != "" {
+			detail += ", owned by " + owner.Username
+		}
+	}
+	s.notif.Dispatch(ctx, node.OrganizationID, "node.joined", NotificationData{
+		NodeName: node.Name, Detail: detail, Link: "/nodes/" + node.ID.String(),
+	})
+}
+
+// joinedAs is what a machine joined as, in words: "a mesh-only Mac".
+func joinedAs(n *db.Node) string {
+	kind := map[db.NodeOS]string{db.NodeOSDarwin: "Mac", db.NodeOSWindows: "Windows machine"}[n.OS]
+	if kind == "" {
+		kind = "Linux machine"
+	}
+	if n.MeshRole == db.MeshRoleMesh {
+		return "a mesh-only " + kind
+	}
+	return "a cluster node (" + kind + ")"
+}
+
+// MarkReviewed records that an admin has looked at a machine that joined by
+// itself.
+func (s *NodeService) MarkReviewed(ctx context.Context, orgID, nodeID uuid.UUID) (*db.Node, error) {
+	var node db.Node
+	if err := s.db.WithContext(ctx).First(&node, "id = ? AND organization_id = ?", nodeID, orgID).Error; err != nil {
+		return nil, err
+	}
+	if err := s.db.WithContext(ctx).Model(&node).Update("needs_review", false).Error; err != nil {
+		return nil, err
+	}
+	return &node, nil
 }
 
 // ErrNonLinuxClusterRole refuses a cluster role for a machine that cannot run
@@ -668,6 +712,11 @@ func (s *NodeService) RegisterWithProvisioningToken(ctx context.Context, token, 
 		if row.CreatedBy != nil {
 			updates["owner_id"] = *row.CreatedBy
 		}
+		// A machine that joined by itself waits for an admin to look at it.
+		// A cluster agent's node is the edge an operator set up on purpose.
+		if reg == nil {
+			updates["needs_review"] = true
+		}
 		if reg != nil {
 			// A server node is seeded as the local gateway, which reaches
 			// Headscale over loopback; this one joined from elsewhere.
@@ -691,6 +740,10 @@ func (s *NodeService) RegisterWithProvisioningToken(ctx context.Context, token, 
 		return nil, "", err
 	}
 	node.MeshRole, node.OS, node.OwnerID = role, nodeOS, row.CreatedBy
+	if reg == nil {
+		node.NeedsReview = true
+		s.announceJoin(ctx, node)
+	}
 	if reg != nil {
 		node.ClusterAgentCert, node.ClusterAgentToken, node.ClusterAgentPort = reg.CertPEM, db.EncryptedString(reg.Token), reg.Port
 		if err := s.attachClusterAgent(ctx, node); err != nil {

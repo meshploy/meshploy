@@ -80,6 +80,8 @@ export interface ApiNode {
   organization_id: string
   /** The person this machine acts as on the mesh; absent when it is the organisation's. */
   owner_id?: string
+  /** Joined by itself, and no admin has looked at it yet. */
+  needs_review?: boolean
   created_at: string
   updated_at: string
   // Headscale peer data (zeroed when Headscale is not configured)
@@ -217,6 +219,8 @@ export function toNode(n: ApiNode): Node {
     lastSeenAt: parseTimestamp(n.last_seen_at),
     organizationId: n.organization_id,
     ownerId: n.owner_id ?? null,
+    needsReview: n.needs_review ?? false,
+    createdAt: parseTimestamp(n.created_at),
     headscaleId: n.headscale_id,
     headscaleOnline: n.headscale_online,
     headscaleLastSeen: parseTimestamp(n.headscale_last_seen),
@@ -256,6 +260,10 @@ export const nodes = {
     ),
 
   /** Gives a machine to a person ("" for the organisation), whose access it then has on the mesh. */
+  /** An admin has looked at a machine that joined by itself. */
+  review: (orgId: string, nodeId: string, token: string) =>
+    apiFetch<ApiNode>(`/api/v1/orgs/${orgId}/nodes/${nodeId}/reviewed`, { method: "POST" }, token),
+
   setOwner: (orgId: string, nodeId: string, ownerId: string, token: string) =>
     apiFetch<ApiNode>(`/api/v1/orgs/${orgId}/nodes/${nodeId}/owner`, { method: "PUT", body: JSON.stringify({ owner_id: ownerId }) }, token),
 

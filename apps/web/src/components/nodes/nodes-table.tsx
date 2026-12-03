@@ -39,6 +39,11 @@ export function NodesTable({ nodes }: NodesTableProps) {
             >
               <TableCell className="py-3.5">
                 <Link to="/nodes/$id" params={{ id: node.id }} className="font-medium hover:text-primary">{node.name}</Link>
+                {node.needsReview && (
+                  <Badge className="ml-2 text-[10px] px-1.5 py-0 h-4.5 bg-sky-500/10 text-sky-400 border-sky-500/20 border" title="Joined by itself; no admin has looked at it yet">
+                    New
+                  </Badge>
+                )}
               </TableCell>
               <TableCell className="py-3.5">
                 <code className="text-xs font-mono text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded">

@@ -194,6 +194,13 @@ export const nodesHandlers = [
     return HttpResponse.json(node)
   }),
 
+  http.post("/api/v1/orgs/:orgId/nodes/:nodeId/reviewed", ({ params }) => {
+    const node = db.nodes.find((n) => n.id === params.nodeId)
+    if (!node) return new HttpResponse(null, { status: 404 })
+    node.needs_review = false
+    return HttpResponse.json(node)
+  }),
+
   http.delete("/api/v1/orgs/:orgId/nodes/:nodeId", () =>
     new HttpResponse(null, { status: 204 })
   ),

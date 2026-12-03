@@ -313,6 +313,7 @@ A project is its own production level; each level below it is a project of its o
 | GET | `/orgs/{orgId}/nodes/{nodeId}` | ✓ | Get a node |
 | PATCH | `/orgs/{orgId}/nodes/{nodeId}` | ✓ | Update a node |
 | DELETE | `/orgs/{orgId}/nodes/{nodeId}` | ✓ | Remove a node from Headscale, the cluster and Meshploy, in that order. 200 `{"removed": true}` when it is gone; 202 `{"removed": false, "error": ...}` while Headscale has not confirmed the peer is removed, which is retried every minute. Calling it again retries at once |
+| POST | `/orgs/{orgId}/nodes/{nodeId}/reviewed` | ✓ | Org admins. Record that a machine that joined by itself (`needs_review`) was looked at: it is no longer marked New, nor on the overview |
 | POST | `/orgs/{orgId}/nodes/{nodeId}/cancel-removal` | ✓ | Stop a node removal that is waiting for Headscale; 409 if none is |
 | DELETE | `/orgs/{orgId}/nodes/{nodeId}/cluster-agent` | ✓ admin | Revoke the node's cluster agent: the cluster is no longer reached through it, open requests to it are cut, and a new agent may register. 204; 404 if the node carries none |
 | GET | `/orgs/{orgId}/nodes/{nodeId}/metrics` | ✓ | Get live resource metrics for a node (requires node_exporter) |

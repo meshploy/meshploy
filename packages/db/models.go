@@ -930,6 +930,11 @@ type Node struct {
 	// when the person is deleted.
 	OwnerID *uuid.UUID `gorm:"type:uuid;index" json:"owner_id,omitempty"`
 
+	// NeedsReview is a machine that joined by itself (with a registration or
+	// provisioning token) and that no admin has looked at since: the console
+	// marks it New and the overview asks an admin to check it was expected.
+	NeedsReview bool `gorm:"not null;default:false" json:"needs_review"`
+
 	// The cluster agent on this node, when it holds the cluster's server for
 	// an API that reaches its cluster only through that agent: the
 	// certificate the API pins, the token it presents, and the port it listens

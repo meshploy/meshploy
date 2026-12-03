@@ -958,6 +958,12 @@ export const workspaceHandlers = [
         title: `${s.name}: ${titles.length === 2 ? titles.join(" and ") : titles.length > 2 ? `${titles[0]} and ${titles.length - 1} more` : titles[0]}`,
         detail: `${fixes}; in ${where(s.project_id)}`, project_id: s.project_id, service_id: s.id })
     }
+    for (const n of (db.nodes ?? []).filter((n: DemoRecord) => n.needs_review)) {
+      const owner = (db.members ?? []).find((m: DemoRecord) => m.user_id === n.owner_id)?.user_name
+      const kind = n.os === "darwin" ? "Mac" : n.os === "windows" ? "Windows machine" : "Linux machine"
+      attention.push({ kind: "node_joined", severity: "info", title: `${n.name} joined the network`,
+        detail: `a mesh-only ${kind}${owner ? `, owned by ${owner}` : ""}. Check it is a machine you expect.`, node_id: n.id })
+    }
     for (const n of (db.nodes ?? []).filter((n: DemoRecord) => n.status && n.status !== "online"))
       attention.push({ kind: "node_offline", severity: "critical", title: `${n.name} is ${n.status}`,
         detail: "its workloads cannot be scheduled there", node_id: n.id })

@@ -30,6 +30,8 @@ A build runs privileged, so anyone who can deploy from Git can reach the machine
 
 **Add node** gives a one-line install command with a token in it. A **registration token** can be used again for many machines; a **provisioning token** works once. Mac and Windows machines have their own join scripts and join as mesh-only nodes.
 
+A machine that joins by itself with a token, a server or someone's laptop, is marked **New** until an admin has looked at it. The overview asks admins to check it, and the workspace's notification channels hear **Machine joined**. On the node's page, **Looks right** clears it; if it is not a machine you expect, remove it.
+
 A node that stops reporting is marked **offline** after a short while. After a few minutes more, the cluster moves its services to other nodes that can take them.
 
 ## A Tailscale of your own {#own-tailscale}
@@ -53,4 +55,5 @@ Readings are kept as they are for a day. After that each five minutes becomes on
 - **Build node** {#build-node -> roles}: A node that runs image builds.
 - **Mesh-only** {#mesh-only -> roles}: On the mesh but not in the cluster: nothing is scheduled on it, and routes can reach its ports.
 - **Keep metrics for** {#metric-retention -> metrics-history}: How many days node and service readings are stored, from 1 to 30.
+- **New** {#new-node -> joining}: A machine that joined by itself with a token and that no admin has looked at yet.
 - **Provisioning token** {#provisioning-token -> joining}: A join token that works once. A registration token can be used again.

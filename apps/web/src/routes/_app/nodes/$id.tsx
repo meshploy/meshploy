@@ -202,6 +202,15 @@ function NodeDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["node", orgId, id] })
     },
   })
+  const review = useMutation({
+    mutationFn: () => nodesApi.review(orgId!, id, token),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["node", orgId, id] })
+      queryClient.invalidateQueries({ queryKey: ["nodes", orgId] })
+      queryClient.invalidateQueries({ queryKey: ["overview", orgId] })
+    },
+  })
+
   const cancelRemoval = useMutation({
     mutationFn: () => nodesApi.cancelRemoval(orgId!, id, token),
     onSuccess: () => {
@@ -336,6 +345,23 @@ function NodeDetailPage() {
 
       {deleteMutation.isError && !confirmDelete && (
         <p role="alert" className="text-sm text-destructive">Could not remove the node: {(deleteMutation.error as Error).message}</p>
+      )}
+      {node.needsReview && isAdmin && !node.removalRequestedAt && (
+        <div role="status" className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-4 space-y-3">
+          <div>
+            <p className="text-sm font-medium">New: joined by itself{node.createdAt ? ` ${formatRelativeTime(node.createdAt)}` : ""}</p>
+            <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
+              Someone added this machine with a token, so it is on the network now. Check it is one you expect: its name, its
+              owner, and what it can reach on the network. If it is not, remove it.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => review.mutate()}>
+              {review.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Looks right
+            </Button>
+          </div>
+          {review.isError && <p role="alert" className="text-xs text-destructive">{(review.error as Error).message}</p>}
+        </div>
       )}
       {node.removalRequestedAt && (
         <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">

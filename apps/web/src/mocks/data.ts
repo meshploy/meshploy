@@ -540,11 +540,13 @@ export const demoDiscovery = {
 }
 
 // A member's laptop joined as mesh-only, so the mesh access report has a
-// person's machine to show.
+// person's machine to show. It joined by itself and no admin has looked at it,
+// so the overview and the Nodes page show a new machine.
 export const demoLaptop = {
   ...demoNodeWorker,
   id: "00000000-0000-0000-0000-000000000013",
   name: "ravi-laptop",
+  needs_review: true,
   tailscale_ip: "100.64.0.7",
   k3s_role: "agent",
   mesh_role: "mesh",

@@ -275,6 +275,11 @@ type SetNodeOwnerInput struct {
 	}
 }
 
+type ReviewNodeInput struct {
+	OrgID  string `path:"orgId"`
+	NodeID string `path:"nodeId"`
+}
+
 // ─── Route registration ──────────────────────────────────────────────────────
 
 func (h *Handler) registerNodeRoutes(api huma.API) {
@@ -322,6 +327,15 @@ func (h *Handler) registerNodeRoutes(api huma.API) {
 		Tags:        []string{"Nodes"},
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, h.SetNodeOwner)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "review-node",
+		Method:      "POST",
+		Path:        "/api/v1/orgs/{orgId}/nodes/{nodeId}/reviewed",
+		Summary:     "Record that an admin has looked at a machine that joined by itself",
+		Tags:        []string{"Nodes"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.ReviewNode)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-node",
@@ -601,6 +615,19 @@ func (h *Handler) SetNodeOwner(ctx context.Context, input *SetNodeOwnerInput) (*
 	if errors.Is(err, service.ErrOwnerNotMember) {
 		return nil, huma.Error400BadRequest(err.Error())
 	}
+	if err != nil {
+		return nil, notFound(err)
+	}
+	r := h.enrichNode(ctx, node)
+	return &UpdateNodeOutput{Body: &r}, nil
+}
+
+func (h *Handler) ReviewNode(ctx context.Context, input *ReviewNodeInput) (*UpdateNodeOutput, error) {
+	_, orgID, nodeID, err := h.checkOrgAdminAccess(ctx, input.OrgID, input.NodeID)
+	if err != nil {
+		return nil, err
+	}
+	node, err := h.svc.Nodes.MarkReviewed(ctx, orgID, nodeID)
 	if err != nil {
 		return nil, notFound(err)
 	}

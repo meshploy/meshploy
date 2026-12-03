@@ -91,7 +91,7 @@ function AttentionRow({ item }: { item: ApiAttentionItem }) {
   // Where each kind is dealt with.
   if (item.kind === "orphans")
     return <Link to="/cluster" className={className}>{body}</Link>
-  if ((item.kind === "node_offline" || item.kind === "node_disk") && item.node_id)
+  if ((item.kind === "node_offline" || item.kind === "node_disk" || item.kind === "node_joined") && item.node_id)
     return <Link to="/nodes/$id" params={{ id: item.node_id }} className={className}>{body}</Link>
   if (item.kind === "gateway_builds" && item.node_id)
     return <Link to="/nodes/$id" params={{ id: item.node_id }} search={{ build: "off" }} className={className}>{body}</Link>
