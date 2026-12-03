@@ -39,7 +39,11 @@ type LoginInfoOutput struct {
 	Body struct {
 		ConsoleURL string `json:"console_url"`
 		APIURL     string `json:"api_url"`
-		Version    string `json:"version"`
+		// HeadscaleURL is the control server a machine joining the mesh
+		// connects to, which every join script carries anyway: an app can
+		// tell from it whether this computer is on the mesh already.
+		HeadscaleURL string `json:"headscale_url,omitempty"`
+		Version      string `json:"version"`
 	}
 }
 
@@ -121,7 +125,7 @@ func (h *Handler) registerCLILoginRoutes(api huma.API) {
 		OperationID: "login-info",
 		Method:      "GET",
 		Path:        "/api/v1/system/login-info",
-		Summary:     "The server's console and API addresses, for a CLI finding it",
+		Summary:     "The server's console, API and mesh control addresses, for a CLI or app finding it",
 		Tags:        []string{"Auth"},
 	}, h.LoginInfo)
 
@@ -216,6 +220,7 @@ func (h *Handler) LoginInfo(ctx context.Context, in *LoginInfoInput) (*LoginInfo
 	out := &LoginInfoOutput{}
 	out.Body.ConsoleURL = h.platformURL(ctx, in.host, "console", h.cfg.FrontendURL)
 	out.Body.APIURL = h.platformURL(ctx, in.host, "api", h.cfg.APIBaseURL)
+	out.Body.HeadscaleURL = h.platformURL(ctx, in.host, "headscale", "")
 	out.Body.Version = version.Current
 	return out, nil
 }

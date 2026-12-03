@@ -203,6 +203,8 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 		mcp.NewTool("create_provisioning_token",
 			mcp.WithDescription("Create a single-use node provisioning token (mprov-…) for automated node setup."),
 			mcp.WithString("label", mcp.Required(), mcp.Description("Human-readable label for this token")),
+			mcp.WithString("role", mcp.Enum("workload_builder", "workload", "builder", "mesh"),
+				mcp.Description("What the machine joins as: a cluster node taking workloads and builds (workload_builder, the default), workloads only, builds only, or mesh: on the network and not in the cluster, as a Mac, a Windows machine or a desktop")),
 		),
 		s.handleCreateProvisioningToken,
 	)
@@ -562,8 +564,8 @@ func (s *srv) handleUpsertSystemBackup(_ context.Context, req mcp.CallToolReques
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 	return jsonResult(map[string]any{
-		"id":      sb.ID,
-		"enabled": sb.Enabled,
+		"id":       sb.ID,
+		"enabled":  sb.Enabled,
 		"schedule": sb.Schedule,
 	})
 }
@@ -636,7 +638,7 @@ func (s *srv) handleCreateProvisioningToken(_ context.Context, req mcp.CallToolR
 	if label == "" {
 		return mcp.NewToolResultError("label is required"), nil
 	}
-	tok, err := s.c.CreateProvisioningToken(s.orgID, label)
+	tok, err := s.c.CreateProvisioningTokenFor(s.orgID, label, mcp.ParseString(req, "role", ""))
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}

@@ -57,6 +57,12 @@ type MCPRoute struct {
 	Target string `json:"target"`
 	// Published is false for a paused route, which is kept and not served.
 	Published bool `json:"published"`
+	// Zone is "public", served on the internet, or "internal", answered on
+	// the space's mesh alone.
+	Zone string `json:"zone,omitempty"`
+	// RedirectRouteID is the route a redirect sends its visitors to, for a
+	// route whose main rule redirects instead of leading to a service.
+	RedirectRouteID string `json:"redirect_route_id,omitempty"`
 	// CustomHostname is true when the hostname is its own, not a subdomain of a
 	// base domain. Every route create_route makes is one.
 	CustomHostname bool `json:"custom_hostname"`

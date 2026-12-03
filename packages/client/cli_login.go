@@ -10,9 +10,10 @@ import (
 
 // LoginInfo is what a server says about itself to a CLI finding it.
 type LoginInfo struct {
-	ConsoleURL string `json:"console_url"`
-	APIURL     string `json:"api_url"`
-	Version    string `json:"version"`
+	ConsoleURL   string `json:"console_url"`
+	APIURL       string `json:"api_url"`
+	HeadscaleURL string `json:"headscale_url,omitempty"`
+	Version      string `json:"version"`
 }
 
 // LoginInfo asks the server for its addresses. It needs no credential, and
