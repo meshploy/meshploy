@@ -21,8 +21,8 @@ export default defineConfig({
 			expressiveCode: {
 				plugins: [pluginCollapsibleSections()],
 			},
-			title: 'meshploy',
-			description: 'Documentation for Meshploy, the open-source application platform for your own servers and private mesh.',
+			title: 'Meshploy Docs',
+			description: 'Documentation for Meshploy, the open-source, self-hosted application platform that connects multiple servers over a private WireGuard network.',
 			logo: {
 				dark: './src/assets/logo.svg',
 				light: './src/assets/logo-light.svg',

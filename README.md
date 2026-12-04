@@ -26,7 +26,7 @@
   <a href="./TODO.md">Roadmap</a>
 </p>
 
-Meshploy turns the servers you already have into your own cloud platform. Connect your code, and every push becomes a live app at your own address, with HTTPS, logs and one-click rollback. Add databases, scheduled jobs and backups the same way.
+Meshploy is an open-source, self-hosted application platform that connects multiple servers over a private WireGuard mesh. Deploy and scale apps and databases, give every service its own HTTPS name, and manage it all via console, CLI, API or AI agents (MCP). Every push becomes a live app at your own address, with logs and one-click rollback. Add scheduled jobs and backups the same way.
 
 Start with one server. Add more whenever you like, from any provider or your own hardware, even a spare laptop: Meshploy links them privately so they work as one. Your apps and your data stay on machines you control, and you pay only for those machines.
 

@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+
+# Search discovery. These are distinct from model-training crawlers.
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+Sitemap: https://docs.meshploy.com/sitemap-index.xml
