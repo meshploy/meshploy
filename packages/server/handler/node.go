@@ -540,6 +540,9 @@ func (h *Handler) RegisterNode(ctx context.Context, input *RegisterNodeInput) (*
 	if err != nil {
 		return nil, err
 	}
+	if err := h.svc.Nodes.CheckMachineLimit(ctx, orgID); err != nil {
+		return nil, huma.Error403Forbidden(err.Error())
+	}
 	node, err := h.svc.Nodes.Register(ctx, orgID, input.Body.Name, input.Body.TailscaleIP)
 	if err != nil {
 		return nil, err
@@ -957,6 +960,8 @@ func (h *Handler) SelfRegisterNode(ctx context.Context, input *SelfRegisterNodeI
 		node, err = h.svc.Nodes.RegisterWithToken(ctx, input.Body.Token, input.Body.Name, input.Body.TailscaleIP, input.Body.MeshRole, input.Body.OS)
 	}
 	switch {
+	case errors.Is(err, service.ErrLimitReached):
+		return nil, huma.Error403Forbidden(err.Error())
 	case errors.Is(err, service.ErrNonLinuxClusterRole),
 		errors.Is(err, service.ErrClusterAgentToken),
 		errors.Is(err, service.ErrClusterAgentNotExpected),

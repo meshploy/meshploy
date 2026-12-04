@@ -309,7 +309,7 @@ func (h *Handler) JoinInvitation(ctx context.Context, input *InvitationTokenInpu
 		return nil, err
 	}
 	switch err := h.svc.Orgs.JoinInvitation(ctx, input.Token, userID); {
-	case errors.Is(err, svc.ErrInvitationNotYours):
+	case errors.Is(err, svc.ErrInvitationNotYours), errors.Is(err, svc.ErrLimitReached):
 		return nil, huma.Error403Forbidden(err.Error())
 	case err != nil:
 		return nil, huma.Error404NotFound("invitation not found or expired")
@@ -467,6 +467,9 @@ func (h *Handler) AddMember(ctx context.Context, input *AddMemberInput) (*AddMem
 		Email: input.Body.Email,
 		Role:  input.Body.Role,
 	})
+	if errors.Is(err, svc.ErrLimitReached) {
+		return nil, huma.Error403Forbidden(err.Error())
+	}
 	if err != nil {
 		return nil, notFound(err)
 	}
@@ -534,6 +537,9 @@ func (h *Handler) CreateInvitation(ctx context.Context, input *CreateInvitationI
 		return nil, huma.Error403Forbidden("insufficient permissions")
 	}
 	inv, err := h.svc.Orgs.CreateInvitation(ctx, orgID, userID, input.Body.Email, input.Body.Role)
+	if errors.Is(err, svc.ErrLimitReached) {
+		return nil, huma.Error403Forbidden(err.Error())
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -574,6 +580,9 @@ func (h *Handler) AcceptInvitation(ctx context.Context, input *AcceptInvitationI
 	_, err := h.svc.Orgs.AcceptInvitation(ctx, input.Token, input.Body.Username, input.Body.Password)
 	if errors.Is(err, svc.ErrInvitationAccountExists) {
 		return nil, huma.Error409Conflict(err.Error())
+	}
+	if errors.Is(err, svc.ErrLimitReached) {
+		return nil, huma.Error403Forbidden(err.Error())
 	}
 	if err != nil {
 		return nil, huma.Error400BadRequest("could not accept invitation")

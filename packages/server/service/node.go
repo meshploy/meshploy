@@ -52,6 +52,7 @@ type NodeService struct {
 	hostGatewayIP string // Docker bridge host IP (HOST_GATEWAY_IP) — used instead of gatewayIP when API is in Docker
 	apiPort       int    // API_PORT: where this API answers on the mesh address
 	headscale     *HeadscaleService
+	limits        Limits         // MACHINE_LIMIT: how many machines that run apps an org may have
 	domains       *DomainService // where the public Headscale URL a joining machine needs comes from
 	headscaleUser string         // HEADSCALE_USER — whose pre-auth keys those are
 	notif         *NotificationService
@@ -187,6 +188,12 @@ func (s *NodeService) GetInOrg(ctx context.Context, orgID, nodeID uuid.UUID) (*d
 	var node db.Node
 	err := s.db.WithContext(ctx).First(&node, "id = ? AND organization_id = ?", nodeID, orgID).Error
 	return &node, err
+}
+
+// CheckMachineLimit says whether the org has room for one more machine that
+// runs apps, before one is added by hand.
+func (s *NodeService) CheckMachineLimit(ctx context.Context, orgID uuid.UUID) error {
+	return checkMachineLimit(ctx, s.db, s.limits, orgID, db.MeshRoleWorkloadBuilder)
 }
 
 // Register creates a new node. Pass db.K3sRoleServer as the optional role to
@@ -352,6 +359,9 @@ func (s *NodeService) RegisterWithToken(ctx context.Context, token, name, tailsc
 	}
 	role, nodeOS, err := joinRole(meshRole, nodeOS)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkMachineLimit(ctx, s.db, s.limits, row.OrganizationID, role); err != nil {
 		return nil, err
 	}
 	node, err := s.Register(ctx, row.OrganizationID, name, tailscaleIP)
@@ -697,6 +707,9 @@ func (s *NodeService) RegisterWithProvisioningToken(ctx context.Context, token, 
 			}
 		}
 		if n == nil {
+			if err := checkMachineLimit(ctx, tx, s.limits, row.OrganizationID, role); err != nil {
+				return err
+			}
 			created, err := inTx.Register(ctx, row.OrganizationID, name, tailscaleIP, k3sRole)
 			if err != nil {
 				return err

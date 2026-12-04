@@ -115,6 +115,12 @@ type Config struct {
 	// people, as Meshploy Cloud does, links each one as it is made.
 	FleetToken string // FLEET_TOKEN
 
+	// MachineLimit and PeopleLimit cap each organisation's machines that run
+	// apps and its people, for an operator who runs installs for other
+	// people and sells them by size. Zero (the default) is no limit.
+	MachineLimit int // MACHINE_LIMIT
+	PeopleLimit  int // PEOPLE_LIMIT
+
 	// Built-in registry - set when docker-compose includes the registry:2 service.
 	// Format: <host>:<port>, e.g. "100.64.0.1:5000" (mesh IP of gateway).
 	// When set, a registry_integrations row is auto-seeded for every org on startup.
@@ -179,6 +185,8 @@ func Load() (*Config, error) {
 		SetupToken:    os.Getenv("SETUP_TOKEN"),
 		SignInLinkKey: os.Getenv("SIGN_IN_LINK_KEY"),
 		FleetToken:    os.Getenv("FLEET_TOKEN"),
+		MachineLimit:  envCount("MACHINE_LIMIT"),
+		PeopleLimit:   envCount("PEOPLE_LIMIT"),
 		JWTSecret:     require("JWT_SECRET"),
 		EncryptionKey: require("ENCRYPTION_KEY"),
 
@@ -257,6 +265,16 @@ func Load() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// envCount reads a count from an environment variable: unset, empty or not
+// a number above zero is zero.
+func envCount(key string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key)))
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
 }
 
 // envBool reads a boolean environment variable. Anything strconv accepts as

@@ -177,6 +177,7 @@ Required in `.env` at the monorepo root:
 | `SETUP_TOKEN` | Gates the first registration; set by `install.sh`. Empty disables the check |
 | `SIGN_IN_LINK_KEY` | Lets whoever holds it make one-time links that sign a person in to the console without their password or second factor (`SignInLinkService`, the console's `/link`): an operator opening a console for someone, as Cloud's Open does for a workspace. Empty (the default) turns them off |
 | `FLEET_TOKEN` | A link token (`mflt-`) the install redeems by itself at start while it is not linked: how an operator that runs installs for people (Meshploy Cloud) links each as it is made. The account plane answers a link it made this way as **managed**: agent apps are on from enrolment, its reports name the addresses of the people in its organisations, and a call names its person by verified email, run as the user here with that address, with no one linking an account |
+| `MACHINE_LIMIT`, `PEOPLE_LIMIT` | Each organisation's most machines that run apps (a machine that only joins the network is not counted) and most people, its owner and waiting invitations included, agents not. For an operator who runs installs for other people and sells them by size. Unset or `0` is no limit |
 | `API_BASE_URL` | Public base URL of the API (default: `http://localhost:4000`) |
 | `FRONTEND_URL` | Console URL (default: `http://localhost:5173`) |
 | `HEADSCALE_USER` | Headscale user pre-auth keys are created under (default: `meshploy`) |

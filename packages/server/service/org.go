@@ -22,6 +22,8 @@ var ErrSingleOrganization = errors.New("this server already has its organization
 
 type OrgService struct {
 	db *gorm.DB
+	// limits is PEOPLE_LIMIT: how many people an org may have.
+	limits Limits
 	// notif reports who joined. Assigned after construction in service.New.
 	notif *NotificationService
 }
@@ -123,6 +125,9 @@ func (s *OrgService) ListMembers(ctx context.Context, orgID uuid.UUID) ([]db.Org
 }
 
 func (s *OrgService) AddMember(ctx context.Context, orgID uuid.UUID, in AddMemberInput) (*db.OrganizationMember, error) {
+	if err := checkPeopleLimit(ctx, s.db, s.limits, orgID, false); err != nil {
+		return nil, err
+	}
 	var user db.User
 	if err := s.db.WithContext(ctx).Where("email = ?", in.Email).First(&user).Error; err != nil {
 		return nil, err
@@ -207,6 +212,9 @@ type InvitationWithOrg struct {
 
 // CreateInvitation generates a single-use invite token for an email address.
 func (s *OrgService) CreateInvitation(ctx context.Context, orgID, inviterID uuid.UUID, email string, role db.MemberRole) (*db.OrgInvitation, error) {
+	if err := checkPeopleLimit(ctx, s.db, s.limits, orgID, false); err != nil {
+		return nil, err
+	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return nil, fmt.Errorf("generate token: %w", err)
@@ -306,6 +314,9 @@ func (s *OrgService) AcceptInvitation(ctx context.Context, token, username, pass
 		default:
 			return ErrInvitationAccountExists
 		}
+		if err := checkPeopleLimit(ctx, tx, s.limits, inv.OrgID, true); err != nil {
+			return err
+		}
 		if err := tx.Create(&db.OrganizationMember{
 			OrganizationID: inv.OrgID,
 			UserID:         user.ID,
@@ -352,6 +363,9 @@ func (s *OrgService) JoinInvitation(ctx context.Context, token string, userID uu
 			return err
 		}
 		if n == 0 {
+			if err := checkPeopleLimit(ctx, tx, s.limits, inv.OrgID, true); err != nil {
+				return err
+			}
 			if err := tx.Create(&db.OrganizationMember{OrganizationID: inv.OrgID, UserID: userID, Role: inv.Role}).Error; err != nil {
 				return err
 			}

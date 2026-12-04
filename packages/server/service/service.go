@@ -423,6 +423,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	go svc.Isolation.Start(context.Background())
 	svc.Fleet = NewFleetService(db, svc.Orgs, svc.Domains, svc.System)
 	if c != nil {
+		svc.SetLimits(Limits{Machines: c.MachineLimit, People: c.PeopleLimit})
 		svc.Fleet.RunCallsAs(svc.Auth, c.JWTSecret, c.APIPort)
 		svc.Fleet.EnrolWith(c.FleetToken)
 	}
