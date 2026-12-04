@@ -189,7 +189,7 @@ Required in `.env` at the monorepo root:
 
 ---
 
-## packages/db — schema (68 CE tables)
+## packages/db — schema (70 CE tables)
 
 Full schema documented in `packages/db/README.md`. Key groups:
 
@@ -205,7 +205,7 @@ Full schema documented in `packages/db/README.md`. Key groups:
 | Discovery | `ignored_endpoints` |
 | History | `deployments`, `jobs`, `job_runs` |
 | Integrations | `storage_integrations`, `registry_integrations`, `git_integrations`, `dns_providers` |
-| Operations | `backup_configs`, `restore_checks`, `system_backup_configs`, `fleet_links`, `fleet_people`, `fleet_calls`, `notification_channels`, `notification_deliveries`, `org_email_configs` |
+| Operations | `backup_configs`, `restore_checks`, `runner_pools`, `runner_jobs`, `system_backup_configs`, `fleet_links`, `fleet_people`, `fleet_calls`, `notification_channels`, `notification_deliveries`, `org_email_configs` |
 | Templates | `templates` |
 | Metrics | `node_metric_samples`, `service_metric_samples` |
 
@@ -256,6 +256,7 @@ packages/server/
 │   ├── route.go            # Route CRUD, targets, hostname verify
 │   ├── deployment.go       # List, trigger, rollback, SSE log streams
 │   ├── backup.go           # Service backups + system backup
+│   ├── runner.go           # CI runners: the runners GitHub App, pools, job history, a runner started by hand
 │   ├── notification.go     # Notification channels
 │   ├── email_config.go     # Org SMTP config
 │   ├── variable_group.go   # Variable group CRUD + service attach/detach
@@ -300,6 +301,7 @@ packages/server/
 │   ├── backup.go           # Backup schedule, trigger, restore, retention reaper
 │   ├── backup_executor.go  # Backup/restore K8s Job execution
 │   ├── restore_check.go    # Restore checks: the newest backup restored into a scratch copy and counted
+│   ├── runner.go           # CI runner pools: a listener per pool on GitHub's runner scale set, job history, runners started by single-use config
 │   ├── notification.go     # Dispatch: Slack, Discord, email, HMAC webhook
 │   ├── email_config.go     # Org SMTP config
 │   ├── variable_group.go   # Variable group CRUD + service attachment
@@ -322,6 +324,7 @@ packages/server/
 │   ├── wsticket.go         # Single-use tickets for WebSocket auth
 │   └── headscale.go        # Headscale API client: list, get, delete, rename nodes
 ├── dnsprovider/  # Writing DNS records through a provider's API (Cloudflare), and checking a token
+├── scaleset/     # GitHub's runner scale set protocol (ported in part from actions/scaleset, MIT)
 ├── k8s/          # Kubernetes client, exec, terminal helpers
 ├── templates/    # One-click template catalog (embedded + remote)
 └── version/      # Current — overridden at build time via -ldflags

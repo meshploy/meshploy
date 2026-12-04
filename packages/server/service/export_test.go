@@ -233,3 +233,28 @@ func UseClusterAgentForTest(s *Services) *appk8s.AgentCluster {
 	s.Nodes.agent = a
 	return a
 }
+
+// RunnerAPI and RunnerSession are what the runner service needs from GitHub,
+// for fakes.
+type (
+	RunnerAPI     = runnerAPI
+	RunnerSession = runnerSession
+)
+
+// UseRunnerAPIForTest has the runner service talk to api instead of GitHub
+// and start runners in cs, and keeps its controller from starting listeners
+// of its own: the test runs sessions with RunRunnerSessionForTest.
+func UseRunnerAPIForTest(s *Services, api func(*meshdb.RunnerPool, *meshdb.GitIntegration) RunnerAPI, cs kubernetes.Interface) {
+	s.Runners.held.Store(true)
+	s.Runners.api = api
+	s.Runners.k8s = cs
+}
+
+// RunRunnerSessionForTest runs one session of a pool's listener until its
+// session fails or ctx ends, and returns the pool's view while it was open.
+func RunRunnerSessionForTest(ctx context.Context, s *Services, poolID uuid.UUID) error {
+	return s.Runners.session(ctx, poolID, &poolListener{})
+}
+
+// PruneRunnerJobsForTest runs the daily clean-up of job history now.
+func PruneRunnerJobsForTest(ctx context.Context, s *Services) { s.Runners.pruneJobs(ctx) }

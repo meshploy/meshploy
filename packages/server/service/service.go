@@ -21,6 +21,7 @@ type Services struct {
 	Auth            *AuthService
 	Entitlements    *EntitlementService
 	Agents          *AgentService
+	Runners         *RunnerService
 	CLILogins       *CLILoginService
 	SignInLinks     *SignInLinkService
 	Sessions        *ConsoleSessionService
@@ -421,6 +422,8 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	go nodes.StartRemovalWorker(context.Background())
 	go svc.MeshAccess.Follow(context.Background())
 	go svc.Isolation.Start(context.Background())
+	svc.Runners = newRunnerService(db, k8sClient)
+	go svc.Runners.Start(context.Background())
 	svc.Fleet = NewFleetService(db, svc.Orgs, svc.Domains, svc.System)
 	if c != nil {
 		svc.SetLimits(Limits{Machines: c.MachineLimit, People: c.PeopleLimit})

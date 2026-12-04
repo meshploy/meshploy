@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Bell, Box, ChevronLeft, GitBranch, Globe, HardDrive, Mail,
-  Loader2, Settings2, AlertCircle,
+  Loader2, Settings2, AlertCircle, Workflow,
 } from "lucide-react"
 import { SiGithub, SiGitlab, SiGitea, SiBitbucket } from "@icons-pack/react-simple-icons"
 import { z } from "zod"
@@ -34,11 +34,12 @@ import { useOrgStore } from "@/store/org-store"
 import { inputCls, Field, Section } from "@/components/services/form-primitives"
 import { PasswordInput } from "@/components/forms/password-input"
 import { cn } from "@/lib/utils"
+import { startCreateApp } from "@/lib/api"
 
 // ─── Route ────────────────────────────────────────────────────────────────────
 
 const searchSchema = z.object({
-  category: z.enum(["git", "registry", "storage", "dns", "notifications", "email"]).optional().default("git"),
+  category: z.enum(["git", "runners", "registry", "storage", "dns", "notifications", "email"]).optional().default("git"),
 })
 
 export const Route = createFileRoute("/_app/integrations/new")({
@@ -48,10 +49,11 @@ export const Route = createFileRoute("/_app/integrations/new")({
 
 // ─── Category definitions ─────────────────────────────────────────────────────
 
-type Category = "git" | "registry" | "storage" | "dns" | "notifications" | "email"
+type Category = "git" | "runners" | "registry" | "storage" | "dns" | "notifications" | "email"
 
 const CATEGORIES: { id: Category; icon: typeof GitBranch; label: string; description: string; soon?: boolean }[] = [
   { id: "git",           icon: GitBranch, label: "Git Source",         description: "GitHub, GitLab, or Gitea" },
+  { id: "runners",       icon: Workflow,  label: "CI Runners",         description: "GitHub Actions on your machines" },
   { id: "registry",      icon: Box,       label: "Container Registry", description: "Docker Hub, GHCR, ECR, GCR" },
   { id: "storage",       icon: HardDrive, label: "Object Storage",     description: "S3, R2, or MinIO" },
   { id: "dns",           icon: Globe,     label: "DNS Provider",       description: "Cloudflare" },
@@ -125,6 +127,9 @@ function NewIntegrationPage() {
           {category === "git" && (
             <GitForm onSuccess={back} />
           )}
+          {category === "runners" && (
+            <RunnersForm />
+          )}
           {category === "registry" && (
             <RegistryForm onSuccess={back} />
           )}
@@ -142,6 +147,64 @@ function NewIntegrationPage() {
           )}
         </main>
       </div>
+    </div>
+  )
+}
+
+// ─── CI runners ───────────────────────────────────────────────────────────────
+
+/**
+ * Connects a GitHub organisation for CI runners: a GitHub App of its own that
+ * manages self-hosted runners and cannot read code. GitHub sends the browser
+ * back to the Runners page once it is made and installed.
+ */
+function RunnersForm() {
+  const token = useAuthStore((s) => s.token)!
+  const orgId = useOrgStore((s) => s.currentOrg?.id)!
+  const [githubOrg, setGithubOrg] = useState("")
+  const [actioning, setActioning] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function create() {
+    setError(null); setActioning(true)
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) { setActioning(false); window.removeEventListener("pageshow", onPageShow) }
+    }
+    window.addEventListener("pageshow", onPageShow)
+    try {
+      await startCreateApp(orgId, githubOrg, token)
+    } catch (err: unknown) {
+      window.removeEventListener("pageshow", onPageShow)
+      setError(err instanceof Error ? err.message : "Failed to start GitHub App setup")
+      setActioning(false)
+    }
+  }
+
+  return (
+    <div className="space-y-8">
+      <Section title="CI Runners" subtitle="Run your CI jobs on this workspace's machines">
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">Provider</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Button variant="ghost" aria-pressed className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border text-sm font-medium border-primary/50 bg-primary/10 text-foreground hover:bg-primary/10 hover:text-foreground dark:hover:bg-primary/10">
+              <SiGithub size={15} />GitHub
+            </Button>
+          </div>
+        </div>
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Register a GitHub App on your organization that runs its Actions jobs here. It manages self-hosted runners and cannot read your code.
+          </p>
+          <Field label="Organization name">
+            <input className={inputCls} placeholder="acme-org" value={githubOrg} onChange={(e) => setGithubOrg(e.target.value)} />
+          </Field>
+          {error && <ErrorBanner message={error} />}
+          <Button onClick={create} disabled={actioning || !githubOrg.trim()} className="gap-1.5">
+            {actioning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Settings2 className="h-3.5 w-3.5" />}
+            {actioning ? "Opening GitHub…" : "Create GitHub App"}
+          </Button>
+        </div>
+      </Section>
     </div>
   )
 }

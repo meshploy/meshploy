@@ -2,14 +2,14 @@ import { useTabStore } from "@/store/tab-store"
 import { useState, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import { useRouterState, Link } from "@tanstack/react-router"
-import { ChevronLeft, ChevronRight, Download, FolderKanban, Globe, Home, LayoutTemplate, Loader2, Network, Plug, Server, Settings, Users, ShieldCheck, Radar, Import, PlugZap } from "lucide-react"
+import { ChevronLeft, ChevronRight, Download, FolderKanban, Globe, Home, LayoutTemplate, Loader2, Network, Plug, Server, Settings, Users, ShieldCheck, Radar, Import, PlugZap, Workflow } from "lucide-react"
 import { useUIStore } from "@/store/ui-store"
-import { useIsAdmin } from "@/store/org-store"
+import { useIsAdmin, useOrgStore } from "@/store/org-store"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useQuery } from "@tanstack/react-query"
 import { system } from "@/lib/api/system"
-import { entitlements as entitlementsApi } from "@/lib/api"
+import { entitlements as entitlementsApi, runners } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { eeNavItems } from "@/ee"
 import { UpgradeDialog, upgradeInProgress } from "@/components/system/upgrade-dialog"
@@ -24,6 +24,10 @@ type NavItem = {
   // A page a member cannot open. Showing a link that bounces them back is
   // worse than not showing it.
   adminOnly?: boolean
+  // A feature a workspace may never use: members see it only once it is set
+  // up, so a team without it never meets an empty page. Owners and admins
+  // always see it, since that is how it gets set up.
+  whenUsed?: "runners"
 }
 
 type NavGroup = {
@@ -55,6 +59,12 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: "Automation",
+    items: [
+      { href: "/runners", icon: Workflow, label: "Runners", exact: false, whenUsed: "runners" },
+    ],
+  },
+  {
     label: "System",
     adminOnly: true,
     items: [
@@ -75,6 +85,15 @@ export function AppSidebar() {
   useEffect(() => { setMobileNavOpen(false) }, [pathname, setMobileNavOpen])
   const token = useAuthStore((s) => s.token)
   const isAdmin = useIsAdmin()
+  const orgId = useOrgStore((s) => s.currentOrg?.id)
+  const { data: runnerPools } = useQuery({
+    queryKey: ["runner-pools", orgId],
+    queryFn: () => runners.pools(orgId!, token!),
+    enabled: !!token && !!orgId && !isAdmin,
+    staleTime: 5 * 60 * 1000,
+  })
+  const used = { runners: (runnerPools?.length ?? 0) > 0 }
+  const shown = (item: NavItem) => (!item.adminOnly || isAdmin) && (!item.whenUsed || isAdmin || used[item.whenUsed])
   const brand = useBrand()
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const { data: ver } = useQuery({
@@ -205,7 +224,7 @@ export function AppSidebar() {
 
       {/* Navigation */}
       <nav onClick={e => { if (!e.metaKey && !e.ctrlKey && (e.target as Element).closest("a")) useTabStore.getState().setActiveTab(null) }} className="flex flex-col p-2 flex-1 min-h-0 overflow-y-auto gap-4">
-        {navGroups.filter((g) => !g.adminOnly || isAdmin).map((group, gi) => (
+        {navGroups.filter((g) => (!g.adminOnly || isAdmin) && g.items.some(shown)).map((group, gi) => (
           <div key={gi} className="flex flex-col gap-0.5">
             {/* Group label - only in expanded mode */}
             {group.label && !sidebarCollapsed && (
@@ -217,7 +236,7 @@ export function AppSidebar() {
             {group.label && sidebarCollapsed && (
               <Separator className="mb-1 bg-sidebar-border/60" />
             )}
-            {group.items.filter((item) => !item.adminOnly || isAdmin).map((item) => {
+            {group.items.filter(shown).map((item) => {
               const isActive = item.exact ? pathname === item.href : pathname.startsWith(item.href)
 
               if (sidebarCollapsed) {

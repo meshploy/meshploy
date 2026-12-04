@@ -1985,6 +1985,12 @@ type GitIntegration struct {
 	GHPrivateKey    EncryptedString `gorm:"type:text"           json:"-"`
 	GHWebhookSecret EncryptedString `gorm:"type:text"           json:"-"`
 
+	// Purpose is what the connection is for: empty for reading repositories
+	// to build from, or GitPurposeRunners for a GitHub App that only runs CI
+	// jobs on the workspace's machines. A runners App cannot read code, so it
+	// is never offered as somewhere to build from.
+	Purpose string `gorm:"not null;default:''" json:"purpose,omitempty"`
+
 	// Connected is computed (not stored): true when InstallationID is non-empty.
 	// Set by the service layer after loading from DB.
 	Connected bool `gorm:"-" json:"connected"`
@@ -2072,6 +2078,79 @@ type RestoreCheck struct {
 }
 
 func (RestoreCheck) TableName() string { return "restore_checks" }
+
+// GitPurposeRunners marks a GitHub App made to run CI jobs (GitIntegration.Purpose).
+const GitPurposeRunners = "runners"
+
+// RunnerPool keeps up to MaxConcurrent ephemeral CI runners for a GitHub
+// organisation (or one repository), on the workspace's machines. GitHub knows
+// it as a runner scale set named Name, which workflows ask for with
+// runs-on: <Name>, and tells the pool's listener how many jobs it has.
+type RunnerPool struct {
+	Base
+	OrganizationID uuid.UUID `gorm:"type:uuid;not null;index" json:"organization_id"`
+	// Name is unique in the organisation and is the scale set's name and label.
+	Name string `gorm:"not null" json:"name"`
+	// GitIntegrationID is the runners App that registers the pool's runners.
+	GitIntegrationID uuid.UUID `gorm:"type:uuid;not null;index" json:"git_integration_id"`
+	// Owner is the GitHub organisation, Repo a repository of it or empty for
+	// the whole organisation.
+	Owner string `gorm:"not null" json:"owner"`
+	Repo  string `gorm:"not null;default:''" json:"repo"`
+	// ScaleSetID is GitHub's id for the scale set, 0 until it exists.
+	ScaleSetID int `gorm:"not null;default:0" json:"scale_set_id"`
+	// MaxConcurrent is the most runners at once, told to GitHub on every poll
+	// so it assigns no more.
+	MaxConcurrent int `gorm:"not null;default:2" json:"max_concurrent"`
+	// Nodes are the machines the pool's runners may run on, by their cluster
+	// names; empty is any machine that runs workloads.
+	Nodes []string `gorm:"serializer:json;type:text;not null;default:'[]'" json:"nodes"`
+	// Size is what each runner reserves: small, standard or large.
+	Size string `gorm:"not null;default:'standard'" json:"size"`
+	// Image is the runner image; empty is the default one.
+	Image string `gorm:"not null;default:''" json:"image"`
+	// Sandboxed runs runners in the sandboxed runtime.
+	Sandboxed bool `gorm:"not null;default:false" json:"sandboxed"`
+	Enabled   bool `gorm:"not null;default:true" json:"enabled"`
+	// LastError is why the listener last failed, empty while it is well, with
+	// LastErrorAt; shown on the pool as the reason nothing runs.
+	LastError   string     `gorm:"not null;default:''" json:"last_error"`
+	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
+
+	Organization Organization `gorm:"foreignKey:OrganizationID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (RunnerPool) TableName() string { return "runner_pools" }
+
+// RunnerJob is one CI job a pool was given, written from GitHub's messages as
+// it is assigned, starts and finishes: the pool's history.
+type RunnerJob struct {
+	Base
+	PoolID uuid.UUID `gorm:"type:uuid;not null;index" json:"pool_id"`
+	// RunnerRequestID is GitHub's id for the job's request for a runner;
+	// unique per pool, so a message delivered twice writes once.
+	RunnerRequestID int64  `gorm:"not null" json:"runner_request_id"`
+	Owner           string `gorm:"not null;default:''" json:"owner"`
+	Repo            string `gorm:"not null;default:''" json:"repo"`
+	WorkflowRef     string `gorm:"not null;default:''" json:"workflow_ref"`
+	JobName         string `gorm:"not null;default:''" json:"job_name"`
+	WorkflowRunID   int64  `gorm:"not null;default:0" json:"workflow_run_id"`
+	Event           string `gorm:"not null;default:''" json:"event"`
+	// RunnerName is the runner that took it, and NodeName the machine that
+	// runner ran on, once known.
+	RunnerName string `gorm:"not null;default:''" json:"runner_name"`
+	NodeName   string `gorm:"not null;default:''" json:"node_name"`
+	// Result is GitHub's (succeeded, failed, canceled, ...); empty until the
+	// job finishes.
+	Result     string     `gorm:"not null;default:''" json:"result"`
+	QueuedAt   *time.Time `json:"queued_at,omitempty"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+
+	Pool RunnerPool `gorm:"foreignKey:PoolID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (RunnerJob) TableName() string { return "runner_jobs" }
 
 // VolumeBackupConfig defines an automated backup schedule for a Volume (PVC → S3).
 // At most one config per volume (uniqueIndex on volume_id).

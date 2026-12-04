@@ -10,3 +10,7 @@ License at
 This product bundles third-party software, each under its own licence. The
 licences ship beside this file as THIRD-PARTY-NOTICES-<artifact>.md, and the
 console serves the ones its bundle carries at /third-party-notices.md.
+
+packages/server/scaleset is ported in part from github.com/actions/scaleset,
+Copyright GitHub, Inc., under the MIT License; its licence ships beside it as
+packages/server/scaleset/LICENSE-scaleset.

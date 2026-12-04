@@ -20,6 +20,7 @@ import { Route as AuthCliLoginRouteImport } from './routes/_auth/cli-login'
 import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
 import { Route as AppTemplatesIndexRouteImport } from './routes/_app/templates/index'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as AppRunnersIndexRouteImport } from './routes/_app/runners/index'
 import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects/index'
 import { Route as AppNodesIndexRouteImport } from './routes/_app/nodes/index'
 import { Route as AppMigrationIndexRouteImport } from './routes/_app/migration/index'
@@ -34,6 +35,7 @@ import { Route as AppAccessIndexRouteImport } from './routes/_app/access/index'
 import { Route as AuthOauthAuthorizeRouteImport } from './routes/_auth/oauth/authorize'
 import { Route as AppUsersUserIdRouteImport } from './routes/_app/users/$userId'
 import { Route as AppTemplatesIdRouteImport } from './routes/_app/templates/$id'
+import { Route as AppRunnersPoolIdRouteImport } from './routes/_app/runners/$poolId'
 import { Route as AppProjectsNewRouteImport } from './routes/_app/projects/new'
 import { Route as AppNodesIdRouteImport } from './routes/_app/nodes/$id'
 import { Route as AppIntegrationsNewRouteImport } from './routes/_app/integrations/new'
@@ -49,6 +51,7 @@ import { Route as AppProjectsIdNewRouteImport } from './routes/_app/projects/$id
 import { Route as AppProjectsIdMapRouteImport } from './routes/_app/projects/$id/map'
 import { Route as AppProjectsIdDatabasesRouteImport } from './routes/_app/projects/$id/databases'
 import { Route as AppIntegrationsTabsStorageRouteImport } from './routes/_app/integrations/_tabs/storage'
+import { Route as AppIntegrationsTabsRunnersRouteImport } from './routes/_app/integrations/_tabs/runners'
 import { Route as AppIntegrationsTabsRegistriesRouteImport } from './routes/_app/integrations/_tabs/registries'
 import { Route as AppIntegrationsTabsNotificationsRouteImport } from './routes/_app/integrations/_tabs/notifications'
 import { Route as AppIntegrationsTabsGitRouteImport } from './routes/_app/integrations/_tabs/git'
@@ -145,6 +148,11 @@ const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   path: '/settings/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRunnersIndexRoute = AppRunnersIndexRouteImport.update({
+  id: '/runners/',
+  path: '/runners/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -213,6 +221,11 @@ const AppUsersUserIdRoute = AppUsersUserIdRouteImport.update({
 const AppTemplatesIdRoute = AppTemplatesIdRouteImport.update({
   id: '/templates/$id',
   path: '/templates/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRunnersPoolIdRoute = AppRunnersPoolIdRouteImport.update({
+  id: '/runners/$poolId',
+  path: '/runners/$poolId',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProjectsNewRoute = AppProjectsNewRouteImport.update({
@@ -289,6 +302,12 @@ const AppIntegrationsTabsStorageRoute =
   AppIntegrationsTabsStorageRouteImport.update({
     id: '/storage',
     path: '/storage',
+    getParentRoute: () => AppIntegrationsTabsRoute,
+  } as any)
+const AppIntegrationsTabsRunnersRoute =
+  AppIntegrationsTabsRunnersRouteImport.update({
+    id: '/runners',
+    path: '/runners',
     getParentRoute: () => AppIntegrationsTabsRoute,
   } as any)
 const AppIntegrationsTabsRegistriesRoute =
@@ -555,6 +574,7 @@ export interface FileRoutesByFullPath {
   '/integrations/new': typeof AppIntegrationsNewRoute
   '/nodes/$id': typeof AppNodesIdRoute
   '/projects/new': typeof AppProjectsNewRoute
+  '/runners/$poolId': typeof AppRunnersPoolIdRoute
   '/templates/$id': typeof AppTemplatesIdRoute
   '/users/$userId': typeof AppUsersUserIdRoute
   '/oauth/authorize': typeof AuthOauthAuthorizeRoute
@@ -569,6 +589,7 @@ export interface FileRoutesByFullPath {
   '/migration/': typeof AppMigrationIndexRoute
   '/nodes/': typeof AppNodesIndexRoute
   '/projects/': typeof AppProjectsIndexRoute
+  '/runners/': typeof AppRunnersIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/templates/': typeof AppTemplatesIndexRoute
   '/users/': typeof AppUsersIndexRoute
@@ -577,6 +598,7 @@ export interface FileRoutesByFullPath {
   '/integrations/git': typeof AppIntegrationsTabsGitRoute
   '/integrations/notifications': typeof AppIntegrationsTabsNotificationsRoute
   '/integrations/registries': typeof AppIntegrationsTabsRegistriesRoute
+  '/integrations/runners': typeof AppIntegrationsTabsRunnersRoute
   '/integrations/storage': typeof AppIntegrationsTabsStorageRoute
   '/projects/$id/databases': typeof AppProjectsIdDatabasesRoute
   '/projects/$id/map': typeof AppProjectsIdMapRoute
@@ -636,6 +658,7 @@ export interface FileRoutesByTo {
   '/integrations/new': typeof AppIntegrationsNewRoute
   '/nodes/$id': typeof AppNodesIdRoute
   '/projects/new': typeof AppProjectsNewRoute
+  '/runners/$poolId': typeof AppRunnersPoolIdRoute
   '/templates/$id': typeof AppTemplatesIdRoute
   '/users/$userId': typeof AppUsersUserIdRoute
   '/oauth/authorize': typeof AuthOauthAuthorizeRoute
@@ -649,6 +672,7 @@ export interface FileRoutesByTo {
   '/migration': typeof AppMigrationIndexRoute
   '/nodes': typeof AppNodesIndexRoute
   '/projects': typeof AppProjectsIndexRoute
+  '/runners': typeof AppRunnersIndexRoute
   '/settings': typeof AppSettingsIndexRoute
   '/templates': typeof AppTemplatesIndexRoute
   '/users': typeof AppUsersIndexRoute
@@ -657,6 +681,7 @@ export interface FileRoutesByTo {
   '/integrations/git': typeof AppIntegrationsTabsGitRoute
   '/integrations/notifications': typeof AppIntegrationsTabsNotificationsRoute
   '/integrations/registries': typeof AppIntegrationsTabsRegistriesRoute
+  '/integrations/runners': typeof AppIntegrationsTabsRunnersRoute
   '/integrations/storage': typeof AppIntegrationsTabsStorageRoute
   '/projects/$id/databases': typeof AppProjectsIdDatabasesRoute
   '/projects/$id/map': typeof AppProjectsIdMapRoute
@@ -716,6 +741,7 @@ export interface FileRoutesById {
   '/_app/integrations/new': typeof AppIntegrationsNewRoute
   '/_app/nodes/$id': typeof AppNodesIdRoute
   '/_app/projects/new': typeof AppProjectsNewRoute
+  '/_app/runners/$poolId': typeof AppRunnersPoolIdRoute
   '/_app/templates/$id': typeof AppTemplatesIdRoute
   '/_app/users/$userId': typeof AppUsersUserIdRoute
   '/_auth/oauth/authorize': typeof AuthOauthAuthorizeRoute
@@ -730,6 +756,7 @@ export interface FileRoutesById {
   '/_app/migration/': typeof AppMigrationIndexRoute
   '/_app/nodes/': typeof AppNodesIndexRoute
   '/_app/projects/': typeof AppProjectsIndexRoute
+  '/_app/runners/': typeof AppRunnersIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/templates/': typeof AppTemplatesIndexRoute
   '/_app/users/': typeof AppUsersIndexRoute
@@ -738,6 +765,7 @@ export interface FileRoutesById {
   '/_app/integrations/_tabs/git': typeof AppIntegrationsTabsGitRoute
   '/_app/integrations/_tabs/notifications': typeof AppIntegrationsTabsNotificationsRoute
   '/_app/integrations/_tabs/registries': typeof AppIntegrationsTabsRegistriesRoute
+  '/_app/integrations/_tabs/runners': typeof AppIntegrationsTabsRunnersRoute
   '/_app/integrations/_tabs/storage': typeof AppIntegrationsTabsStorageRoute
   '/_app/projects/$id/databases': typeof AppProjectsIdDatabasesRoute
   '/_app/projects/$id/map': typeof AppProjectsIdMapRoute
@@ -800,6 +828,7 @@ export interface FileRouteTypes {
     | '/integrations/new'
     | '/nodes/$id'
     | '/projects/new'
+    | '/runners/$poolId'
     | '/templates/$id'
     | '/users/$userId'
     | '/oauth/authorize'
@@ -814,6 +843,7 @@ export interface FileRouteTypes {
     | '/migration/'
     | '/nodes/'
     | '/projects/'
+    | '/runners/'
     | '/settings/'
     | '/templates/'
     | '/users/'
@@ -822,6 +852,7 @@ export interface FileRouteTypes {
     | '/integrations/git'
     | '/integrations/notifications'
     | '/integrations/registries'
+    | '/integrations/runners'
     | '/integrations/storage'
     | '/projects/$id/databases'
     | '/projects/$id/map'
@@ -881,6 +912,7 @@ export interface FileRouteTypes {
     | '/integrations/new'
     | '/nodes/$id'
     | '/projects/new'
+    | '/runners/$poolId'
     | '/templates/$id'
     | '/users/$userId'
     | '/oauth/authorize'
@@ -894,6 +926,7 @@ export interface FileRouteTypes {
     | '/migration'
     | '/nodes'
     | '/projects'
+    | '/runners'
     | '/settings'
     | '/templates'
     | '/users'
@@ -902,6 +935,7 @@ export interface FileRouteTypes {
     | '/integrations/git'
     | '/integrations/notifications'
     | '/integrations/registries'
+    | '/integrations/runners'
     | '/integrations/storage'
     | '/projects/$id/databases'
     | '/projects/$id/map'
@@ -960,6 +994,7 @@ export interface FileRouteTypes {
     | '/_app/integrations/new'
     | '/_app/nodes/$id'
     | '/_app/projects/new'
+    | '/_app/runners/$poolId'
     | '/_app/templates/$id'
     | '/_app/users/$userId'
     | '/_auth/oauth/authorize'
@@ -974,6 +1009,7 @@ export interface FileRouteTypes {
     | '/_app/migration/'
     | '/_app/nodes/'
     | '/_app/projects/'
+    | '/_app/runners/'
     | '/_app/settings/'
     | '/_app/templates/'
     | '/_app/users/'
@@ -982,6 +1018,7 @@ export interface FileRouteTypes {
     | '/_app/integrations/_tabs/git'
     | '/_app/integrations/_tabs/notifications'
     | '/_app/integrations/_tabs/registries'
+    | '/_app/integrations/_tabs/runners'
     | '/_app/integrations/_tabs/storage'
     | '/_app/projects/$id/databases'
     | '/_app/projects/$id/map'
@@ -1114,6 +1151,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/runners/': {
+      id: '/_app/runners/'
+      path: '/runners'
+      fullPath: '/runners/'
+      preLoaderRoute: typeof AppRunnersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/projects/': {
       id: '/_app/projects/'
       path: '/projects'
@@ -1210,6 +1254,13 @@ declare module '@tanstack/react-router' {
       path: '/templates/$id'
       fullPath: '/templates/$id'
       preLoaderRoute: typeof AppTemplatesIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/runners/$poolId': {
+      id: '/_app/runners/$poolId'
+      path: '/runners/$poolId'
+      fullPath: '/runners/$poolId'
+      preLoaderRoute: typeof AppRunnersPoolIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/projects/new': {
@@ -1315,6 +1366,13 @@ declare module '@tanstack/react-router' {
       path: '/storage'
       fullPath: '/integrations/storage'
       preLoaderRoute: typeof AppIntegrationsTabsStorageRouteImport
+      parentRoute: typeof AppIntegrationsTabsRoute
+    }
+    '/_app/integrations/_tabs/runners': {
+      id: '/_app/integrations/_tabs/runners'
+      path: '/runners'
+      fullPath: '/integrations/runners'
+      preLoaderRoute: typeof AppIntegrationsTabsRunnersRouteImport
       parentRoute: typeof AppIntegrationsTabsRoute
     }
     '/_app/integrations/_tabs/registries': {
@@ -1782,6 +1840,7 @@ interface AppIntegrationsTabsRouteChildren {
   AppIntegrationsTabsGitRoute: typeof AppIntegrationsTabsGitRoute
   AppIntegrationsTabsNotificationsRoute: typeof AppIntegrationsTabsNotificationsRoute
   AppIntegrationsTabsRegistriesRoute: typeof AppIntegrationsTabsRegistriesRoute
+  AppIntegrationsTabsRunnersRoute: typeof AppIntegrationsTabsRunnersRoute
   AppIntegrationsTabsStorageRoute: typeof AppIntegrationsTabsStorageRoute
 }
 
@@ -1791,6 +1850,7 @@ const AppIntegrationsTabsRouteChildren: AppIntegrationsTabsRouteChildren = {
   AppIntegrationsTabsGitRoute: AppIntegrationsTabsGitRoute,
   AppIntegrationsTabsNotificationsRoute: AppIntegrationsTabsNotificationsRoute,
   AppIntegrationsTabsRegistriesRoute: AppIntegrationsTabsRegistriesRoute,
+  AppIntegrationsTabsRunnersRoute: AppIntegrationsTabsRunnersRoute,
   AppIntegrationsTabsStorageRoute: AppIntegrationsTabsStorageRoute,
 }
 
@@ -1806,6 +1866,7 @@ interface AppRouteChildren {
   AppIntegrationsNewRoute: typeof AppIntegrationsNewRoute
   AppNodesIdRoute: typeof AppNodesIdRoute
   AppProjectsNewRoute: typeof AppProjectsNewRoute
+  AppRunnersPoolIdRoute: typeof AppRunnersPoolIdRoute
   AppTemplatesIdRoute: typeof AppTemplatesIdRoute
   AppUsersUserIdRoute: typeof AppUsersUserIdRoute
   AppAccessIndexRoute: typeof AppAccessIndexRoute
@@ -1819,6 +1880,7 @@ interface AppRouteChildren {
   AppMigrationIndexRoute: typeof AppMigrationIndexRoute
   AppNodesIndexRoute: typeof AppNodesIndexRoute
   AppProjectsIndexRoute: typeof AppProjectsIndexRoute
+  AppRunnersIndexRoute: typeof AppRunnersIndexRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppTemplatesIndexRoute: typeof AppTemplatesIndexRoute
   AppUsersIndexRoute: typeof AppUsersIndexRoute
@@ -1833,6 +1895,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIntegrationsNewRoute: AppIntegrationsNewRoute,
   AppNodesIdRoute: AppNodesIdRoute,
   AppProjectsNewRoute: AppProjectsNewRoute,
+  AppRunnersPoolIdRoute: AppRunnersPoolIdRoute,
   AppTemplatesIdRoute: AppTemplatesIdRoute,
   AppUsersUserIdRoute: AppUsersUserIdRoute,
   AppAccessIndexRoute: AppAccessIndexRoute,
@@ -1846,6 +1909,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMigrationIndexRoute: AppMigrationIndexRoute,
   AppNodesIndexRoute: AppNodesIndexRoute,
   AppProjectsIndexRoute: AppProjectsIndexRoute,
+  AppRunnersIndexRoute: AppRunnersIndexRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppTemplatesIndexRoute: AppTemplatesIndexRoute,
   AppUsersIndexRoute: AppUsersIndexRoute,

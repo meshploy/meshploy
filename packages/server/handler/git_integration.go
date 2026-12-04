@@ -561,20 +561,21 @@ func (h *Handler) GitHubAppCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	frontendURL := h.afterGitHubCallback(r, q.Get("state"))
 
+	page := frontendURL + h.svc.GitIntegrations.CallbackPage(r.Context(), q.Get("state"))
 	code := q.Get("code")
 	state := q.Get("state")
 
 	if code == "" || state == "" {
-		http.Redirect(w, r, frontendURL+"/integrations/git?github_setup=error&reason=missing_params", http.StatusFound)
+		http.Redirect(w, r, page+"?github_setup=error&reason=missing_params", http.StatusFound)
 		return
 	}
 
 	if err := h.svc.GitIntegrations.HandleAppCallback(r.Context(), code, state); err != nil {
-		http.Redirect(w, r, fmt.Sprintf("%s/integrations/git?github_setup=error&reason=internal_error", frontendURL), http.StatusFound)
+		http.Redirect(w, r, fmt.Sprintf("%s?github_setup=error&reason=internal_error", page), http.StatusFound)
 		return
 	}
 
-	http.Redirect(w, r, frontendURL+"/integrations/git?github_setup=done", http.StatusFound)
+	http.Redirect(w, r, page+"?github_setup=done", http.StatusFound)
 }
 
 // GitLabOAuthCallback handles the redirect back from GitLab after OAuth authorization.
@@ -631,27 +632,28 @@ func (h *Handler) GitHubCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	frontendURL := h.afterGitHubCallback(r, q.Get("state"))
 
+	page := frontendURL + h.svc.GitIntegrations.CallbackPage(r.Context(), q.Get("state"))
 	installationID := q.Get("installation_id")
 	setupAction := q.Get("setup_action")
 	state := q.Get("state")
 
 	if setupAction != "install" && setupAction != "update" {
-		http.Redirect(w, r, frontendURL+"/integrations/git", http.StatusFound)
+		http.Redirect(w, r, page, http.StatusFound)
 		return
 	}
 
 	if installationID == "" || state == "" {
-		http.Redirect(w, r, frontendURL+"/integrations/git?github=error&reason=missing_params", http.StatusFound)
+		http.Redirect(w, r, page+"?github=error&reason=missing_params", http.StatusFound)
 		return
 	}
 
 	_, err := h.svc.GitIntegrations.HandleGitHubCallback(r.Context(), installationID, state)
 	if err != nil {
-		http.Redirect(w, r, fmt.Sprintf("%s/integrations/git?github=error&reason=internal_error", frontendURL), http.StatusFound)
+		http.Redirect(w, r, fmt.Sprintf("%s?github=error&reason=internal_error", page), http.StatusFound)
 		return
 	}
 
-	http.Redirect(w, r, frontendURL+"/integrations/git?github=connected", http.StatusFound)
+	http.Redirect(w, r, page+"?github=connected", http.StatusFound)
 }
 
 // afterGitHubCallback is where GitHub's redirect back sends the browser: the

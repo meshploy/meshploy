@@ -544,6 +544,23 @@ Verifying a domain, changing its DNS mode or removing one records the new domain
 | POST | `/orgs/{orgId}/system-backup/restore` | ✓ | Restore system database from a backup object |
 | POST | `/orgs/{orgId}/system-backup/trigger` | ✓ | Manually trigger the system backup |
 
+### Runners
+
+CI jobs on the workspace's machines. A runners GitHub App (Self-hosted runners only, no code access) registers each pool with GitHub as a runner scale set; the pool's listener long-polls GitHub (outbound only), keeps each job in the pool's history, and starts as many runners as GitHub has jobs assigned to the pool, up to its maximum. Each runner is a Job in `meshploy-runners`, registered by a single-use config, gone after its one job. A runner that fails holds back new ones for two minutes, with the reason on the pool (`last_error`); one GitHub gives no job within 15 minutes is removed, from GitHub too. The runner image is pulled ahead, hourly, on every machine a pool may use.
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/orgs/{orgId}/runners/github-app` | ✓ admin | Start the runners GitHub App (manifest flow); GitHub's redirects return to `/runners` |
+| GET | `/orgs/{orgId}/runners/github-apps` | ✓ | The runners Apps, installed or not |
+| GET | `/orgs/{orgId}/runner-pools` | ✓ | Pools, with GitHub's assigned and running counts, the runners in the cluster now and where (`placement`), and how many each machine has room for at once (`fits`, `capacity`) |
+| POST | `/orgs/{orgId}/runner-pools` | ✓ admin | Make a pool: `name` (its `runs-on` label), `git_integration_id`, optional `repo`, `max_concurrent`, `nodes` (any in the cluster; none is every machine that builds), `size` (`small` 1 CPU 2 GB, `standard` 2 CPU 4 GB, `large` 4 CPU 8 GB), `sandboxed` |
+| PATCH | `/orgs/{orgId}/runner-pools/{poolId}` | ✓ admin | Change `max_concurrent`, `nodes`, `size`, `sandboxed`, or pause it with `enabled` |
+| GET | `/orgs/{orgId}/runner-pools/{poolId}` | ✓ | One pool, with its state now |
+| DELETE | `/orgs/{orgId}/runner-pools/{poolId}` | ✓ admin | Remove a pool, its scale set on GitHub, its runners and its history |
+| GET | `/orgs/{orgId}/runner-pools/{poolId}/jobs` | ✓ | `state=open`: jobs waiting or running. Otherwise finished jobs, newest first, `limit` a page (default 50, at most 200), `before` the previous page's `next`, `after` only those finished since a time, filtered by `repo`, `result`, `node`. Kept 30 days |
+| GET | `/orgs/{orgId}/runner-pools/{poolId}/summary` | ✓ | The last 24 hours, counted on the server (jobs, failed, median wait and run, run minutes, jobs per machine), and the history's repositories, results and machines to filter by |
+| POST | `/orgs/{orgId}/runner-pools/{poolId}/runners` | ✓ admin | Start one runner now, beside those the pool starts itself; it takes the pool's next job, then exits |
+
 ### Notifications & email
 
 | Method | Path | Auth | Description |

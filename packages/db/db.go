@@ -162,6 +162,8 @@ func Migrate(db *gorm.DB) error {
 		// Operations
 		&BackupConfig{},
 		&RestoreCheck{},
+		&RunnerPool{},
+		&RunnerJob{},
 		&SystemBackupConfig{},
 		&NotificationChannel{},
 		&NotificationDelivery{},
@@ -224,6 +226,15 @@ func applyConstraints(db *gorm.DB) error {
 		// Nor can a job
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_job_variable_group
 		 ON job_variable_groups (job_id, group_id)`,
+		// A pool's name is its runs-on label, so one per organisation
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_runner_pool_name
+		 ON runner_pools (organization_id, name)`,
+		// A job's messages arrive more than once; each writes one row
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_runner_job_request
+		 ON runner_jobs (pool_id, runner_request_id)`,
+		// A pool's history reads a page at a time, newest finished first
+		`CREATE INDEX IF NOT EXISTS idx_runner_job_pool_finished
+		 ON runner_jobs (pool_id, finished_at DESC, id DESC)`,
 		// A channel's delivery log reads newest first
 		`CREATE INDEX IF NOT EXISTS idx_delivery_channel_time
 		 ON notification_deliveries (channel_id, created_at DESC)`,

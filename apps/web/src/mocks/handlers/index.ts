@@ -14,8 +14,10 @@ import { templatesHandlers } from "./templates"
 import { routesHandlers } from "./routes"
 import { clusterHandlers } from "./cluster"
 import { systemHandlers } from "./system"
+import { runnersHandlers } from "./runners"
 
 export const handlers = [
+  ...runnersHandlers,
   // Ahead of the generic CRUD, which would otherwise answer the domain list and
   // delete without the rules the real API enforces.
   ...domainsHandlers,

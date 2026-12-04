@@ -114,7 +114,7 @@ Shared GORM models and database utilities. Imported by `apps/api` and `apps/prox
 | `storage_integrations` | S3-compatible storage credentials (org-scoped) |
 | `registry_integrations` | Container registry credentials (org-scoped) |
 | `dns_providers` | Connected DNS hosts (Cloudflare): the API token encrypted, and the zones it may write records in as of its last check (org-scoped). A domain still using one keeps it from being removed |
-| `git_integrations` | Git provider connections (GitHub App; GitLab, Gitea/Forgejo and Bitbucket by token or OAuth) |
+| `git_integrations` | Git provider connections (GitHub App; GitLab, Gitea/Forgejo and Bitbucket by token or OAuth). `purpose` is empty for reading repositories to build from, or `runners` for a GitHub App that only registers CI runners and is never offered to build from |
 
 ### Operations
 
@@ -122,6 +122,8 @@ Shared GORM models and database utilities. Imported by `apps/api` and `apps/prox
 |---|---|
 | `backup_configs` | Scheduled DB backup config (service-scoped), with how often its backups are restore-checked |
 | `restore_checks` | A database's newest backup restored into a scratch copy and counted, after a scheduled backup at most once a day or when asked: the backup, how long it took, what came back or why it did not. The newest 60 per backup config are kept |
+| `runner_pools` | CI runner pools: up to `max_concurrent` ephemeral GitHub Actions runners for a GitHub organisation (or one repository), known to GitHub as a runner scale set named `name`, which workflows ask for with `runs-on`. `last_error` is why its listener last failed |
+| `runner_jobs` | A pool's history: each CI job GitHub gave it, from the scale set's messages, one row per runner request, filled in as it is assigned, starts and finishes |
 | `system_backup_configs` | Org-wide system backup config |
 | `notification_channels` | Slack / Discord / webhook / email event routing |
 | `notification_deliveries` | One row per attempt to send an event to a channel (success, error, test, retry); pruned after 30 days |

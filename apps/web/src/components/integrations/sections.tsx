@@ -1,9 +1,10 @@
+import { runners as runnersApi, startInstall } from "@/lib/api"
 import type { ReactNode } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { useSearch, useNavigate, Link } from "@tanstack/react-router"
 import { createContext, useContext, useEffect, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Bell, Box, Globe, GitBranch, HardDrive, Loader2, Mail, Pencil, Plus, Trash2, Download, RefreshCw } from "lucide-react"
+import { Bell, Box, Globe, GitBranch, HardDrive, Loader2, Mail, Pencil, Plus, Trash2, Download, RefreshCw, ExternalLink, Workflow } from "lucide-react"
 import { EventPicker } from "@/components/notifications/event-picker"
 import { DeliveryLogDialog, DeliveryStatus, TestChannelButton, TestEmailProviderButton } from "@/components/notifications/delivery-log"
 import { Input } from "@/components/ui/input"
@@ -145,6 +146,61 @@ export function GitSourcesTab() {
               isDeleting={gitDeleteMutation.isPending && gitDeleteMutation.variables === g.id}
             />
           ))}
+        </IntegrationTable>
+      )}
+    </section>
+  )
+}
+
+/**
+ * The GitHub Apps that register CI runners. They cannot read code, so they
+ * are no git source: a tab of their own, where they are seen, installed and
+ * removed. Runners themselves are set up on the Runners page.
+ */
+export function RunnerAppsTab() {
+  const { token, orgId } = useOrgToken()
+  const qc = useQueryClient()
+  const { data: apps = [], isLoading } = useQuery({ queryKey: ["runner-apps", orgId], queryFn: () => runnersApi.apps(orgId, token), enabled: !!orgId })
+  const { data: pools = [] } = useQuery({ queryKey: ["runner-pools", orgId], queryFn: () => runnersApi.pools(orgId, token), enabled: !!orgId && apps.length > 0 })
+  const remove = useMutation({
+    mutationFn: (id: string) => gitApi.delete(orgId, id, token),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["runner-apps", orgId] }); qc.invalidateQueries({ queryKey: ["runner-pools", orgId] }) },
+  })
+  const [installing, setInstalling] = useState("")
+
+  return (
+    <section id="integration-runners" className="integration-category space-y-4">
+      <div className="flex items-center justify-between">
+        <SectionHeader
+          icon={<Workflow className="h-4 w-4" />}
+          title="CI runners"
+          description="GitHub Apps that register runners on this workspace's machines. They manage self-hosted runners only and cannot read code"
+        />
+        <Link to="/integrations/new" search={{ category: "runners" }} className={buttonVariants({ variant: "default", className: "h-9 px-3" })}><Plus className="size-4" />Connect an organisation</Link>
+      </div>
+      {isLoading ? <LoadingRow /> : apps.length === 0 ? (
+        <EmptyState icon={<Workflow className="h-7 w-7" />} title="No organisations connected for runners" description="Connect a GitHub organisation to run its Actions jobs on this workspace's machines">
+          <Link to="/integrations/new" search={{ category: "runners" }} className={buttonVariants({ variant: "default", className: "h-9 px-3" })}><Plus className="size-4" />Connect an organisation</Link>
+        </EmptyState>
+      ) : (
+        <IntegrationTable>
+          {apps.map(a => {
+            const used = pools.filter(p => p.git_integration_id === a.id).length
+            return (
+              <IntegrationRow key={a.id} name={a.name} provider="github" status={a.connected ? "Connected" : "Action required"}
+                details={a.connected ? (used ? `${used} ${used === 1 ? "pool" : "pools"}` : "No pools yet") : "Not installed on GitHub yet"}
+                actions={<>
+                  {!a.connected && a.gh_app_slug && (
+                    <Button variant="outline" size="sm" disabled={!!installing} onClick={async () => {
+                      setInstalling(a.id)
+                      try { await startInstall(orgId, a, token) } catch { setInstalling("") }
+                    }}>{installing === a.id ? <Loader2 className="size-3 animate-spin" /> : <Download className="size-3" />}Install app</Button>
+                  )}
+                  {a.connected && <Link to="/runners" className={buttonVariants({ variant: "ghost", size: "sm" })}>Pools</Link>}
+                  <DisconnectButton name={a.name} onDelete={() => remove.mutateAsync(a.id)} pending={remove.isPending && remove.variables === a.id} />
+                </>} />
+            )
+          })}
         </IntegrationTable>
       )}
     </section>

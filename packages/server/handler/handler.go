@@ -67,6 +67,7 @@ func (h *Handler) Register(api huma.API) {
 	h.registerBrandRoutes(api)
 	h.registerTerminalRoutes(api)
 	h.registerMetricsHistoryRoutes(api)
+	h.registerRunnerRoutes(api)
 
 	// Extension routes last, so an extension can rely on the CE surface
 	// already being mounted. Empty in CE builds.

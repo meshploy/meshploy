@@ -109,6 +109,41 @@ func (s *GitIntegrationService) InitGitHubIntegration(
 	startedFrom string,
 	projectID, createdBy *uuid.UUID,
 ) (row *db.GitIntegration, githubURL, manifest string, err error) {
+	return s.initGitHubApp(ctx, orgID, githubOrg, startedFrom, projectID, createdBy, "")
+}
+
+// InitGitHubRunnersApp starts a GitHub App that only runs CI jobs on the
+// workspace's machines: it may manage the organisation's self-hosted runners
+// and nothing else, so it cannot read code and receives no events. It is an
+// organisation's App, for runner pools, never a project's.
+func (s *GitIntegrationService) InitGitHubRunnersApp(ctx context.Context, orgID uuid.UUID, githubOrg string, createdBy *uuid.UUID) (row *db.GitIntegration, githubURL, manifest string, err error) {
+	return s.initGitHubApp(ctx, orgID, githubOrg, "", nil, createdBy, db.GitPurposeRunners)
+}
+
+// gitHubAppManifest is what a new App asks for: reading code and push events
+// to build from, or for runners only the organisation's self-hosted runners.
+func gitHubAppManifest(purpose string) (permissions map[string]string, events []string, hookActive bool) {
+	if purpose == db.GitPurposeRunners {
+		return map[string]string{
+			"metadata":                         "read",
+			"organization_self_hosted_runners": "write",
+		}, []string{}, false
+	}
+	return map[string]string{
+		"contents":      "read",
+		"metadata":      "read",
+		"pull_requests": "read",
+	}, []string{"push"}, true
+}
+
+func (s *GitIntegrationService) initGitHubApp(
+	ctx context.Context,
+	orgID uuid.UUID,
+	githubOrg string,
+	startedFrom string,
+	projectID, createdBy *uuid.UUID,
+	purpose string,
+) (row *db.GitIntegration, githubURL, manifest string, err error) {
 	if projectID != nil {
 		root, err := rootProject(ctx, s.db, *projectID)
 		if err != nil {
@@ -130,10 +165,12 @@ func (s *GitIntegrationService) InitGitHubIntegration(
 		StartedFrom:       startedFrom,
 		ProjectID:         projectID,
 		CreatedBy:         createdBy,
+		Purpose:           purpose,
 	}
 	if err = s.db.WithContext(ctx).Create(row).Error; err != nil {
 		return nil, "", "", huma.Error500InternalServerError("failed to create git integration")
 	}
+	permissions, events, hookActive := gitHubAppManifest(purpose)
 
 	state := buildState(row.ID.String(), s.cfg.JWTSecret)
 
@@ -141,21 +178,17 @@ func (s *GitIntegrationService) InitGitHubIntegration(
 	m := map[string]any{
 		// What a repository's owner is asked to let in: the organisation's
 		// brand, made unique, since GitHub refuses a name any App already has.
-		"name":          appName(db.BrandOf(ctx, s.db, orgID).Name, time.Now()),
-		"url":           base,
-		"redirect_url":  apiBase + "/api/v1/github/app-callback",
-		"callback_urls": []string{apiBase + "/api/v1/github/callback"},
-		"setup_url":     apiBase + "/api/v1/github/callback",
-		"public":        false,
-		"default_permissions": map[string]string{
-			"contents":      "read",
-			"metadata":      "read",
-			"pull_requests": "read",
-		},
-		"default_events": []string{"push"},
+		"name":                appName(db.BrandOf(ctx, s.db, orgID).Name, time.Now()),
+		"url":                 base,
+		"redirect_url":        apiBase + "/api/v1/github/app-callback",
+		"callback_urls":       []string{apiBase + "/api/v1/github/callback"},
+		"setup_url":           apiBase + "/api/v1/github/callback",
+		"public":              false,
+		"default_permissions": permissions,
+		"default_events":      events,
 		"hook_attributes": map[string]any{
 			"url":    apiBase + "/api/v1/webhooks/github/" + row.ID.String(),
-			"active": true,
+			"active": hookActive,
 		},
 	}
 	b, err := json.Marshal(m)
@@ -276,6 +309,26 @@ func (s *GitIntegrationService) StartedFrom(ctx context.Context, state string) (
 	return row.StartedFrom, row.ProjectID
 }
 
+// CallbackPage is the console page GitHub's redirects return to for the App
+// a state names: the runner pools for a runners App, the git connections
+// otherwise (and for a state that does not verify).
+func (s *GitIntegrationService) CallbackPage(ctx context.Context, state string) string {
+	const connections = "/integrations/git"
+	idText, err := validateState(state, s.cfg.JWTSecret)
+	if err != nil {
+		return connections
+	}
+	id, err := uuid.Parse(idText)
+	if err != nil {
+		return connections
+	}
+	var row db.GitIntegration
+	if s.db.WithContext(ctx).Select("purpose").First(&row, id).Error == nil && row.Purpose == db.GitPurposeRunners {
+		return "/runners"
+	}
+	return connections
+}
+
 // HandleGitHubCallback validates the install state, sets InstallationID on the
 // specific GitIntegration row, and updates the name to the installed account login.
 func (s *GitIntegrationService) HandleGitHubCallback(ctx context.Context, installationID, state string) (*db.GitIntegration, error) {
@@ -339,7 +392,8 @@ var ErrGitIntegrationReserved = errors.New("this git connection belongs to anoth
 // reserved for a project serves that project and its levels only.
 func (s *GitIntegrationService) UsableIn(ctx context.Context, orgID, id, projectID uuid.UUID) error {
 	var row db.GitIntegration
-	err := s.db.WithContext(ctx).Select("id", "project_id").Where("id = ? AND organization_id = ?", id, orgID).First(&row).Error
+	// A runners App cannot read code: to a build it is no connection at all.
+	err := s.db.WithContext(ctx).Select("id", "project_id").Where("id = ? AND organization_id = ? AND purpose = ''", id, orgID).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrGitIntegrationNotFound
 	}
@@ -365,8 +419,23 @@ func (s *GitIntegrationService) GetByID(ctx context.Context, id uuid.UUID) (*db.
 // List returns all git integrations for an org with Connected computed.
 func (s *GitIntegrationService) List(ctx context.Context, orgID uuid.UUID) ([]db.GitIntegration, error) {
 	rows := make([]db.GitIntegration, 0)
-	if err := s.db.WithContext(ctx).Where("organization_id = ?", orgID).Find(&rows).Error; err != nil {
+	// A runners App cannot read code, so it is no place to build from; the
+	// runner pools list their own (ListRunnerApps).
+	if err := s.db.WithContext(ctx).Where("organization_id = ? AND purpose = ''", orgID).Find(&rows).Error; err != nil {
 		return nil, huma.Error500InternalServerError("failed to list git integrations")
+	}
+	for i := range rows {
+		rows[i].Connected = string(rows[i].InstallationID) != ""
+	}
+	return rows, nil
+}
+
+// ListRunnerApps returns the org's runners Apps, connected or not.
+func (s *GitIntegrationService) ListRunnerApps(ctx context.Context, orgID uuid.UUID) ([]db.GitIntegration, error) {
+	rows := make([]db.GitIntegration, 0)
+	if err := s.db.WithContext(ctx).Where("organization_id = ? AND purpose = ?", orgID, db.GitPurposeRunners).
+		Order("created_at").Find(&rows).Error; err != nil {
+		return nil, err
 	}
 	for i := range rows {
 		rows[i].Connected = string(rows[i].InstallationID) != ""
@@ -379,6 +448,13 @@ func (s *GitIntegrationService) Delete(ctx context.Context, id uuid.UUID) error 
 	var integration db.GitIntegration
 	if err := s.db.WithContext(ctx).First(&integration, id).Error; err != nil {
 		return huma.Error404NotFound("git integration not found")
+	}
+	// A runners App registers its pools' runners: without it they stop with
+	// nothing said, so the pools go first.
+	var pools int64
+	s.db.WithContext(ctx).Model(&db.RunnerPool{}).Where("git_integration_id = ?", id).Count(&pools)
+	if pools > 0 {
+		return huma.Error409Conflict(fmt.Sprintf("%d runner pools use this GitHub App: remove them first", pools))
 	}
 	if err := s.db.WithContext(ctx).Delete(&db.GitIntegration{}, id).Error; err != nil {
 		return huma.Error500InternalServerError("failed to delete git integration")

@@ -7,6 +7,7 @@ import {
   storage as storageApi,
   dnsProviders as dnsApi,
   notifications as notificationsApi,
+  runners as runnersApi,
 } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { HelpButton } from "@/help/help-button"
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/_app/integrations/_tabs")({
 
 const TABS = [
   { id: "git", label: "Git sources", to: "/integrations/git" },
+  { id: "runners", label: "CI runners", to: "/integrations/runners" },
   { id: "registries", label: "Registries", to: "/integrations/registries" },
   { id: "storage", label: "Object storage", to: "/integrations/storage" },
   { id: "dns", label: "DNS providers", to: "/integrations/dns" },
@@ -33,6 +35,7 @@ function IntegrationsLayout() {
 
   const counts = useQueries({ queries: [
     { queryKey: ["git-integrations", orgId], queryFn: () => gitApi.list(orgId, token).then((r) => r ?? []), enabled: !!orgId },
+    { queryKey: ["runner-apps", orgId], queryFn: () => runnersApi.apps(orgId, token), enabled: !!orgId },
     { queryKey: ["registry-integrations", orgId], queryFn: () => registriesApi.list(orgId, token), enabled: !!orgId },
     { queryKey: ["storage-integrations", orgId], queryFn: () => storageApi.list(orgId, token), enabled: !!orgId },
     { queryKey: ["dns-providers", orgId], queryFn: () => dnsApi.list(orgId, token), enabled: !!orgId },
@@ -44,7 +47,7 @@ function IntegrationsLayout() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight flex items-center gap-2" aria-labelledby="page-title"><span id="page-title">Integrations</span><HelpButton topic="integrations" label="How integrations work" /></h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Connect external services for source code, images, backups, DNS, and alerts
+          Connect external services for source code, CI runners, images, backups, DNS, and alerts
         </p>
       </div>
 
