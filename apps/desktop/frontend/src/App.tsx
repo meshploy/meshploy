@@ -1468,6 +1468,10 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
 
 function AddByAddress({ onClose, onAdded }: { onClose: () => void; onAdded: (s: Space) => void }) {
   const [address, setAddress] = useState("")
+  const [fingerprint, setFingerprint] = useState("")
+  // asking is a local install, whose certificate this computer cannot check
+  // without the fingerprint its installer printed.
+  const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const submit = async (e: React.FormEvent) => {
@@ -1475,9 +1479,11 @@ function AddByAddress({ onClose, onAdded }: { onClose: () => void; onAdded: (s: 
     setBusy(true)
     setError("")
     try {
-      onAdded(await app.AddByAddress(address))
+      onAdded(await app.AddByAddress(address, asking ? fingerprint : ""))
     } catch (err) {
-      setError(message(err))
+      const m = message(err)
+      if (m.startsWith("needs-fingerprint")) setAsking(true)
+      else setError(m)
     } finally {
       setBusy(false)
     }
@@ -1486,15 +1492,26 @@ function AddByAddress({ onClose, onAdded }: { onClose: () => void; onAdded: (s: 
     <Dialog title="Add a space by its address" onClose={onClose}>
       <form onSubmit={submit} className="mt-4">
         <label htmlFor="address" className="text-sm text-muted-foreground">Its console's address</label>
-        <input id="address" autoFocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder="console.example.com"
+        <input id="address" autoFocus value={address} onChange={(e) => { setAddress(e.target.value); setAsking(false) }} placeholder="console.example.com"
           className="mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm outline-none focus:border-ring" />
+        {asking ? (
+          <>
+            <p className="mt-4 text-sm text-muted-foreground">
+              This Meshploy has no domain and signs its own certificates. Paste the fingerprint its installer printed, also shown on its domain's page in the console.
+            </p>
+            <input id="fingerprint" autoFocus value={fingerprint} onChange={(e) => setFingerprint(e.target.value)} placeholder="sha256:…"
+              aria-label="Certificate fingerprint"
+              className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs outline-none focus:border-ring" />
+          </>
+        ) : (
+          <p className="mt-3 text-xs text-muted-foreground">
+            A Meshploy with no domain asks for its certificate fingerprint next.
+          </p>
+        )}
         {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
-        <p className="mt-3 text-xs text-muted-foreground">
-          A Meshploy on this network with no domain is added from the list instead, where its certificate is checked.
-        </p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
-          <button type="submit" disabled={busy || !address.trim()} className="btn-primary">
+          <button type="submit" disabled={busy || !address.trim() || (asking && !fingerprint.trim())} className="btn-primary">
             {busy ? <Loader2 className="size-4 animate-spin" /> : "Add"}
           </button>
         </div>

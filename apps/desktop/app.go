@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -185,17 +186,43 @@ func (a *App) AddFound(f discover.Found, confirmed string) (SpaceView, error) {
 	return a.view(sp), err
 }
 
+// errNeedsFingerprint is a typed address whose certificate this computer
+// does not trust: a local install, kept only with the fingerprint its
+// installer printed. The window asks for it when an error starts with this.
+var errNeedsFingerprint = errors.New("needs-fingerprint: this install signs its own certificates")
+
 // AddByAddress keeps an install a person typed the address of, once it
-// answers as Meshploy. Its certificate must be one this computer trusts: a
-// local install is added from the network, where its authority is checked.
-func (a *App) AddByAddress(typed string) (SpaceView, error) {
+// answers as Meshploy. A certificate this computer does not trust is a local
+// install's own: with fingerprint, the one its installer printed or its
+// domain's page shows, its authority is fetched, checked against it and
+// trusted for this space alone, as one found on the network is.
+func (a *App) AddByAddress(typed, fingerprint string) (SpaceView, error) {
 	defer a.changed()
 	base, err := spaces.Normalize(typed)
 	if err != nil {
 		return SpaceView{}, err
 	}
-	info, err := client.New(base, "").LoginInfo()
+	c := client.New(base, "")
+	var caPEM, fp string
+	if strings.TrimSpace(fingerprint) != "" {
+		if fp, err = trust.ParseFingerprint(fingerprint); err != nil {
+			return SpaceView{}, err
+		}
+		if caPEM, err = trust.Fetch(a.ctx, base, fp); err != nil {
+			return SpaceView{}, err
+		}
+		rt, err := spaces.Transport(caPEM)
+		if err != nil {
+			return SpaceView{}, err
+		}
+		c.SetTransport(rt)
+	}
+	info, err := c.LoginInfo()
 	if err != nil {
+		var unknown x509.UnknownAuthorityError
+		if caPEM == "" && errors.As(err, &unknown) {
+			return SpaceView{}, errNeedsFingerprint
+		}
 		return SpaceView{}, fmt.Errorf("%s does not answer as a Meshploy install: %w", base, err)
 	}
 	api := strings.TrimRight(info.APIURL, "/")
@@ -206,8 +233,12 @@ func (a *App) AddByAddress(typed string) (SpaceView, error) {
 	if console == "" {
 		console = base
 	}
-	sp, err := a.store.Add(spaces.Space{Name: hostOf(console), Kind: spaces.KindAddress,
-		ConsoleURL: console, APIURL: api, HeadscaleURL: strings.TrimRight(info.HeadscaleURL, "/"), Version: info.Version})
+	sp := spaces.Space{Name: hostOf(console), Kind: spaces.KindAddress,
+		ConsoleURL: console, APIURL: api, HeadscaleURL: strings.TrimRight(info.HeadscaleURL, "/"), Version: info.Version}
+	if caPEM != "" {
+		sp.Kind, sp.CAPEM, sp.CAFingerprint, sp.CAConfirmed = spaces.KindFound, caPEM, fp, true
+	}
+	sp, err = a.store.Add(sp)
 	return a.view(sp), err
 }
 

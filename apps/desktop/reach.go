@@ -66,7 +66,7 @@ func (a *App) Databases(ref SpaceRef) ([]Database, error) {
 	var reach client.MyReach
 	if ref.viaAccount() {
 		if err := a.call(ref.Account, ref.Workspace, "list_my_reach", map[string]any{}, &reach); err != nil {
-			if toolMissing(err) {
+			if tooOld(err) {
 				return []Database{}, nil
 			}
 			return nil, err
@@ -154,12 +154,12 @@ func (a *App) Shares(ref SpaceRef) (Shares, error) {
 	var mine, withMe []client.PortShare
 	if ref.viaAccount() {
 		if err := a.call(ref.Account, ref.Workspace, "list_port_shares", map[string]any{}, &mine); err != nil {
-			if toolMissing(err) {
+			if tooOld(err) {
 				return Shares{FromHere: []Share{}, WithMe: []Share{}}, nil
 			}
 			return Shares{}, err
 		}
-		if err := a.call(ref.Account, ref.Workspace, "list_port_shares", map[string]any{"with_me": true}, &withMe); err != nil && !toolMissing(err) {
+		if err := a.call(ref.Account, ref.Workspace, "list_port_shares", map[string]any{"with_me": true}, &withMe); err != nil && !tooOld(err) {
 			return Shares{}, err
 		}
 	} else {
@@ -264,6 +264,12 @@ func toolMissing(err error) bool {
 	m := strings.ToLower(err.Error())
 	return strings.Contains(m, "tool") && (strings.Contains(m, "not found") || strings.Contains(m, "unknown"))
 }
+
+// tooOld is a call, through an account, that the account plane or the
+// space behind it cannot answer yet: the plane has no such tool, or the
+// space's API, older than the tool, answers 404. Its section stays empty
+// instead of the window showing the error.
+func tooOld(err error) bool { return toolMissing(err) || isNotFound(err) }
 
 // isNotFound is an install that answers 404: too old to have the endpoint.
 func isNotFound(err error) bool {

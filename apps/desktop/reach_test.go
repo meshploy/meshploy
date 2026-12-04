@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -35,5 +36,20 @@ func TestFromHere(t *testing.T) {
 	}
 	if got := fromHere(list, "", "Desktop"); len(got) != 1 || got[0].ID != "b" || got[0].Ends != "" {
 		t.Fatalf("by name: %+v", got)
+	}
+}
+
+func TestTooOld(t *testing.T) {
+	for _, c := range []struct {
+		err  string
+		want bool
+	}{
+		{"list_my_reach: HTTP 404: 404 page not found", true},
+		{"unknown tool: list_port_shares", true},
+		{"HTTP 403: forbidden", false},
+	} {
+		if got := tooOld(errors.New(c.err)); got != c.want {
+			t.Errorf("tooOld(%q) = %v, want %v", c.err, got, c.want)
+		}
 	}
 }

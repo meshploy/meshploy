@@ -151,7 +151,8 @@ interface Bridge {
   /** Keeps a found install, confirmed being the fingerprint the person compared. */
   AddFound(f: Found, confirmed: string): Promise<Space>
   ConfirmAuthority(id: string, fingerprint: string): Promise<void>
-  AddByAddress(address: string): Promise<Space>
+  /** A local install's address needs fingerprint, the one its installer printed; otherwise "". */
+  AddByAddress(address: string, fingerprint: string): Promise<Space>
   Remove(id: string): Promise<void>
   SignIn(id: string): Promise<SignInStarted>
   SignOut(id: string): Promise<void>
@@ -253,9 +254,10 @@ const standIn: Bridge = {
   async ConfirmAuthority(id) {
     standInSpaces = standInSpaces.map((s) => (s.id === id ? { ...s, ca_confirmed: true } : s))
   },
-  async AddByAddress(address) {
+  async AddByAddress(address, fingerprint) {
     await wait(500)
     if (!address.includes(".")) throw `https://${address} does not answer as a Meshploy install`
+    if (/^(https?:\/\/)?\d/.test(address) && !fingerprint) throw "needs-fingerprint: this install signs its own certificates"
     const host = address.replace(/^https?:\/\//, "").replace(/\/.*/, "")
     const s: Space = { id: crypto.randomUUID(), name: host, kind: "address", console_url: `https://${host}`, api_url: `https://${host}`,
       signed_in: false, local: false }
