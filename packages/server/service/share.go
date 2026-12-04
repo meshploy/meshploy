@@ -61,8 +61,8 @@ type ShareInput struct {
 	UntilStopped bool
 }
 
-// Share is a share as its owner sees it.
-type Share struct {
+// PortShare is a share as its owner sees it.
+type PortShare struct {
 	ID         uuid.UUID  `json:"id"`
 	Hostname   string     `json:"hostname"`
 	URL        string     `json:"url"`
@@ -98,7 +98,7 @@ func shareLabel(s string) string {
 }
 
 // Create makes a share for caller in orgID.
-func (s *ShareService) Create(ctx context.Context, orgID, caller uuid.UUID, in ShareInput) (*Share, error) {
+func (s *ShareService) Create(ctx context.Context, orgID, caller uuid.UUID, in ShareInput) (*PortShare, error) {
 	if in.Port < 1 || in.Port > 65535 {
 		return nil, huma.Error422UnprocessableEntity("a port is between 1 and 65535")
 	}
@@ -321,7 +321,7 @@ func (s *ShareService) personalProject(ctx context.Context, orgID uuid.UUID, use
 
 // List is the caller's shares, or every share in the organisation for an
 // owner or admin who asks for all.
-func (s *ShareService) List(ctx context.Context, orgID, caller uuid.UUID, all bool) ([]Share, error) {
+func (s *ShareService) List(ctx context.Context, orgID, caller uuid.UUID, all bool) ([]PortShare, error) {
 	q := s.db.WithContext(ctx).Preload("Targets").Where("organization_id = ? AND share_owner_id IS NOT NULL", orgID)
 	if all {
 		admin, err := s.permissions.IsAdminOrOwner(ctx, orgID, caller)
@@ -338,7 +338,7 @@ func (s *ShareService) List(ctx context.Context, orgID, caller uuid.UUID, all bo
 	if err := q.Order("created_at DESC").Find(&routes).Error; err != nil {
 		return nil, err
 	}
-	out := make([]Share, 0, len(routes))
+	out := make([]PortShare, 0, len(routes))
 	for i := range routes {
 		sh, err := s.view(ctx, &routes[i])
 		if err != nil {
@@ -351,7 +351,7 @@ func (s *ShareService) List(ctx context.Context, orgID, caller uuid.UUID, all bo
 
 // ListWithMe is the shares other people made with the caller: private shares
 // naming them, which they may open from their machines.
-func (s *ShareService) ListWithMe(ctx context.Context, orgID, caller uuid.UUID) ([]Share, error) {
+func (s *ShareService) ListWithMe(ctx context.Context, orgID, caller uuid.UUID) ([]PortShare, error) {
 	var routes []db.Route
 	err := s.db.WithContext(ctx).Preload("Targets").
 		Where("organization_id = ? AND share_owner_id IS NOT NULL AND share_owner_id <> ?", orgID, caller).
@@ -361,7 +361,7 @@ func (s *ShareService) ListWithMe(ctx context.Context, orgID, caller uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Share, 0, len(routes))
+	out := make([]PortShare, 0, len(routes))
 	for i := range routes {
 		sh, err := s.view(ctx, &routes[i])
 		if err != nil {
@@ -373,7 +373,7 @@ func (s *ShareService) ListWithMe(ctx context.Context, orgID, caller uuid.UUID) 
 }
 
 // Get is one share, the caller's own or, for an owner or admin, anyone's.
-func (s *ShareService) Get(ctx context.Context, orgID, caller, id uuid.UUID, asAdmin bool) (*Share, error) {
+func (s *ShareService) Get(ctx context.Context, orgID, caller, id uuid.UUID, asAdmin bool) (*PortShare, error) {
 	route, err := s.own(ctx, orgID, caller, id, asAdmin)
 	if err != nil {
 		return nil, err
@@ -407,8 +407,8 @@ func (s *ShareService) own(ctx context.Context, orgID, caller, id uuid.UUID, any
 	return &route, nil
 }
 
-func (s *ShareService) view(ctx context.Context, r *db.Route) (*Share, error) {
-	sh := &Share{ID: r.ID, Hostname: r.Hostname, URL: "https://" + r.Hostname, Public: r.Zone == db.RouteZonePublic,
+func (s *ShareService) view(ctx context.Context, r *db.Route) (*PortShare, error) {
+	sh := &PortShare{ID: r.ID, Hostname: r.Hostname, URL: "https://" + r.Hostname, Public: r.Zone == db.RouteZonePublic,
 		ExpiresAt: r.ShareExpiresAt, CreatedAt: r.CreatedAt, With: []string{}}
 	if len(r.Targets) > 0 && r.Targets[0].NodeID != nil {
 		sh.NodeID, sh.Port = *r.Targets[0].NodeID, r.Targets[0].TargetPort
@@ -434,7 +434,7 @@ func (s *ShareService) view(ctx context.Context, r *db.Route) (*Share, error) {
 }
 
 // Extend gives a share a new end, from now, or none.
-func (s *ShareService) Extend(ctx context.Context, orgID, caller, id uuid.UUID, d time.Duration, untilStopped bool) (*Share, error) {
+func (s *ShareService) Extend(ctx context.Context, orgID, caller, id uuid.UUID, d time.Duration, untilStopped bool) (*PortShare, error) {
 	route, err := s.own(ctx, orgID, caller, id, true)
 	if err != nil {
 		return nil, err

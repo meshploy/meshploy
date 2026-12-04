@@ -50,8 +50,8 @@ type ExtendShareInput struct {
 	}
 }
 
-type ShareOutput struct{ Body *svc.Share }
-type ListSharesOutput struct{ Body []svc.Share }
+type ShareOutput struct{ Body *svc.PortShare }
+type ListSharesOutput struct{ Body []svc.PortShare }
 
 func (h *Handler) registerShareRoutes(api huma.API) {
 	sec := []map[string][]string{{"bearer": {}}}
