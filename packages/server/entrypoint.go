@@ -1,7 +1,13 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -47,5 +53,21 @@ func Main() {
 
 	srv := New(cfg, database)
 	log.Printf("API listening on %s", srv.Addr)
-	log.Fatal(srv.ListenAndServe())
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
+
+	// Stopped (an upgrade, a restart), the API finishes its requests and
+	// closes its runner pools' sessions with GitHub before it exits, inside
+	// the ten seconds a container is given.
+	sig, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	<-sig.Done()
+	log.Printf("API stopping")
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(ctx)
+	stopBackground(4 * time.Second)
 }

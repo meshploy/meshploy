@@ -98,8 +98,15 @@ func New(cfg *config.Config, db *gorm.DB) *http.Server {
 	h.Register(api)
 	h.RegisterRaw(r)
 
+	stopBackground = func(wait time.Duration) { svc.Runners.Stop(wait) }
+
 	return &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.APIPort),
 		Handler: r,
 	}
 }
+
+// stopBackground ends the work the server runs beside its requests that holds
+// something outside the process: a runner pool's session with GitHub, which,
+// left open, keeps the next start from listening for a minute.
+var stopBackground = func(time.Duration) {}
