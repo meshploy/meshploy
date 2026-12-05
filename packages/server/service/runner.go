@@ -462,8 +462,11 @@ func (s *RunnerService) ListJobs(ctx context.Context, orgID, poolID uuid.UUID, q
 	tx := s.db.WithContext(ctx).Where("pool_id = ?", poolID)
 	if q.Open {
 		jobs := make([]db.RunnerJob, 0)
-		err := tx.Where("result = ''").Order("created_at").Limit(q.Limit).Find(&jobs).Error
-		return &RunnerJobPage{Jobs: jobs}, err
+		if err := tx.Where("result = ''").Order("created_at").Limit(q.Limit).Find(&jobs).Error; err != nil {
+			return nil, err
+		}
+		s.liveRunnerStates(ctx, poolID, jobs)
+		return &RunnerJobPage{Jobs: jobs}, nil
 	}
 	tx = tx.Where("result <> '' AND finished_at IS NOT NULL")
 	if q.Repo != "" {
@@ -584,6 +587,45 @@ func (s *RunnerService) Summary(ctx context.Context, orgID, poolID uuid.UUID) (*
 		return nil, err
 	}
 	return out, nil
+}
+
+// liveRunnerStates fills in, for open jobs GitHub has not said started,
+// what the pool's runners are doing: each such job, oldest first, is matched
+// to a runner no started job holds, oldest first. A runner takes the job it
+// was started for, so the match is right while jobs are few, and a runner
+// is shown starting or running, never a job that has none.
+func (s *RunnerService) liveRunnerStates(ctx context.Context, poolID uuid.UUID, jobs []db.RunnerJob) {
+	if s.k8s == nil {
+		return
+	}
+	live, err := appk8s.PoolLiveRunners(ctx, s.k8s, poolID.String())
+	if err != nil || len(live) == 0 {
+		return
+	}
+	held := map[string]bool{}
+	for _, j := range jobs {
+		if j.RunnerName != "" {
+			held[j.RunnerName] = true
+		}
+	}
+	free := live[:0]
+	for _, r := range live {
+		if !held[r.Name] {
+			free = append(free, r)
+		}
+	}
+	for i := range jobs {
+		if jobs[i].StartedAt != nil || len(free) == 0 {
+			continue
+		}
+		r := free[0]
+		free = free[1:]
+		jobs[i].RunnerState = "starting"
+		if r.Running {
+			jobs[i].RunnerState = "running"
+		}
+		jobs[i].NodeName = r.Node
+	}
 }
 
 // RunnerJobsKept is how long a finished job stays in its pool's history.

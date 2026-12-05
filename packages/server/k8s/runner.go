@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"sort"
 	"strconv"
 	"time"
 
@@ -199,6 +200,38 @@ func PoolRunners(ctx context.Context, client kubernetes.Interface, poolID string
 		return nil, err
 	}
 	return list.Items, nil
+}
+
+// LiveRunner is a pool's runner pod as the cluster sees it now.
+type LiveRunner struct {
+	Name    string
+	Node    string
+	Running bool // its container is up; else it is still being placed or started
+	Created time.Time
+}
+
+// PoolLiveRunners lists a pool's runner pods that have not finished, oldest
+// first.
+func PoolLiveRunners(ctx context.Context, client kubernetes.Interface, poolID string) ([]LiveRunner, error) {
+	pods, err := client.CoreV1().Pods(RunnerNamespace).List(ctx, metav1.ListOptions{LabelSelector: RunnerPoolLabel + "=" + poolID})
+	if err != nil {
+		return nil, err
+	}
+	var out []LiveRunner
+	for _, pod := range pods.Items {
+		if pod.Status.Phase != corev1.PodPending && pod.Status.Phase != corev1.PodRunning {
+			continue
+		}
+		running := pod.Status.Phase == corev1.PodRunning
+		for _, cs := range pod.Status.ContainerStatuses {
+			if cs.State.Running == nil {
+				running = false
+			}
+		}
+		out = append(out, LiveRunner{Name: pod.Labels[RunnerNameLabel], Node: pod.Spec.NodeName, Running: running, Created: pod.CreationTimestamp.Time})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	return out, nil
 }
 
 // RunnerNode is the machine a runner's pod was placed on, empty until it is.

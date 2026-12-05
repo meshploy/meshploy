@@ -358,6 +358,41 @@ func TestAPoolNeverTakesRunnersItDidNotMake(t *testing.T) {
 	assert.Zero(t, gh.created, "nothing is made in its place")
 }
 
+func TestAnOpenJobShowsItsRunnerBeforeGitHubSaysItStarted(t *testing.T) {
+	ctx, gdb, svcs, _, cs, ids := runnerFixture(t)
+	pool, err := svcs.Runners.CreatePool(ctx, ids.org, service.RunnerPoolInput{Name: "ci", GitIntegrationID: ids.app})
+	require.NoError(t, err)
+	require.NoError(t, gdb.Create(&meshdb.RunnerJob{PoolID: pool.ID, JobID: "j1", Repo: "api"}).Error)
+	require.NoError(t, gdb.Create(&meshdb.RunnerJob{PoolID: pool.ID, JobID: "j2", Repo: "api"}).Error)
+
+	open := func() []meshdb.RunnerJob {
+		page, err := svcs.Runners.ListJobs(ctx, ids.org, pool.ID, service.RunnerJobQuery{Open: true})
+		require.NoError(t, err)
+		return page.Jobs
+	}
+	jobs := open()
+	assert.Empty(t, jobs[0].RunnerState, "no runner yet: it waits")
+
+	pod := func(name string, at time.Time, running bool) {
+		p := corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name + "-x", Namespace: appk8s.RunnerNamespace, CreationTimestamp: metav1.NewTime(at),
+			Labels: map[string]string{appk8s.RunnerPoolLabel: pool.ID.String(), appk8s.RunnerNameLabel: name}},
+			Spec: corev1.PodSpec{NodeName: "gateway"}, Status: corev1.PodStatus{Phase: corev1.PodPending}}
+		if running {
+			p.Status.Phase = corev1.PodRunning
+			p.Status.ContainerStatuses = []corev1.ContainerStatus{{Name: "runner", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}}}
+		}
+		_, err := cs.CoreV1().Pods(appk8s.RunnerNamespace).Create(ctx, &p, metav1.CreateOptions{})
+		require.NoError(t, err)
+	}
+	now := time.Now()
+	pod("ci-a", now.Add(-time.Minute), true)
+	pod("ci-b", now, false)
+	jobs = open()
+	assert.Equal(t, "running", jobs[0].RunnerState, "GitHub tells a short job's start only with its end; the cluster says it sooner")
+	assert.Equal(t, "gateway", jobs[0].NodeName)
+	assert.Equal(t, "starting", jobs[1].RunnerState)
+}
+
 func TestStoppingTheAPIClosesEachPoolsSession(t *testing.T) {
 	ctx, _, svcs, gh, _, ids := runnerFixture(t)
 	pool, err := svcs.Runners.CreatePool(ctx, ids.org, service.RunnerPoolInput{Name: "ci", GitIntegrationID: ids.app})

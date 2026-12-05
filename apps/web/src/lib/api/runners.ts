@@ -57,6 +57,8 @@ export interface RunnerJob {
   id: string
   pool_id: string
   job_id: string
+  /** For an open job GitHub has not said started: what its runner is doing now. */
+  runner_state?: "starting" | "running"
   runner_request_id: number
   owner: string
   repo: string

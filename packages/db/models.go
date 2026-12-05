@@ -2143,6 +2143,11 @@ type RunnerJob struct {
 	// runner ran on, once known.
 	RunnerName string `gorm:"not null;default:''" json:"runner_name"`
 	NodeName   string `gorm:"not null;default:''" json:"node_name"`
+	// RunnerState is, for an open job GitHub has not yet said started, what
+	// the pool's runners are doing now: "starting" or "running". GitHub tells
+	// a short job's start only with its end, so the cluster says it sooner.
+	// Not stored.
+	RunnerState string `gorm:"-" json:"runner_state,omitempty"`
 	// Result is GitHub's (succeeded, failed, canceled, ...); empty until the
 	// job finishes.
 	Result     string     `gorm:"not null;default:''" json:"result"`

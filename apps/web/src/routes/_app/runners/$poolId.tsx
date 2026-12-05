@@ -129,13 +129,13 @@ function PoolPage() {
             <div className="quiet-surface rounded-xl border border-border divide-y divide-border/50">
               {open.map(j => (
                 <div key={j.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm">
-                  {j.started_at
+                  {j.started_at || j.runner_state === "running"
                     ? <LoaderCircle className="size-4 text-amber-500 motion-safe:animate-[spin_2s_linear_infinite]" aria-label="Running" />
                     : <CircleDashed className="size-4 text-muted-foreground" aria-label="Waiting" />}
                   <span className="font-medium">{j.job_name}</span>
                   <span className="text-muted-foreground">{j.owner}/{j.repo} #{j.workflow_run_id}</span>
-                  <span className="text-muted-foreground">{j.started_at ? `on ${j.node_name || "a machine"}` : p.runners >= p.max_concurrent ? "waiting, the pool is full" : "waiting for a runner"}</span>
-                  <span className="ml-auto tabular-nums text-muted-foreground">{formatDuration(secondsBetween(j.started_at ?? j.queued_at, new Date().toISOString()))}</span>
+                  <span className="text-muted-foreground">{openJobText(j, p)}</span>
+                  <Elapsed since={j.started_at ?? j.queued_at} className="ml-auto tabular-nums text-muted-foreground" />
                   <a href={runURL(j)} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground" aria-label="Open on GitHub"><ExternalLink className="size-4" /></a>
                 </div>
               ))}
@@ -381,4 +381,24 @@ function EditPoolDialog({ open, onOpenChange, pool, orgId, token }: { open: bool
       </DialogContent>
     </Dialog>
   )
+}
+
+// Elapsed counts up each second on its own, so a waiting or running job's
+// time moves between the list's refreshes without redrawing the rest.
+function Elapsed({ since, className }: { since?: string; className?: string }) {
+  const [now, setNow] = useState(() => new Date().toISOString())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date().toISOString()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  return <span className={className}>{formatDuration(secondsBetween(since, now))}</span>
+}
+
+// openJobText says where an open job is: on its machine once running, its
+// runner starting, or why it waits.
+function openJobText(j: RunnerJob, p: RunnerPool) {
+  const on = j.node_name || "a machine"
+  if (j.started_at || j.runner_state === "running") return `on ${on}`
+  if (j.runner_state === "starting") return j.node_name ? `runner starting on ${j.node_name}` : "runner starting"
+  return p.runners >= p.max_concurrent ? "waiting, the pool is full" : "waiting for a runner"
 }
