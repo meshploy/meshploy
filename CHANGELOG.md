@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.29.0](https://github.com/meshploy/meshploy/compare/v0.28.0...v0.29.0) (2026-12-05)
+
+
+### Features
+
+* **api:** the mesh's control server, mesh-only provisioning tokens and where a route leads, for the desktop app ([78c1ca1](https://github.com/meshploy/meshploy/commit/78c1ca1b209055f8752dcf48ae0fef25bd87f7fe))
+* **desktop:** the Meshploy app for computers, with a Home over every space, accounts, joining, a tray and Linux packages ([f1966fc](https://github.com/meshploy/meshploy/commit/f1966fcd808a760256b039818f677320d5d2712e))
+* **install:** a local install shows its certificate fingerprint, in the installer and on its domain's page ([9337ccb](https://github.com/meshploy/meshploy/commit/9337ccb2c70214bbcca334ddfded9663e7a104ef))
+* **install:** install with no domain, on this network only ([9b375b7](https://github.com/meshploy/meshploy/commit/9b375b70a91e5ddda1f0aad176fbe7e2093964e3))
+* **limits:** an operator may cap each organisation's machines that run apps and its people, MACHINE_LIMIT and PEOPLE_LIMIT ([8c3d601](https://github.com/meshploy/meshploy/commit/8c3d6017d30da1e62549593468f3945532a8c5de))
+* **mcp:** set or remove one env var without resending the rest, and list a service's variable names without their values ([b68a425](https://github.com/meshploy/meshploy/commit/b68a4251f0d873d0ce7625fd6e1167ffa1a10e12))
+* **mesh:** ask what you may connect to from your own machines ([b5937ae](https://github.com/meshploy/meshploy/commit/b5937aee219c50d789e6908efa3394c2298abf10))
+* **nodes:** a machine that joins by itself is marked New until an admin looks ([93384f6](https://github.com/meshploy/meshploy/commit/93384f69b527308f2f26b4b6cec2b422ec073645))
+* **runners:** CI runners on your own machines, on GitHub's runner scale sets, with pools, a job history and the Runners console ([5053d5e](https://github.com/meshploy/meshploy/commit/5053d5e74c35f9dff9d19bc60b062c37c1845636))
+* **share:** share a port of your own machine at an address, and see the shares made with you ([0e255cc](https://github.com/meshploy/meshploy/commit/0e255cc47e8ce2e7d14fd09751a449077a9fc915))
+
+
+### Bug Fixes
+
+* **api:** close runner sessions on shutdown ([4dd7b64](https://github.com/meshploy/meshploy/commit/4dd7b64ed4242abfc38dd6c29ea29a5e84fc1907))
+* **client:** mint provisioning tokens where the API serves them ([ee757b6](https://github.com/meshploy/meshploy/commit/ee757b60403026cb4a0b5b068d271a705cd36a7d))
+* **console:** a dropdown's menu fits its longest option, cuts longer ones with their full text on hover, and short ones get no tooltip ([cd21555](https://github.com/meshploy/meshploy/commit/cd21555de3d83ed446ccf387b53915b8fcc3b8c4))
+* **desktop:** add a local install by its address with its fingerprint, and an older space shows no 404 ([f0ac562](https://github.com/meshploy/meshploy/commit/f0ac56241950571f39f424d8388f21772e7d38d0))
+* **fleet:** report failing apps apart from stopped ones ([091d17d](https://github.com/meshploy/meshploy/commit/091d17df1aec5a7f527b99cbb3e904d946379378))
+* **proxy:** an app never receives a signed-in identity the visitor wrote, with or without a gate in front ([d845587](https://github.com/meshploy/meshploy/commit/d845587efb03ccb66b60f28df917a158f5353e46))
+* **runners:** acquire offered jobs and remove finished runners ([1f324ee](https://github.com/meshploy/meshploy/commit/1f324ee81d0942b3a68d07f185a86a269c95fd6d))
+* **runners:** key job history on GitHub's job id ([a69dfa5](https://github.com/meshploy/meshploy/commit/a69dfa5a574d958dd67578d23efb1cfb4e3a79bc))
+* **runners:** name the runners GitHub App Brand Runners ([95b41bf](https://github.com/meshploy/meshploy/commit/95b41bfce07314746639c7ffe446fb088b4def94))
+* **runners:** refuse a name the GitHub organisation already uses ([7516433](https://github.com/meshploy/meshploy/commit/75164333095dd3b66f2f14794e2f6329d73ee339))
+* **runners:** show a running job live ([637f8f3](https://github.com/meshploy/meshploy/commit/637f8f355f8b34cec922e23f86465a542621ec7e))
+* **share:** a port share's API type is PortShare, so the Enterprise API, whose app shares are Share, starts again ([cd7b3f8](https://github.com/meshploy/meshploy/commit/cd7b3f897f8d3d421837e0bd813c94e996bc2c5e))
+* **web:** signing in again returns to the page that needed it, a CLI or assistant approval included ([440b908](https://github.com/meshploy/meshploy/commit/440b9087a1bccc215c4aaf7913b5c3c14b98397e))
+* **web:** the page under the console never scrolls, so the layout cannot slide up and leave empty background ([8f9e6e0](https://github.com/meshploy/meshploy/commit/8f9e6e0e4c3919db0b2616aa8a1366b653fa9016))
+
 ## [0.28.0](https://github.com/meshploy/meshploy/compare/v0.27.0...v0.28.0) (2026-11-29)
 
 
