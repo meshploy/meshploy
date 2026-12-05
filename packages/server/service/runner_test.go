@@ -32,6 +32,7 @@ type fakeRunnerGitHub struct {
 	jit       []string
 	messages  []*scaleset.Message
 	acked     []int
+	acquired  []int64
 	maxAsked  []int
 	sessionOn bool
 	removed   []int64
@@ -117,6 +118,13 @@ func (s *fakeRunnerSession) Next(_ context.Context, _, maxCapacity int) (*scales
 	return m, nil
 }
 
+func (s *fakeRunnerSession) AcquireJobs(_ context.Context, ids []int64) ([]int64, error) {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	s.f.acquired = append(s.f.acquired, ids...)
+	return ids, nil
+}
+
 func (s *fakeRunnerSession) Ack(_ context.Context, id int) error {
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
@@ -200,7 +208,8 @@ func TestTheListenerMakesTheScaleSetAndWritesEachJobOnce(t *testing.T) {
 	assigned := scaleset.Job{Kind: scaleset.JobAssigned, RunnerRequestID: 100, Owner: "acme-org", Repo: "api",
 		JobName: "test", WorkflowRef: "acme-org/api/.github/workflows/ci.yml@refs/heads/main", WorkflowRunID: 482, Event: "push", QueueTime: queued}
 	gh.messages = []*scaleset.Message{
-		{ID: 1, Statistics: &scaleset.Statistics{TotalAssignedJobs: 1}, Jobs: []scaleset.Job{assigned}},
+		{ID: 1, Statistics: &scaleset.Statistics{TotalAssignedJobs: 1}, Jobs: []scaleset.Job{
+			{Kind: scaleset.JobAvailable, RunnerRequestID: 100, Owner: "acme-org", Repo: "api", QueueTime: queued}, assigned}},
 		{ID: 2, Statistics: &scaleset.Statistics{TotalAssignedJobs: 1, TotalRunningJobs: 1}, Jobs: []scaleset.Job{
 			{Kind: scaleset.JobStarted, RunnerRequestID: 100, RunnerName: "ci-ab12cd34", RunnerAssign: queued.Add(6 * time.Second)},
 			{Kind: scaleset.JobCompleted, RunnerRequestID: 100, RunnerName: "ci-ab12cd34", Result: "succeeded", FinishTime: queued.Add(3 * time.Minute)},
@@ -219,6 +228,7 @@ func TestTheListenerMakesTheScaleSetAndWritesEachJobOnce(t *testing.T) {
 	assert.Equal(t, 77, stored.ScaleSetID)
 	assert.Equal(t, []int{1, 2, 1}, gh.acked, "each batch is acknowledged after it is written")
 	assert.Equal(t, 4, gh.maxAsked[0], "GitHub is told the pool's maximum on every poll")
+	assert.Equal(t, []int64{100}, gh.acquired, "a job GitHub offers is taken, or it stays unassigned")
 
 	page, err := svcs.Runners.ListJobs(ctx, ids.org, pool.ID, service.RunnerJobQuery{})
 	require.NoError(t, err)
@@ -320,6 +330,26 @@ func TestAPoolStartsAsManyRunnersAsGitHubHasJobsUpToItsMaximum(t *testing.T) {
 	for _, j := range jobs {
 		assert.Equal(t, "5", j.Annotations[appk8s.RunnerIDAnnotation], "the runner's GitHub id is kept on its Job")
 	}
+}
+
+func TestARunnerThatFinishedIsRemovedAtOnce(t *testing.T) {
+	ctx, _, svcs, gh, cs, ids := runnerFixture(t)
+	pool, err := svcs.Runners.CreatePool(ctx, ids.org, service.RunnerPoolInput{Name: "ci", GitIntegrationID: ids.app})
+	require.NoError(t, err)
+
+	gh.opening = scaleset.Statistics{TotalAssignedJobs: 1}
+	require.ErrorIs(t, service.RunRunnerSessionForTest(ctx, svcs, pool.ID), errScriptDone)
+	jobs := runnerJobs(t, cs)
+	require.Len(t, jobs, 1)
+	done := jobs[0]
+	done.Status.Succeeded = 1
+	_, err = cs.BatchV1().Jobs(appk8s.RunnerNamespace).UpdateStatus(ctx, &done, metav1.UpdateOptions{})
+	require.NoError(t, err)
+
+	gh.opening = scaleset.Statistics{}
+	require.ErrorIs(t, service.RunRunnerSessionForTest(ctx, svcs, pool.ID), errScriptDone)
+	assert.Empty(t, runnerJobs(t, cs), "a runner whose job is done goes with what the job wrote")
+	assert.Empty(t, gh.removed, "it left GitHub by itself")
 }
 
 func TestARunnerThatFailedHoldsBackNewOnesAndSaysWhy(t *testing.T) {

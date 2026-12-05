@@ -22,6 +22,7 @@ type fakeGitHub struct {
 	rejectFirst atomic.Int32 // registration handshakes to refuse with 401
 	polls       atomic.Int32
 	acked       []int
+	acquired    []int64
 	sessionBusy bool
 	queueToken  string
 }
@@ -135,6 +136,19 @@ func newFake(t *testing.T) (*fakeGitHub, *Client) {
 			"statistics": map[string]int{"totalAssignedJobs": 3},
 		})
 	})
+	mux.HandleFunc("POST /svc/_apis/runtime/runnerscalesets/7/acquirejobs", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+f.queueToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var ids []int64
+		if err := json.NewDecoder(r.Body).Decode(&ids); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		f.acquired = append(f.acquired, ids...)
+		json.NewEncoder(w).Encode(map[string]any{"count": len(ids), "value": ids})
+	})
 	mux.HandleFunc("DELETE /queue/11", func(w http.ResponseWriter, r *http.Request) {
 		f.acked = append(f.acked, 11)
 		w.WriteHeader(http.StatusNoContent)
@@ -209,6 +223,11 @@ func TestASessionPollsRenewsItsTokenAndAcknowledges(t *testing.T) {
 	}
 	if j := msg.Jobs[1]; j.Kind != JobCompleted || j.Result != "succeeded" || j.RunnerName != "ci-abc" || j.RunnerID != 41 {
 		t.Fatalf("completed = %+v", j)
+	}
+	f.queueToken = "q3" // expired again: acquiring refreshes too
+	got, err := s.AcquireJobs(ctx, []int64{100, 101})
+	if err != nil || len(got) != 2 || len(f.acquired) != 2 || f.acquired[0] != 100 {
+		t.Fatalf("acquire: %v, got %v, server saw %v", err, got, f.acquired)
 	}
 	if err := s.Ack(ctx, msg.ID); err != nil || len(f.acked) != 1 {
 		t.Fatalf("ack: %v, acked %v", err, f.acked)

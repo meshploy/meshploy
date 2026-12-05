@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -163,6 +164,60 @@ func decodeMessage(resp *http.Response) (*Message, error) {
 		}
 	}
 	return msg, nil
+}
+
+// AcquireJobs takes the jobs GitHub offered this scale set (JobAvailable)
+// for its runners. A job offered and not acquired stays unassigned. It
+// returns the ids GitHub gave the scale set; asking twice for one changes
+// nothing.
+func (s *Session) AcquireJobs(ctx context.Context, requestIDs []int64) ([]int64, error) {
+	if len(requestIDs) == 0 {
+		return nil, nil
+	}
+	body, err := json.Marshal(requestIDs)
+	if err != nil {
+		return nil, err
+	}
+	var got []int64
+	err = s.withRefresh(ctx, func(st sessionState) error {
+		admin, err := s.c.adminConnection(ctx)
+		if err != nil {
+			return err
+		}
+		u := serviceURL(admin.url, fmt.Sprintf("%s/%d/acquirejobs", scaleSetPath, s.scaleSetID), nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		// The queue's token, not the admin one: jobs are acquired for a session.
+		req.Header.Set("Authorization", "Bearer "+st.QueueAccessToken)
+		resp, err := s.c.http.Do(req)
+		if err != nil {
+			return fmt.Errorf("acquire jobs: %w", err)
+		}
+		defer resp.Body.Close()
+		switch resp.StatusCode {
+		case http.StatusOK:
+			var out struct {
+				Value []int64 `json:"value"`
+			}
+			b, err := io.ReadAll(resp.Body)
+			if err != nil {
+				return err
+			}
+			if err := json.Unmarshal(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), &out); err != nil {
+				return fmt.Errorf("acquire jobs: read answer: %w", err)
+			}
+			got = out.Value
+			return nil
+		case http.StatusUnauthorized:
+			return errQueueTokenExpired
+		default:
+			return readError("acquire jobs", resp)
+		}
+	})
+	return got, err
 }
 
 // Ack removes a handled batch from the queue. A batch not acknowledged comes

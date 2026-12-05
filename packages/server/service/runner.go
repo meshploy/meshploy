@@ -19,6 +19,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	batchv1 "k8s.io/api/batch/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 
@@ -81,6 +82,7 @@ type runnerAPI interface {
 type runnerSession interface {
 	Statistics() *scaleset.Statistics
 	Next(ctx context.Context, lastID, maxCapacity int) (*scaleset.Message, error)
+	AcquireJobs(ctx context.Context, requestIDs []int64) ([]int64, error)
 	Ack(ctx context.Context, messageID int) error
 	Close(ctx context.Context) error
 }
@@ -884,10 +886,18 @@ func (s *RunnerService) session(ctx context.Context, poolID uuid.UUID, l *poolLi
 			s.scale(ctx, &p, api, stats)
 			continue
 		}
+		logRunnerBatch(p.ID, msg)
 		// Saved before it is acknowledged: a batch not acknowledged comes
 		// back, and writing a job twice changes nothing.
 		if err := s.recordJobs(ctx, p.ID, msg.Jobs); err != nil {
 			return err
+		}
+		// A job GitHub offers stays unassigned until the pool takes it.
+		// Taking it again when a batch comes back changes nothing.
+		if offered := offeredJobs(msg.Jobs); len(offered) > 0 {
+			if _, err := sess.AcquireJobs(ctx, offered); err != nil {
+				return err
+			}
 		}
 		if msg.Statistics != nil {
 			l.mu.Lock()
@@ -904,6 +914,34 @@ func (s *RunnerService) session(ctx context.Context, poolID uuid.UUID, l *poolLi
 		s.scale(ctx, &p, api, stats)
 	}
 	return nil
+}
+
+// offeredJobs is the request ids of a batch's JobAvailable messages.
+func offeredJobs(jobs []scaleset.Job) []int64 {
+	var ids []int64
+	for _, j := range jobs {
+		if j.Kind == scaleset.JobAvailable && j.RunnerRequestID != 0 {
+			ids = append(ids, j.RunnerRequestID)
+		}
+	}
+	return ids
+}
+
+// logRunnerBatch says in one line what a batch carried, by kind and job,
+// so what GitHub sent a pool can be read back when a job goes missing.
+func logRunnerBatch(poolID uuid.UUID, msg *scaleset.Message) {
+	if len(msg.Jobs) == 0 {
+		return
+	}
+	parts := make([]string, 0, len(msg.Jobs))
+	for _, j := range msg.Jobs {
+		parts = append(parts, fmt.Sprintf("%s %d %s/%s", j.Kind, j.RunnerRequestID, j.Owner, j.Repo))
+	}
+	assigned := 0
+	if msg.Statistics != nil {
+		assigned = msg.Statistics.TotalAssignedJobs
+	}
+	log.Printf("runners: pool %s: message %d, %d assigned: %s", poolID, msg.ID, assigned, strings.Join(parts, "; "))
 }
 
 // Scaling follows GitHub's numbers, as ARC does: the pool keeps as many
@@ -940,6 +978,10 @@ func (s *RunnerService) scale(ctx context.Context, p *db.RunnerPool, api runnerA
 				continue
 			}
 			live++
+		case appk8s.RunnerFinished:
+			// Its job is done and the runner has left GitHub by itself: it goes
+			// at once, with everything the job wrote on the machine.
+			s.deleteRunnerJob(ctx, j.Name)
 		case appk8s.RunnerFailed:
 			if runnerAge(j) < runnerFailureHold && !s.runnerTookJob(ctx, p.ID, j.Name) {
 				hold = true
@@ -985,6 +1027,14 @@ func (s *RunnerService) runnerTookJob(ctx context.Context, poolID uuid.UUID, run
 	var n int64
 	s.db.WithContext(ctx).Model(&db.RunnerJob{}).Where("pool_id = ? AND runner_name = ?", poolID, runner).Count(&n)
 	return n > 0
+}
+
+// deleteRunnerJob deletes a runner's Job and its pod.
+func (s *RunnerService) deleteRunnerJob(ctx context.Context, name string) {
+	bg := metav1.DeletePropagationBackground
+	if err := s.k8s.BatchV1().Jobs(appk8s.RunnerNamespace).Delete(ctx, name, metav1.DeleteOptions{PropagationPolicy: &bg}); err != nil && !apierrors.IsNotFound(err) {
+		log.Printf("runners: remove finished runner %s: %v", name, err)
+	}
 }
 
 // removeRunner deletes a runner's Job and unregisters it from GitHub.
