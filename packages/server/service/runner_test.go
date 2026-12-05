@@ -35,7 +35,10 @@ type fakeRunnerGitHub struct {
 	acquired  []int64
 	maxAsked  []int
 	sessionOn bool
-	removed   []int64
+	// block keeps a poll open until its listener stops, as GitHub's long
+	// poll does.
+	block   bool
+	removed []int64
 	// opening is the statistics a new session starts with.
 	opening scaleset.Statistics
 }
@@ -106,8 +109,13 @@ func (s *fakeRunnerSession) Statistics() *scaleset.Statistics {
 // errScriptDone ends a session once the script is played.
 var errScriptDone = errors.New("script played")
 
-func (s *fakeRunnerSession) Next(_ context.Context, _, maxCapacity int) (*scaleset.Message, error) {
+func (s *fakeRunnerSession) Next(ctx context.Context, _, maxCapacity int) (*scaleset.Message, error) {
 	s.f.mu.Lock()
+	if s.f.block {
+		s.f.mu.Unlock()
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	defer s.f.mu.Unlock()
 	s.f.maxAsked = append(s.f.maxAsked, maxCapacity)
 	if len(s.f.messages) == 0 {
@@ -205,16 +213,16 @@ func TestTheListenerMakesTheScaleSetAndWritesEachJobOnce(t *testing.T) {
 	require.NoError(t, err)
 
 	queued := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
-	assigned := scaleset.Job{Kind: scaleset.JobAssigned, RunnerRequestID: 100, Owner: "acme-org", Repo: "api",
+	assigned := scaleset.Job{Kind: scaleset.JobAssigned, JobID: "j100", RunnerRequestID: 100, Owner: "acme-org", Repo: "api",
 		JobName: "test", WorkflowRef: "acme-org/api/.github/workflows/ci.yml@refs/heads/main", WorkflowRunID: 482, Event: "push", QueueTime: queued}
 	gh.messages = []*scaleset.Message{
 		{ID: 1, Statistics: &scaleset.Statistics{TotalAssignedJobs: 1}, Jobs: []scaleset.Job{
-			{Kind: scaleset.JobAvailable, RunnerRequestID: 100, Owner: "acme-org", Repo: "api", QueueTime: queued}, assigned}},
+			{Kind: scaleset.JobAvailable, JobID: "j100", RunnerRequestID: 100, Owner: "acme-org", Repo: "api", QueueTime: queued}, assigned}},
 		{ID: 2, Statistics: &scaleset.Statistics{TotalAssignedJobs: 1, TotalRunningJobs: 1}, Jobs: []scaleset.Job{
-			{Kind: scaleset.JobStarted, RunnerRequestID: 100, RunnerName: "ci-ab12cd34", RunnerAssign: queued.Add(6 * time.Second)},
-			{Kind: scaleset.JobCompleted, RunnerRequestID: 100, RunnerName: "ci-ab12cd34", Result: "succeeded", FinishTime: queued.Add(3 * time.Minute)},
+			{Kind: scaleset.JobStarted, JobID: "j100", RunnerName: "ci-ab12cd34", RunnerAssign: queued.Add(6 * time.Second)},
+			{Kind: scaleset.JobCompleted, JobID: "j100", RunnerName: "ci-ab12cd34", Result: "succeeded", FinishTime: queued.Add(3 * time.Minute)},
 			// A job whose earlier messages this listener never saw.
-			{Kind: scaleset.JobCompleted, RunnerRequestID: 101, Repo: "web", Result: "failed"},
+			{Kind: scaleset.JobCompleted, JobID: "j101", Repo: "web", Result: "failed"},
 		}},
 		// Delivered again, as a batch not acknowledged in time is.
 		{ID: 1, Jobs: []scaleset.Job{assigned}},
@@ -234,11 +242,12 @@ func TestTheListenerMakesTheScaleSetAndWritesEachJobOnce(t *testing.T) {
 	require.NoError(t, err)
 	jobs := page.Jobs
 	require.Len(t, jobs, 2, "a job delivered twice is one row")
-	byReq := map[int64]meshdb.RunnerJob{}
+	byJob := map[string]meshdb.RunnerJob{}
 	for _, j := range jobs {
-		byReq[j.RunnerRequestID] = j
+		byJob[j.JobID] = j
 	}
-	done := byReq[100]
+	done := byJob["j100"]
+	assert.Equal(t, int64(100), done.RunnerRequestID, "a request id GitHub sent is kept, and its later 0s change nothing")
 	assert.Equal(t, "api", done.Repo)
 	assert.Equal(t, "test", done.JobName)
 	assert.Equal(t, int64(482), done.WorkflowRunID)
@@ -250,8 +259,9 @@ func TestTheListenerMakesTheScaleSetAndWritesEachJobOnce(t *testing.T) {
 	require.NotNil(t, done.FinishedAt)
 	assert.WithinDuration(t, queued, *done.QueuedAt, time.Second)
 	assert.WithinDuration(t, queued.Add(3*time.Minute), *done.FinishedAt, time.Second)
-	assert.Equal(t, "failed", byReq[101].Result)
-	assert.Equal(t, "web", byReq[101].Repo)
+	assert.Equal(t, "failed", byJob["j101"].Result)
+	assert.Equal(t, "web", byJob["j101"].Repo)
+	assert.NotNil(t, byJob["j101"].QueuedAt, "a job GitHub sent no queue time for is queued from when the pool heard of it")
 
 	// The next session finds the scale set rather than making another.
 	gh.messages = nil
@@ -330,6 +340,25 @@ func TestAPoolStartsAsManyRunnersAsGitHubHasJobsUpToItsMaximum(t *testing.T) {
 	for _, j := range jobs {
 		assert.Equal(t, "5", j.Annotations[appk8s.RunnerIDAnnotation], "the runner's GitHub id is kept on its Job")
 	}
+}
+
+func TestStoppingTheAPIClosesEachPoolsSession(t *testing.T) {
+	ctx, _, svcs, gh, _, ids := runnerFixture(t)
+	pool, err := svcs.Runners.CreatePool(ctx, ids.org, service.RunnerPoolInput{Name: "ci", GitIntegrationID: ids.app})
+	require.NoError(t, err)
+
+	gh.block = true
+	service.StartRunnerListenerForTest(svcs, *pool)
+	require.Eventually(t, func() bool {
+		gh.mu.Lock()
+		defer gh.mu.Unlock()
+		return gh.sessionOn
+	}, 5*time.Second, 20*time.Millisecond, "the listener holds a session")
+
+	svcs.Runners.Stop(5 * time.Second)
+	gh.mu.Lock()
+	defer gh.mu.Unlock()
+	assert.False(t, gh.sessionOn, "the session is closed before the API exits, so the next one can listen at once")
 }
 
 func TestARunnerThatFinishedIsRemovedAtOnce(t *testing.T) {

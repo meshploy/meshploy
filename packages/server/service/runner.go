@@ -765,6 +765,28 @@ func (s *RunnerService) startListener(parent context.Context, p db.RunnerPool) {
 	}()
 }
 
+// Stop ends every pool's listener and waits up to wait for them to close
+// their sessions with GitHub, so the next API to start can listen at once.
+func (s *RunnerService) Stop(wait time.Duration) {
+	s.held.Store(true)
+	s.mu.Lock()
+	var all []*poolListener
+	for id, l := range s.listeners {
+		l.cancel()
+		all = append(all, l)
+		delete(s.listeners, id)
+	}
+	s.mu.Unlock()
+	deadline := time.After(wait)
+	for _, l := range all {
+		select {
+		case <-l.done:
+		case <-deadline:
+			return
+		}
+	}
+}
+
 func (s *RunnerService) stopListener(id uuid.UUID) {
 	s.mu.Lock()
 	l := s.listeners[id]
@@ -935,7 +957,7 @@ func logRunnerBatch(poolID uuid.UUID, msg *scaleset.Message) {
 	}
 	parts := make([]string, 0, len(msg.Jobs))
 	for _, j := range msg.Jobs {
-		parts = append(parts, fmt.Sprintf("%s %d %s/%s", j.Kind, j.RunnerRequestID, j.Owner, j.Repo))
+		parts = append(parts, fmt.Sprintf("%s %s/%d %s/%s", j.Kind, j.JobID, j.RunnerRequestID, j.Owner, j.Repo))
 	}
 	assigned := 0
 	if msg.Statistics != nil {
@@ -1107,10 +1129,10 @@ func (s *RunnerService) recordJobs(ctx context.Context, poolID uuid.UUID, jobs [
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, j := range jobs {
-			if j.RunnerRequestID == 0 {
+			if j.JobID == "" {
 				continue
 			}
-			row := db.RunnerJob{PoolID: poolID, RunnerRequestID: j.RunnerRequestID}
+			row := db.RunnerJob{PoolID: poolID, JobID: j.JobID, RunnerRequestID: j.RunnerRequestID}
 			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
 				return err
 			}
@@ -1125,6 +1147,9 @@ func (s *RunnerService) recordJobs(ctx context.Context, poolID uuid.UUID, jobs [
 					updates[col] = gorm.Expr("COALESCE("+col+", ?)", t)
 				}
 			}
+			if j.RunnerRequestID != 0 {
+				updates["runner_request_id"] = j.RunnerRequestID
+			}
 			set("owner", j.Owner)
 			set("repo", j.Repo)
 			set("workflow_ref", j.WorkflowRef)
@@ -1133,7 +1158,17 @@ func (s *RunnerService) recordJobs(ctx context.Context, poolID uuid.UUID, jobs [
 			if j.WorkflowRunID != 0 {
 				updates["workflow_run_id"] = j.WorkflowRunID
 			}
-			setTime("queued_at", j.QueueTime)
+			// GitHub leaves the queue time out of some messages: then the time
+			// the scale set was given the job, or when the pool first heard of
+			// it. The first one written stays.
+			queued := j.QueueTime
+			if queued.IsZero() {
+				queued = j.ScaleSetAssign
+			}
+			if queued.IsZero() {
+				queued = time.Now()
+			}
+			setTime("queued_at", queued)
 			switch j.Kind {
 			case scaleset.JobStarted:
 				set("runner_name", j.RunnerName)
@@ -1160,7 +1195,7 @@ func (s *RunnerService) recordJobs(ctx context.Context, poolID uuid.UUID, jobs [
 				continue
 			}
 			if err := tx.Model(&db.RunnerJob{}).
-				Where("pool_id = ? AND runner_request_id = ?", poolID, j.RunnerRequestID).
+				Where("pool_id = ? AND job_id = ?", poolID, j.JobID).
 				Updates(updates).Error; err != nil {
 				return err
 			}

@@ -256,5 +256,11 @@ func RunRunnerSessionForTest(ctx context.Context, s *Services, poolID uuid.UUID)
 	return s.Runners.session(ctx, poolID, &poolListener{})
 }
 
+// StartRunnerListenerForTest starts a pool's listener as the controller
+// would, even while the controller is held.
+func StartRunnerListenerForTest(s *Services, p meshdb.RunnerPool) {
+	s.Runners.startListener(context.Background(), p)
+}
+
 // PruneRunnerJobsForTest runs the daily clean-up of job history now.
 func PruneRunnerJobsForTest(ctx context.Context, s *Services) { s.Runners.pruneJobs(ctx) }

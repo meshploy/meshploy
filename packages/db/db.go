@@ -229,9 +229,11 @@ func applyConstraints(db *gorm.DB) error {
 		// A pool's name is its runs-on label, so one per organisation
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_runner_pool_name
 		 ON runner_pools (organization_id, name)`,
-		// A job's messages arrive more than once; each writes one row
-		`CREATE UNIQUE INDEX IF NOT EXISTS idx_runner_job_request
-		 ON runner_jobs (pool_id, runner_request_id)`,
+		// A job's messages arrive more than once; each writes one row. GitHub
+		// sends the runner request id as 0, so the job id is the key.
+		`DROP INDEX IF EXISTS idx_runner_job_request`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_runner_job_key
+		 ON runner_jobs (pool_id, job_id) WHERE job_id <> ''`,
 		// A pool's history reads a page at a time, newest finished first
 		`CREATE INDEX IF NOT EXISTS idx_runner_job_pool_finished
 		 ON runner_jobs (pool_id, finished_at DESC, id DESC)`,

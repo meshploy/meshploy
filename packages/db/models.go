@@ -2127,9 +2127,12 @@ func (RunnerPool) TableName() string { return "runner_pools" }
 type RunnerJob struct {
 	Base
 	PoolID uuid.UUID `gorm:"type:uuid;not null;index" json:"pool_id"`
-	// RunnerRequestID is GitHub's id for the job's request for a runner;
+	// JobID is GitHub's id for the job, the same in each of its messages;
 	// unique per pool, so a message delivered twice writes once.
-	RunnerRequestID int64  `gorm:"not null" json:"runner_request_id"`
+	JobID string `gorm:"not null;default:''" json:"job_id"`
+	// RunnerRequestID is GitHub's id for the job's request for a runner,
+	// which GitHub sends as 0 in some messages.
+	RunnerRequestID int64  `gorm:"not null;default:0" json:"runner_request_id"`
 	Owner           string `gorm:"not null;default:''" json:"owner"`
 	Repo            string `gorm:"not null;default:''" json:"repo"`
 	WorkflowRef     string `gorm:"not null;default:''" json:"workflow_ref"`

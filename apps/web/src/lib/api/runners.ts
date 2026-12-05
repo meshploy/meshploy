@@ -56,6 +56,7 @@ export const RUNNER_SIZES: { value: RunnerSizeName; label: string; detail: strin
 export interface RunnerJob {
   id: string
   pool_id: string
+  job_id: string
   runner_request_id: number
   owner: string
   repo: string

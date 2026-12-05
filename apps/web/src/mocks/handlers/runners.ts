@@ -43,7 +43,7 @@ function history(pool: string, count: number): RunnerJob[] {
     const run = 40 + (i * 53) % 420
     const open = pool === "pool-ci" && i < 3
     out.push({
-      id: `${pool}-job-${i}`, pool_id: pool, runner_request_id: 1000 + i, owner, repo,
+      id: `${pool}-job-${i}`, pool_id: pool, job_id: `${pool}-${9400 - i}`, runner_request_id: 1000 + i, owner, repo,
       workflow_ref: `${owner}/${repo}/.github/workflows/ci.yml@refs/heads/main`, job_name: names[i % names.length],
       workflow_run_id: 9400 - i, event: events[i % events.length],
       runner_name: i === 2 && open ? "" : `${pool === "pool-ci" ? "ci" : "heavy"}-${(0x3a91c2 + i * 7919).toString(16).slice(0, 8)}`,
