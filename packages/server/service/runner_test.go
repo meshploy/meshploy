@@ -342,6 +342,22 @@ func TestAPoolStartsAsManyRunnersAsGitHubHasJobsUpToItsMaximum(t *testing.T) {
 	}
 }
 
+func TestAPoolNeverTakesRunnersItDidNotMake(t *testing.T) {
+	ctx, _, svcs, gh, _, ids := runnerFixture(t)
+
+	// Another install's pool, or runners set up by hand, already use the name.
+	gh.sets["ci"] = 55
+	_, err := svcs.Runners.CreatePool(ctx, ids.org, service.RunnerPoolInput{Name: "ci", GitIntegrationID: ids.app})
+	require.ErrorIs(t, err, service.ErrRunnerNameInUse, "a pool sharing them would take their jobs, and removing it would delete them")
+
+	// Made while GitHub had no such group, then one appears that it did not make.
+	pool, err := svcs.Runners.CreatePool(ctx, ids.org, service.RunnerPoolInput{Name: "build", GitIntegrationID: ids.app})
+	require.NoError(t, err)
+	gh.sets["build"] = 56
+	require.ErrorIs(t, service.RunRunnerSessionForTest(ctx, svcs, pool.ID), service.ErrRunnerNameInUse)
+	assert.Zero(t, gh.created, "nothing is made in its place")
+}
+
 func TestStoppingTheAPIClosesEachPoolsSession(t *testing.T) {
 	ctx, _, svcs, gh, _, ids := runnerFixture(t)
 	pool, err := svcs.Runners.CreatePool(ctx, ids.org, service.RunnerPoolInput{Name: "ci", GitIntegrationID: ids.app})

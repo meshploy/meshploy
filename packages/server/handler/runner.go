@@ -112,7 +112,7 @@ func runnerError(err error) error {
 		return nil
 	case errors.Is(err, svc.ErrRunnerPoolNotFound), errors.Is(err, svc.ErrGitIntegrationNotFound):
 		return huma.Error404NotFound(err.Error())
-	case errors.Is(err, svc.ErrRunnerPoolTaken):
+	case errors.Is(err, svc.ErrRunnerPoolTaken), errors.Is(err, svc.ErrRunnerNameInUse):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, svc.ErrRunnerPoolName), errors.Is(err, svc.ErrInvalidRunnerInput), errors.Is(err, svc.ErrRunnerCursor),
 		errors.Is(err, svc.ErrRunnerAppNotReady), errors.Is(err, svc.ErrRunnerNotListening),

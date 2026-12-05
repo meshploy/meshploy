@@ -27,6 +27,8 @@ jobs:
 
 When GitHub has jobs for the pool, Meshploy starts that many runners, up to the pool's **maximum**, and each takes one job. CI is build work, so by default runners go to **every machine that builds**: builds-only machines and those that build and run apps. Choose machines instead, any in the cluster, to keep a pool to them. **Sandboxed** gives each runner its own kernel, safer for code you do not fully trust.
 
+A pool's name must be free in the GitHub organisation. GitHub knows runners by name, so two pools sharing one would take each other's jobs, even from two different Meshploy installs. Meshploy refuses a name the organisation already has.
+
 **Pause** stops a pool starting runners; GitHub keeps its jobs waiting until you resume it. Runners already running finish their jobs.
 
 ## Runner size {#size}

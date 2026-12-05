@@ -154,6 +154,10 @@ var (
 	ErrRunnerPoolNotFound = errors.New("runner pool not found")
 	ErrRunnerPoolName     = errors.New("a pool's name is 1 to 32 lowercase letters, digits and hyphens, starting and ending with a letter or digit; workflows ask for it with runs-on")
 	ErrRunnerPoolTaken    = errors.New("this workspace already has a pool with that name")
+	// ErrRunnerNameInUse is a name GitHub already has a runner group for in
+	// the organisation, made by another install or by hand: a pool taking it
+	// would share that group's jobs, and removing the pool would delete it.
+	ErrRunnerNameInUse    = errors.New("the GitHub organisation already has runners with this name, from another install or set up by hand. Choose another name")
 	ErrRunnerAppNotReady  = errors.New("the runners GitHub App is not installed yet: finish installing it on GitHub")
 	ErrRunnerNoCluster    = errors.New("this workspace has no cluster to run runners on yet")
 	ErrRunnerNotListening = errors.New("the pool is not connected to GitHub yet; try again in a moment")
@@ -197,6 +201,15 @@ func (s *RunnerService) CreatePool(ctx context.Context, orgID uuid.UUID, in Runn
 		Size:          appk8s.SizeOf(in.Size).Name,
 		Sandboxed:     in.Sandboxed,
 		Enabled:       true,
+	}
+	// Asked now so the person choosing the name hears at once; a GitHub that
+	// does not answer leaves the check to the pool's first connection.
+	if api := s.api(pool, &app); api != nil {
+		if group, err := api.DefaultRunnerGroup(ctx); err == nil {
+			if set, err := api.ScaleSet(ctx, group, pool.Name); err == nil && set != nil {
+				return nil, ErrRunnerNameInUse
+			}
+		}
 	}
 	if err := s.db.WithContext(ctx).Create(pool).Error; err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) || isUniqueViolation(err) {
@@ -1082,6 +1095,11 @@ func (s *RunnerService) ensureScaleSet(ctx context.Context, api runnerAPI, p *db
 	set, err := api.ScaleSet(ctx, group, p.Name)
 	if err != nil {
 		return 0, err
+	}
+	// A group by this name the pool did not make is someone else's: taking it
+	// would share its jobs, and removing the pool would delete it.
+	if set != nil && set.ID != p.ScaleSetID {
+		return 0, ErrRunnerNameInUse
 	}
 	if set == nil {
 		set, err = api.CreateScaleSet(ctx, scaleset.ScaleSet{
