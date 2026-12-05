@@ -178,7 +178,9 @@ func (s *GitIntegrationService) initGitHubApp(
 	m := map[string]any{
 		// What a repository's owner is asked to let in: the organisation's
 		// brand, made unique, since GitHub refuses a name any App already has.
-		"name":                appName(db.BrandOf(ctx, s.db, orgID).Name, time.Now()),
+		// The runners App says so, as it sits beside the source App in the
+		// organisation's installed Apps.
+		"name":                appName(db.BrandOf(ctx, s.db, orgID).Name, gitAppLabel(purpose), time.Now()),
 		"url":                 base,
 		"redirect_url":        apiBase + "/api/v1/github/app-callback",
 		"callback_urls":       []string{apiBase + "/api/v1/github/callback"},
@@ -1186,10 +1188,20 @@ func fetchAllRepos(token string) ([]GitRepo, error) {
 
 // newWebhookSecret returns the secret a provider signs its push deliveries
 // with. 32 bytes: it is a key, not an identifier, and it is stored encrypted.
+// gitAppLabel names what an App is for after the brand: nothing for the
+// source App, Runners for the runners App.
+func gitAppLabel(purpose string) string {
+	if purpose == db.GitPurposeRunners {
+		return "Runners"
+	}
+	return ""
+}
+
 // appName is a GitHub App name: the brand, the day it was made and a random
-// suffix, as Brand-2026-10-25-k3x9qa. App names are unique across GitHub and
-// at most 34 characters, so a long brand is cut to fit.
-func appName(brand string, now time.Time) string {
+// suffix, as Brand-2026-10-25-k3x9qa, or Brand Runners-2026-10-25-k3x9qa
+// with a label. App names are unique across GitHub and at most 34
+// characters, so a long brand is cut to fit.
+func appName(brand, label string, now time.Time) string {
 	const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
 	b := make([]byte, 6)
 	if _, err := rand.Read(b); err != nil {
@@ -1207,6 +1219,10 @@ func appName(brand string, now time.Time) string {
 	brand = strings.TrimSpace(brand)
 	if brand == "" {
 		brand = "Meshploy"
+	}
+	if label != "" {
+		// The label is kept whole and the brand cut before it.
+		tail = " " + label + tail
 	}
 	if max := 34 - len(tail); len(brand) > max {
 		// At the last whole word that fits, if there is one.
