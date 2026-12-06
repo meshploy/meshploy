@@ -6,3 +6,4 @@ frontend/wailsjs/
 frontend/package.json.md5
 frontend/tsconfig.tsbuildinfo
 build/dist/
+rsrc_windows_*.syso

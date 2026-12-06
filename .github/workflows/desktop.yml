@@ -77,9 +77,45 @@ jobs:
           name: desktop-linux-${{ matrix.arch }}
           path: apps/desktop/build/dist/
 
+  # Built on Linux: the Windows app needs no C compiler, and makensis runs
+  # here. The installer carries the app's notices, which differ from Linux's.
+  windows:
+    name: Build the Windows installer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/desktop/go.mod
+          cache-dependency-path: apps/desktop/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nsis
+
+      - name: Build the installer
+        env:
+          RELEASE: ${{ (contains(github.event.head_commit.message, 'release-please') || (inputs.release && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
+        run: |
+          VERSION=$(cat VERSION)
+          if [[ "$RELEASE" != true ]]; then
+            VERSION="${VERSION}+$(echo "${{ github.sha }}" | cut -c1-7)"
+          fi
+          apps/desktop/build/windows/package.sh "$VERSION"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-amd64
+          path: apps/desktop/build/dist/
+
   release:
     name: Attach to the release
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-24.04
     if: contains(github.event.head_commit.message, 'release-please') || (inputs.release && github.ref == 'refs/heads/main')
     steps:

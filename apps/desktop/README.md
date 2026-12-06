@@ -126,10 +126,29 @@ container, `build/linux/Containerfile`, whose header gives the commands.
   and points the entry at wherever the file is now each time it starts.
   Installed from the `.deb` or `.rpm`, it leaves that to the package.
 
+## Windows installer
+
+```sh
+build/windows/package.sh [version]
+```
+
+builds the app for Windows (amd64) on Linux, with no C compiler, and packs it
+with NSIS (`makensis`; Ubuntu's `nsis`, Fedora's `mingw32-nsis`) in
+`build/dist/meshploy-desktop-<version>-windows-amd64-setup.exe`. The icon, a
+high-DPI manifest and the version go into the exe through `go-winres`.
+
+The installer (`build/windows/installer.nsi`) installs for the person running
+it, in `%LOCALAPPDATA%\Programs\Meshploy`, with no administrator: joining the
+mesh asks for that when it is done. It adds a Start menu entry and an entry in
+Installed apps, closes a running copy before upgrading it, and stops if
+WebView2, which draws the window, is missing. Uninstalling removes the app and
+its start-at-login entry, and keeps the spaces signed in to.
+
 ## Releases
 
 `.github/workflows/desktop.yml` builds the `.deb`, the `.rpm` and the
-AppImage in the build container on an amd64 and an arm64 machine, for every
+AppImage in the build container on an amd64 and an arm64 machine, and the
+Windows installer, for every
 change to the app on `main`, and keeps them as the run's artifacts. A
 release-please commit builds the release's version and attaches them to its
 GitHub release, with `SHA256SUMS-desktop` and the app's notices
@@ -147,5 +166,8 @@ needs GTK and WebKitGTK's development files, which CI's checks do not have.
 ## Before macOS and Windows releases
 
 - Signing: an Apple Developer ID with notarisation, a Windows code-signing
-  certificate.
+  certificate. Until the installer is signed, Windows SmartScreen warns
+  before running it.
 - Not yet run on a real Mac or Windows machine.
+- Windows on Arm runs the amd64 build through emulation; there is no arm64
+  one yet.
