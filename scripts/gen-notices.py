@@ -12,6 +12,13 @@ tree, so build tooling is left out.
 
   python3 scripts/gen-notices.py           regenerate notices/
   python3 scripts/gen-notices.py --check   fail if the committed files are stale
+  python3 scripts/gen-notices.py --desktop BINARY OUT
+                                           the desktop app's, from its built binary
+
+The desktop app's notices are written at its release build rather than
+committed: its binary links GTK and WebKitGTK, so building it needs their
+development files, which the build container has and CI's checks do not. Run
+`npm ci` in apps/desktop/frontend first.
 
 Run `npm ci` in apps/web first. The console's list comes from what is installed,
 so a node_modules that has drifted from the lock file produces a file that names
@@ -131,6 +138,10 @@ def go_modules(binary, gomodcache):
             continue
         path, version = parts[2], parts[3] if len(parts) > 3 else ""
         if not version.startswith("v") or (path, version) in seen:
+            continue
+        # Meshploy's own modules, which a binary built outside the workspace
+        # (the desktop app) records with a version. They are under LICENSE.
+        if path.startswith("github.com/meshploy/"):
             continue
         seen.add((path, version))
         text = find_license_text(Path(gomodcache) / f"{escape_module(path)}@{version}")
@@ -268,10 +279,37 @@ def generate():
     return files, problems, denied
 
 
+def desktop(binary, out):
+    """The desktop app's notices: the modules in its binary and its window's bundle."""
+    gomodcache = run(["go", "env", "GOMODCACHE"], cwd=ROOT).strip()
+    goroot = run(["go", "env", "GOROOT"], cwd=ROOT).strip()
+    goversion = run(["go", "env", "GOVERSION"], cwd=ROOT).strip()
+    found, missing = go_modules(binary, gomodcache)
+    found.append(("The Go standard library", goversion, (Path(goroot) / "LICENSE").read_text(errors="replace").strip(), ""))
+    web_found, web_missing = web_packages(ROOT / "apps" / "desktop" / "frontend")
+    found += web_found
+    missing += web_missing
+    denied = [f"desktop: {n} {v} is {classify(t, d)}" for n, v, t, d in found if classify(t, d) in DENIED]
+    for n, v, _, _ in missing:
+        print(f"desktop: no licence for {n} {v}", file=sys.stderr)
+    for line in denied:
+        print(f"DENIED LICENCE: {line}", file=sys.stderr)
+    # A release must not ship with a component it cannot name the licence of.
+    if missing or denied:
+        sys.exit(1)
+    Path(out).write_text(render("desktop", found))
+    print(f"wrote {out}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="fail when the committed notices are stale")
+    ap.add_argument("--desktop", nargs=2, metavar=("BINARY", "OUT"), help="write the desktop app's notices")
     args = ap.parse_args()
+
+    if args.desktop:
+        desktop(*args.desktop)
+        return
 
     files, problems, denied = generate()
 

@@ -11,7 +11,7 @@ ARG GO_VERSION=1.26.0
 ARG NODE_MAJOR=22
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      ca-certificates curl file git build-essential pkg-config patchelf desktop-file-utils \
+      ca-certificates curl file git python3 build-essential pkg-config patchelf desktop-file-utils \
       libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-common \
     && curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash - \
     && apt-get install -y --no-install-recommends nodejs \

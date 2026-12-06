@@ -1,0 +1,105 @@
+name: Build & Release Desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+      - "scripts/gen-notices.py"
+      - "LICENSE"
+      - "TRADEMARK.md"
+      - "VERSION"
+  workflow_dispatch:
+
+# One run per commit and ref, as the CLI's: a merge GitHub records twice
+# starts the workflow twice, and two jobs must not upload the same assets.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  # Built in the Ubuntu 22.04 container (build/linux/Containerfile) on a
+  # machine of each architecture: the binary links the system's GTK and
+  # WebKitGTK, so it is not cross-compiled, and building on the oldest system
+  # supported keeps the glibc it needs at 2.35.
+  build:
+    name: Build Linux packages (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the build container
+        run: docker build -t meshploy-desktop-build -f apps/desktop/build/linux/Containerfile apps/desktop/build/linux
+
+      # A release-please commit builds the release's version; any other commit
+      # on main builds VERSION+<commit>, kept as a workflow artifact only. The
+      # commit message goes through env, never into the script itself.
+      - name: Build the packages and the AppImage
+        env:
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          VERSION=$(cat VERSION)
+          if [[ "$HEAD_MESSAGE" != *release-please* ]]; then
+            VERSION="${VERSION}+$(echo "${{ github.sha }}" | cut -c1-7)"
+          fi
+          docker run --rm -v "$PWD:/src" -w /src/apps/desktop -e VERSION="$VERSION" meshploy-desktop-build \
+            sh -c 'build/linux/package.sh "$VERSION" && build/linux/appimage.sh "$VERSION"'
+          sudo chown -R "$(id -u):$(id -g)" apps/desktop/build
+          cp apps/desktop/build/bin/package/THIRD-PARTY-NOTICES.md \
+            "apps/desktop/build/dist/THIRD-PARTY-NOTICES-desktop-${{ matrix.arch }}.md"
+          cp apps/desktop/build/bin/package/THIRD-PARTY-NOTICES-appimage-libraries.md \
+            "apps/desktop/build/dist/THIRD-PARTY-NOTICES-desktop-appimage-libraries-${{ matrix.arch }}.md"
+          ls -l apps/desktop/build/dist
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-${{ matrix.arch }}
+          path: apps/desktop/build/dist/
+
+  release:
+    name: Attach to the release
+    needs: build
+    runs-on: ubuntu-24.04
+    if: contains(github.event.head_commit.message, 'release-please')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist/
+          merge-multiple: true
+
+      # Named apart from the CLI's SHA256SUMS, which the CLI's own release job
+      # writes and `meshploy update` reads.
+      - name: Write checksums
+        run: |
+          cd dist
+          sha256sum meshploy-desktop* Meshploy-*.AppImage > SHA256SUMS-desktop
+          cat SHA256SUMS-desktop
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="v$(cat VERSION)"
+          # release-please creates the tag from its own run on the same push;
+          # the build takes long enough that it is there, but wait if it is not.
+          for _ in $(seq 1 30); do
+            gh release view "$TAG" >/dev/null 2>&1 && break
+            sleep 10
+          done
+          source "${GITHUB_WORKSPACE}/.github/upload-release-binaries.sh"
+          upload_binaries "$TAG"

@@ -26,9 +26,11 @@ mkdir -p "$(dirname "$BIN")" build/dist
 GOWORK=off CGO_ENABLED=1 go build -tags gtk3,production -trimpath \
   -ldflags="-s -w" -o "$BIN" .
 
-# The packages take the binary from one place, whichever machine built it.
+# The packages take the binary from one place, whichever machine built it,
+# and the notices for what it bundles beside it.
 mkdir -p build/bin/package
 cp "$BIN" build/bin/package/meshploy-desktop
+python3 ../../scripts/gen-notices.py --desktop "$BIN" build/bin/package/THIRD-PARTY-NOTICES.md
 
 export VERSION ARCH
 for pkg in deb rpm; do

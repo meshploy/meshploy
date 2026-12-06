@@ -37,6 +37,8 @@ contents:
     dst: /usr/share/doc/meshploy-desktop/LICENSE
   - src: ../../TRADEMARK.md
     dst: /usr/share/doc/meshploy-desktop/TRADEMARK.md
+  - src: build/bin/package/THIRD-PARTY-NOTICES.md
+    dst: /usr/share/doc/meshploy-desktop/THIRD-PARTY-NOTICES.md
 
 overrides:
   deb:

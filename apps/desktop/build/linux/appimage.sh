@@ -40,6 +40,9 @@ APPDIR=build/bin/AppDir
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib"
 cp "$BIN" "$APPDIR/usr/bin/meshploy-desktop"
+DOC="$APPDIR/usr/share/doc/meshploy-desktop"
+mkdir -p "$DOC"
+cp ../../LICENSE ../../TRADEMARK.md build/bin/package/THIRD-PARTY-NOTICES.md "$DOC/"
 
 # WebKit's helper processes and its injected bundle, which no library links.
 WK="/usr/lib/$TRIPLET/webkit2gtk-4.1"
@@ -66,6 +69,10 @@ mkdir -p "$APPDIR/apprun-hooks"
 cat > "$APPDIR/apprun-hooks/zz-meshploy-cwd.sh" <<'EOF'
 cd "$APPDIR/usr"
 EOF
+
+# The bundled libraries' notices: versions, source, licence texts.
+python3 build/linux/appimage-notices.py "$APPDIR" "$DOC/THIRD-PARTY-NOTICES-libraries.md"
+cp "$DOC/THIRD-PARTY-NOTICES-libraries.md" build/bin/package/THIRD-PARTY-NOTICES-appimage-libraries.md
 
 linuxdeploy --appdir "$APPDIR" --output appimage
 ls -l build/dist

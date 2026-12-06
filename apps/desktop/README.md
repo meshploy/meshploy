@@ -112,17 +112,36 @@ container, `build/linux/Containerfile`, whose header gives the commands.
 - Programs the app starts (the browser, the administrator prompt for
   joining) get the system's environment, not the AppImage's
   (`internal/hostenv`).
+- Its libraries are other people's works, most under the LGPL.
+  `build/linux/appimage-notices.py` traces each bundled file to the Ubuntu
+  package it came from and writes `THIRD-PARTY-NOTICES-libraries.md` into the
+  AppImage: each package's version and source package (on Launchpad), a
+  written offer of the source for three years, how to replace a library,
+  the change made to WebKitGTK's helper path, and the licence texts the
+  packages' copyright files refer to, which it copies in too. It fails on a
+  file it cannot trace, so nothing ships unaccounted for.
 - Starting at login names the `.AppImage` file, not the mount it runs from.
 - Run from an AppImage, the app adds itself to the app launcher
   (`~/.local/share/applications/com.meshploy.desktop.desktop` and its icon),
   and points the entry at wherever the file is now each time it starts.
   Installed from the `.deb` or `.rpm`, it leaves that to the package.
 
-## Before it is released
+## Releases
 
-- Third-party notices: `scripts/gen-notices.py` covers what ships, and the app
-  does not yet. Its release build adds it (Go modules from the binary, npm
-  production dependencies), and the fonts' OFL with them.
+`.github/workflows/desktop.yml` builds the `.deb`, the `.rpm` and the
+AppImage in the build container on an amd64 and an arm64 machine, for every
+change to the app on `main`, and keeps them as the run's artifacts. A
+release-please commit builds the release's version and attaches them to its
+GitHub release, with `SHA256SUMS-desktop`, the app's notices and the
+AppImage's library notices.
+
+The notices are written by `package.sh` (`scripts/gen-notices.py --desktop`),
+from the modules recorded in the binary, the window's bundle and the fonts'
+OFL, and ship in each package. They are not committed: building the binary
+needs GTK and WebKitGTK's development files, which CI's checks do not have.
+
+## Before macOS and Windows releases
+
 - Signing: an Apple Developer ID with notarisation, a Windows code-signing
   certificate.
 - Not yet run on a real Mac or Windows machine.

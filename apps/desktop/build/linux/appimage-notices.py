@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Writes the notices for the libraries the AppImage carries.
+
+  build/linux/appimage-notices.py APPDIR OUT
+
+Run by appimage.sh inside the build container, after linuxdeploy has filled
+APPDIR: every library in it was copied from an Ubuntu 22.04 package installed
+there, so dpkg's own file lists say which package, which version and which
+source package each came from. Most are LGPL (GTK, GLib, WebKitGTK, GStreamer
+and more), which asks that whoever receives them gets the licence, the
+source and the means to replace them. This file gives all three; linuxdeploy
+has already copied each package's copyright file to usr/share/doc.
+
+It fails on a library it cannot trace to a package, so nothing ships
+unaccounted for.
+"""
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+DPKG_INFO = Path("/var/lib/dpkg/info")
+COMMON = Path("/usr/share/common-licenses")
+# Meshploy's own files and what linuxdeploy itself writes.
+OURS = re.compile(
+    r"^(AppRun|apprun-hooks/.*|usr/bin/meshploy-desktop|usr/share/applications/.*|"
+    r"usr/share/icons/.*|usr/share/doc/.*|com\.meshploy\.desktop\..*|\.DirIcon)$"
+)
+# Written by the GTK plugin from what is bundled, not copied from a package.
+GENERATED = re.compile(r"(immodules\.cache|loaders\.cache|gschemas\.compiled)$")
+
+# appimage.sh changes these, which the LGPL asks to be stated with the change.
+MODIFIED = {
+    "libwebkit2gtk-4.1.so.0": (
+        "The path WebKitGTK starts its helper processes from, "
+        "`/usr/lib/<triplet>/webkit2gtk-4.1`, is replaced by `././/lib/<triplet>/webkit2gtk-4.1` "
+        "so the helpers are found inside the AppImage. No other byte is changed. "
+        "The change is made by `apps/desktop/build/linux/appimage.sh` in Meshploy's repository."
+    ),
+}
+
+
+def dpkg_index():
+    """basename -> [(package, installed path)] from every installed package's file list."""
+    index = {}
+    for lst in DPKG_INFO.glob("*.list"):
+        pkg = lst.stem
+        for line in lst.read_text(errors="replace").splitlines():
+            index.setdefault(os.path.basename(line), []).append((pkg, line))
+    return index
+
+
+def owner(rel, index):
+    """The package a bundled file came from: the one whose path shares its longest tail."""
+    candidates = index.get(os.path.basename(rel), [])
+    best, best_len = None, -1
+    for pkg, path in candidates:
+        if not os.path.exists(path) or os.path.isdir(path):
+            continue
+        a, b = Path(path).parts[::-1], Path(rel).parts[::-1]
+        n = 0
+        while n < min(len(a), len(b)) and a[n] == b[n]:
+            n += 1
+        # A runtime package over its -dev twin, which may own the same name.
+        score = n * 2 + (0 if pkg.split(":")[0].endswith("-dev") else 1)
+        if score > best_len:
+            best, best_len = pkg, score
+    return best
+
+
+def query(pkg):
+    out = subprocess.run(
+        ["dpkg-query", "-W", "-f", "${Package}\t${Version}\t${source:Package}\t${source:Version}", pkg],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    name, version, src, src_version = out.split("\t")
+    return name, version, src, src_version
+
+
+def main():
+    appdir, out = Path(sys.argv[1]), Path(sys.argv[2])
+    index = dpkg_index()
+    by_pkg, unknown, generated = {}, [], []
+
+    for path in sorted(appdir.rglob("*")):
+        if path.is_dir() or path.is_symlink():
+            continue
+        rel = path.relative_to(appdir).as_posix()
+        if OURS.match(rel):
+            continue
+        if GENERATED.search(rel):
+            generated.append(rel)
+            continue
+        pkg = owner(rel, index)
+        if not pkg:
+            unknown.append(rel)
+            continue
+        by_pkg.setdefault(pkg, []).append(rel)
+
+    if unknown:
+        for rel in unknown:
+            print(f"appimage-notices: no package owns {rel}", file=sys.stderr)
+        sys.exit(1)
+
+    rows, sources, licences = [], {}, set()
+    for pkg in sorted(by_pkg):
+        name, version, src, src_version = query(pkg)
+        sources[(src, src_version)] = None
+        rows.append((name, version, src, src_version, by_pkg[pkg]))
+        copyright = Path("/usr/share/doc") / name / "copyright"
+        if not copyright.is_file():
+            print(f"appimage-notices: {name} has no copyright file", file=sys.stderr)
+            sys.exit(1)
+        # linuxdeploy copies the libraries' own; the GTK plugin's files get none.
+        bundled = appdir / "usr/share/doc" / name / "copyright"
+        if not bundled.is_file():
+            bundled.parent.mkdir(parents=True, exist_ok=True)
+            bundled.write_bytes(copyright.read_bytes())
+        text = copyright.read_text(errors="replace")
+        licences.update(re.findall(r"/usr/share/common-licenses/([A-Za-z0-9+_-]+(?:\.[0-9]+)*)", text))
+
+    lines = [
+        "# Third-party notices: the libraries in Meshploy's AppImage",
+        "",
+        "Generated by `apps/desktop/build/linux/appimage-notices.py`. Do not edit by hand.",
+        "",
+        "The AppImage carries GTK, WebKitGTK and the libraries they use, so it runs where",
+        "they are not installed. Each is a separate work under its own licence, copied",
+        "unchanged (except as stated below) from Ubuntu 22.04's packages of the versions",
+        "listed. Many are under the GNU Lesser General Public License (LGPL).",
+        "",
+        "Each package's copyright file, naming its authors and licences, is in the",
+        "AppImage at `usr/share/doc/<package>/copyright`. The licence texts those files",
+        "refer to are reproduced at the end of this file.",
+        "",
+        "## Source code",
+        "",
+        "The source of every library is Ubuntu's source package of the version listed,",
+        "available from Launchpad at the address given for it. Meshploy will also provide",
+        "the complete corresponding source of any of them, for three years from the date",
+        "of this release, to anyone who asks at hello@meshploy.com, for no more than the",
+        "cost of providing it.",
+        "",
+        "## Replacing a library",
+        "",
+        "Run the AppImage with `--appimage-extract` to unpack it into `squashfs-root/`.",
+        "The libraries are ordinary shared libraries in `squashfs-root/usr/lib/`: replace",
+        "any of them with your own build and start the app with `squashfs-root/AppRun`.",
+        "",
+    ]
+    modified = [(f, why) for f, why in MODIFIED.items() if any(rel.endswith("/" + f) for r in rows for rel in r[4])]
+    if modified:
+        lines += ["## Modified libraries", ""]
+        for f, why in modified:
+            lines += [f"- `{f}`: {why}", ""]
+
+    lines += ["## Libraries", "", "| Package | Version | Source package | Files |", "|---|---|---|---|"]
+    for name, version, src, src_version, files in rows:
+        url = f"https://launchpad.net/ubuntu/+source/{src}/{src_version}"
+        shown = ", ".join(f"`{os.path.basename(f)}`" for f in files[:4])
+        if len(files) > 4:
+            shown += f" and {len(files) - 4} more"
+        lines.append(f"| {name} | {version} | [{src} {src_version}]({url}) | {shown} |")
+    lines.append("")
+
+    if generated:
+        lines += ["Written while packing, from the libraries above: "
+                  + ", ".join(f"`{g}`" for g in generated) + ".", ""]
+
+    lines += [
+        "## The AppImage itself",
+        "",
+        "The AppImage's runtime, which mounts it, is the AppImage project's type 2 runtime",
+        "(MIT), built statically with libfuse (LGPL-2.1), squashfuse (BSD-2-Clause) and",
+        "zstd (BSD-3-Clause). Its source is at https://github.com/AppImage/type2-runtime.",
+        "`AppRun` and its hooks are linuxdeploy's (MIT), https://github.com/linuxdeploy.",
+        "",
+    ]
+
+    licences.update({"LGPL-2.1"})  # libfuse, in the runtime
+    # Several names lead to one text (LGPL is a link to LGPL-3): each text once.
+    texts = {}
+    for name in sorted(licences):
+        path = (COMMON / name).resolve()
+        if path.is_file():
+            texts.setdefault(path, []).append(name)
+    for path, names in sorted(texts.items(), key=lambda kv: kv[0].name):
+        lines += [f"## {path.name}", ""]
+        others = [n for n in names if n != path.name]
+        if others:
+            lines += ["Referred to as " + ", ".join(others) + ".", ""]
+        lines += ["```", path.read_text(errors="replace").strip(), "```", ""]
+
+    out.write_text("\n".join(lines).rstrip() + "\n")
+    print(f"wrote {out}: {len(rows)} packages, {len(sources)} source packages, licences {', '.join(sorted(licences))}")
+
+
+if __name__ == "__main__":
+    main()
