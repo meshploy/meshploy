@@ -9,7 +9,14 @@ on:
       - "LICENSE"
       - "TRADEMARK.md"
       - "VERSION"
+  # Run by hand with release ticked, on main, to attach the packages to the
+  # release of the version in VERSION, which must already exist.
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Attach the packages to the release of the version in VERSION"
+        type: boolean
+        default: false
 
 # One run per commit and ref, as the CLI's: a merge GitHub records twice
 # starts the workflow twice, and two jobs must not upload the same assets.
@@ -41,15 +48,15 @@ jobs:
       - name: Build the build container
         run: docker build -t meshploy-desktop-build -f apps/desktop/build/linux/Containerfile apps/desktop/build/linux
 
-      # A release-please commit builds the release's version; any other commit
-      # on main builds VERSION+<commit>, kept as a workflow artifact only. The
-      # commit message goes through env, never into the script itself.
+      # A release-please commit, or a run by hand with release ticked, builds
+      # the release's version; any other run builds VERSION+<commit>, kept as
+      # a workflow artifact only.
       - name: Build the packages and the AppImage
         env:
-          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          RELEASE: ${{ (contains(github.event.head_commit.message, 'release-please') || (inputs.release && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
         run: |
           VERSION=$(cat VERSION)
-          if [[ "$HEAD_MESSAGE" != *release-please* ]]; then
+          if [[ "$RELEASE" != true ]]; then
             VERSION="${VERSION}+$(echo "${{ github.sha }}" | cut -c1-7)"
           fi
           docker run --rm -v "$PWD:/src" -w /src/apps/desktop -e VERSION="$VERSION" meshploy-desktop-build \
@@ -71,7 +78,7 @@ jobs:
     name: Attach to the release
     needs: build
     runs-on: ubuntu-24.04
-    if: contains(github.event.head_commit.message, 'release-please')
+    if: contains(github.event.head_commit.message, 'release-please') || (inputs.release && github.ref == 'refs/heads/main')
     steps:
       - uses: actions/checkout@v4
 

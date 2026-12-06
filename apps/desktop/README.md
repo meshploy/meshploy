@@ -133,7 +133,10 @@ AppImage in the build container on an amd64 and an arm64 machine, for every
 change to the app on `main`, and keeps them as the run's artifacts. A
 release-please commit builds the release's version and attaches them to its
 GitHub release, with `SHA256SUMS-desktop`, the app's notices and the
-AppImage's library notices.
+AppImage's library notices. Run by hand on `main` with **release** ticked
+(`gh workflow run desktop.yml -f release=true`), it does the same for the
+release of the version in `VERSION`, which must already exist: how a release
+made before a change to the app gets its packages.
 
 The notices are written by `package.sh` (`scripts/gen-notices.py --desktop`),
 from the modules recorded in the binary, the window's bundle and the fonts'
