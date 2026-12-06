@@ -95,7 +95,7 @@ session bus (no desktop) it still starts, without the single-instance lock.
 ### AppImage
 
 `build/linux/appimage.sh` packs the binary `package.sh` built as
-`build/dist/Meshploy-<version>-<arch>.AppImage` (about 84 MB), carrying GTK 3
+`build/dist/meshploy-desktop-<version>-<arch>.AppImage` (about 84 MB), carrying GTK 3
 and WebKitGTK for systems the packages do not reach (Arch, immutable
 systems, anyone not installing a package). Build both in the Ubuntu 22.04
 container, `build/linux/Containerfile`, whose header gives the commands.
@@ -132,8 +132,9 @@ container, `build/linux/Containerfile`, whose header gives the commands.
 AppImage in the build container on an amd64 and an arm64 machine, for every
 change to the app on `main`, and keeps them as the run's artifacts. A
 release-please commit builds the release's version and attaches them to its
-GitHub release, with `SHA256SUMS-desktop`, the app's notices and the
-AppImage's library notices. Run by hand on `main` with **release** ticked
+GitHub release, with `SHA256SUMS-desktop` and the app's notices
+(`THIRD-PARTY-NOTICES-desktop.md`); the AppImage's library notices are inside
+the AppImage. Run by hand on `main` with **release** ticked
 (`gh workflow run desktop.yml -f release=true`), it does the same for the
 release of the version in `VERSION`, which must already exist: how a release
 made before a change to the app gets its packages.

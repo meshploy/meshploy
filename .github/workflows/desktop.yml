@@ -18,10 +18,11 @@ on:
         type: boolean
         default: false
 
-# One run per commit and ref, as the CLI's: a merge GitHub records twice
-# starts the workflow twice, and two jobs must not upload the same assets.
+# One run per commit, ref and event, as the CLI's: a merge GitHub records
+# twice starts the workflow twice, and two jobs must not upload the same
+# assets. A run by hand is apart, so it never cancels the push's build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
@@ -62,10 +63,12 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src/apps/desktop -e VERSION="$VERSION" meshploy-desktop-build \
             sh -c 'build/linux/package.sh "$VERSION" && build/linux/appimage.sh "$VERSION"'
           sudo chown -R "$(id -u):$(id -g)" apps/desktop/build
-          cp apps/desktop/build/bin/package/THIRD-PARTY-NOTICES.md \
-            "apps/desktop/build/dist/THIRD-PARTY-NOTICES-desktop-${{ matrix.arch }}.md"
-          cp apps/desktop/build/bin/package/THIRD-PARTY-NOTICES-appimage-libraries.md \
-            "apps/desktop/build/dist/THIRD-PARTY-NOTICES-desktop-appimage-libraries-${{ matrix.arch }}.md"
+          # Every package carries its notices in /usr/share/doc/meshploy-desktop,
+          # the AppImage's bundled libraries' too. The release shows the app's
+          # once: they are the same on both architectures.
+          if [[ "${{ matrix.arch }}" == amd64 ]]; then
+            cp apps/desktop/build/bin/package/THIRD-PARTY-NOTICES.md apps/desktop/build/dist/THIRD-PARTY-NOTICES-desktop.md
+          fi
           ls -l apps/desktop/build/dist
 
       - name: Upload artifact
@@ -93,7 +96,7 @@ jobs:
       - name: Write checksums
         run: |
           cd dist
-          sha256sum meshploy-desktop* Meshploy-*.AppImage > SHA256SUMS-desktop
+          sha256sum meshploy-desktop* > SHA256SUMS-desktop
           cat SHA256SUMS-desktop
 
       - name: Attach to the release

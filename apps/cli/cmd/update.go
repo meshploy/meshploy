@@ -39,14 +39,21 @@ var updateCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve binary path: %w", err)
 		}
-		assetName := fmt.Sprintf("meshploy-linux-%s", runtime.GOARCH) // amd64 or arm64
-		return updateCLI(cmd.OutOrStdout(), pat, edge, exePath, assetName)
+		return updateCLI(cmd.OutOrStdout(), pat, edge, exePath, cliAssets(runtime.GOARCH)...)
 	},
 }
 
-// updateCLI replaces the binary at exePath with assetName from the newest
-// release on the channel, checked against the release's SHA256SUMS first.
-func updateCLI(w io.Writer, pat string, edge bool, exePath, assetName string) error {
+// cliAssets names the CLI's release asset for goarch, in the order to look
+// for it: meshploy-cli-linux-<arch>, then meshploy-linux-<arch>, its name
+// before 0.30, which a release that predates the new one carries alone.
+func cliAssets(goarch string) []string {
+	return []string{"meshploy-cli-linux-" + goarch, "meshploy-linux-" + goarch}
+}
+
+// updateCLI replaces the binary at exePath with the first of assetNames the
+// newest release on the channel carries, checked against the release's
+// SHA256SUMS first.
+func updateCLI(w io.Writer, pat string, edge bool, exePath string, assetNames ...string) error {
 	var channel string
 	if edge {
 		channel = "cli-latest"
@@ -60,9 +67,15 @@ func updateCLI(w io.Writer, pat string, edge bool, exePath, assetName string) er
 	if err != nil {
 		return err
 	}
-	assetURL := assets[assetName]
+	var assetName, assetURL string
+	for _, name := range assetNames {
+		if url := assets[name]; url != "" {
+			assetName, assetURL = name, url
+			break
+		}
+	}
 	if assetURL == "" {
-		return fmt.Errorf("no asset %q found in release %s", assetName, channel)
+		return fmt.Errorf("no asset %q found in release %s", assetNames[0], channel)
 	}
 
 	// The checksums come from the same release as the binary, so they catch a

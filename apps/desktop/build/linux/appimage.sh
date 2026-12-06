@@ -50,7 +50,7 @@ mkdir -p "$APPDIR/usr/lib/$TRIPLET"
 cp -r "$WK" "$APPDIR/usr/lib/$TRIPLET/"
 rm -f "$APPDIR/usr/lib/$TRIPLET/webkit2gtk-4.1/MiniBrowser"
 
-export PATH="$PWD/$TOOLS:$PATH" DEPLOY_GTK_VERSION=3 LDAI_OUTPUT="build/dist/Meshploy-$VERSION-$LD_ARCH.AppImage" \
+export PATH="$PWD/$TOOLS:$PATH" DEPLOY_GTK_VERSION=3 LDAI_OUTPUT="build/dist/meshploy-desktop-$VERSION-$LD_ARCH.AppImage" \
   ARCH="$LD_ARCH"
 linuxdeploy --appdir "$APPDIR" \
   --executable "$APPDIR/usr/bin/meshploy-desktop" \

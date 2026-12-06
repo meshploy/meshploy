@@ -63,7 +63,10 @@ jobs:
           else
             LDFLAGS="-s -w -X 'github.com/meshploy/apps/cli/cmd.Version=${VERSION}+${SHORT_SHA}' -X 'github.com/meshploy/apps/cli/cmd.Channel=edge'"
           fi
-          go build -ldflags="${LDFLAGS}" -o "meshploy-${{ matrix.goos }}-${{ matrix.goarch }}" .
+          go build -ldflags="${LDFLAGS}" -o "meshploy-cli-${{ matrix.goos }}-${{ matrix.goarch }}" .
+          # Also under the name every CLI before 0.30 asks `meshploy update`
+          # for, until the installs that run one have moved on.
+          cp "meshploy-cli-${{ matrix.goos }}-${{ matrix.goarch }}" "meshploy-${{ matrix.goos }}-${{ matrix.goarch }}"
 
       # The cluster agent, which the CLI installs on an edge, from the same
       # release so the two always match.
@@ -81,6 +84,7 @@ jobs:
         with:
           name: meshploy-${{ matrix.goos }}-${{ matrix.goarch }}
           path: |
+            apps/cli/meshploy-cli-${{ matrix.goos }}-${{ matrix.goarch }}
             apps/cli/meshploy-${{ matrix.goos }}-${{ matrix.goarch }}
             apps/cli/meshploy-cluster-agent-${{ matrix.goos }}-${{ matrix.goarch }}
 

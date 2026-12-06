@@ -132,3 +132,22 @@ func TestUpdateCLIWarnsWhenTheReleaseHasNoChecksums(t *testing.T) {
 		t.Errorf("no warning in: %s", out.String())
 	}
 }
+
+// A release before 0.30 carries the CLI only as meshploy-linux-<arch>.
+func TestUpdateCLIFallsBackToTheNameBefore030(t *testing.T) {
+	if got := cliAssets("amd64"); len(got) != 2 || got[0] != "meshploy-cli-linux-amd64" || got[1] != testAsset {
+		t.Fatalf("cliAssets = %v", got)
+	}
+	bin := []byte("new binary")
+	serveRelease(t, bin, sha256hex(bin)+"  "+testAsset+"\n")
+	exe := installedCLI(t)
+
+	var out bytes.Buffer
+	if err := updateCLI(&out, "", false, exe, cliAssets("amd64")...); err != nil {
+		t.Fatal(err)
+	}
+	assertCLI(t, exe, "new binary")
+	if !strings.Contains(out.String(), "Downloading "+testAsset) {
+		t.Errorf("output: %s", out.String())
+	}
+}

@@ -124,7 +124,12 @@ fi
 # Extract the API asset URL for authenticated downloads.
 # Private repos: browser_download_url redirects through S3 which drops the
 # Authorization header → 404. The API asset URL works correctly with the token.
-TARGET_ASSET="meshploy-linux-${CLI_ARCH}"
+# meshploy-cli-linux-<arch>, or meshploy-linux-<arch> from a release before
+# 0.30, which carries only that name.
+TARGET_ASSET="meshploy-cli-linux-${CLI_ARCH}"
+if ! printf '%s' "$RELEASE_JSON" | grep -q "\"name\": *\"${TARGET_ASSET}\""; then
+  TARGET_ASSET="meshploy-linux-${CLI_ARCH}"
+fi
 if command -v python3 &>/dev/null; then
   ASSET_URL=$(printf '%s' "$RELEASE_JSON" | python3 -c "
 import json, sys

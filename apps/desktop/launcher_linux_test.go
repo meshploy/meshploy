@@ -17,13 +17,13 @@ func TestAddToLauncher(t *testing.T) {
 		t.Fatal("listed itself without an AppImage")
 	}
 
-	t.Setenv("APPIMAGE", "/home/a/Applications/Meshploy-0.28.0-x86_64.AppImage")
+	t.Setenv("APPIMAGE", "/home/a/Applications/meshploy-desktop-0.28.0-x86_64.AppImage")
 	if changed, err := addToLauncher(); !changed || err != nil {
 		t.Fatalf("first run: %v %v", changed, err)
 	}
 	entry := filepath.Join(data, "applications", appID+".desktop")
 	b, _ := os.ReadFile(entry)
-	if !strings.Contains(string(b), "Exec=/home/a/Applications/Meshploy-0.28.0-x86_64.AppImage\n") || !strings.Contains(string(b), "Icon="+appID) {
+	if !strings.Contains(string(b), "Exec=/home/a/Applications/meshploy-desktop-0.28.0-x86_64.AppImage\n") || !strings.Contains(string(b), "Icon="+appID) {
 		t.Fatalf("entry:\n%s", b)
 	}
 	if _, err := os.Stat(filepath.Join(data, "icons", "hicolor", "256x256", "apps", appID+".png")); err != nil {
