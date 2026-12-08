@@ -225,9 +225,15 @@ func (s *RunnerService) CreatePool(ctx context.Context, orgID uuid.UUID, in Runn
 // ErrInvalidRunnerInput is a pool setting out of range.
 var ErrInvalidRunnerInput = errors.New("invalid runner pool")
 
+// RunnerPoolFields is a pool's stored fields without db.RunnerPool's methods.
+// The view embeds it rather than db.RunnerPool because Huma puts a $schema
+// field before a response's own, and Go cannot make a struct type at run time
+// whose embedded field has methods unless it comes first.
+type RunnerPoolFields db.RunnerPool
+
 // RunnerPoolView is a pool with what is happening in it now.
 type RunnerPoolView struct {
-	db.RunnerPool
+	RunnerPoolFields
 	// Listening is whether its listener holds GitHub's session now.
 	Listening bool `json:"listening"`
 	// Assigned and Running are GitHub's counts at the last message: jobs given
@@ -278,7 +284,7 @@ func (s *RunnerService) pool(ctx context.Context, orgID, poolID uuid.UUID) (*db.
 }
 
 func (s *RunnerService) view(ctx context.Context, p db.RunnerPool) RunnerPoolView {
-	v := RunnerPoolView{RunnerPool: p}
+	v := RunnerPoolView{RunnerPoolFields: RunnerPoolFields(p)}
 	s.mu.Lock()
 	l := s.listeners[p.ID]
 	s.mu.Unlock()

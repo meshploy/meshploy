@@ -1109,9 +1109,15 @@ type CreateProvisioningTokenInput struct {
 	}
 }
 
+// ProvisioningTokenFields is a token's stored fields without
+// db.NodeProvisioningToken's methods: Huma puts a $schema field before a
+// response's own, and Go cannot make a struct type at run time whose embedded
+// field has methods unless it comes first.
+type ProvisioningTokenFields db.NodeProvisioningToken
+
 type CreateProvisioningTokenOutput struct {
 	Body struct {
-		db.NodeProvisioningToken
+		ProvisioningTokenFields
 		Token string `json:"token"` // plaintext — shown once
 	}
 }
@@ -1138,7 +1144,7 @@ func (h *Handler) CreateProvisioningToken(ctx context.Context, input *CreateProv
 		return nil, err
 	}
 	out := &CreateProvisioningTokenOutput{}
-	out.Body.NodeProvisioningToken = *row
+	out.Body.ProvisioningTokenFields = ProvisioningTokenFields(*row)
 	out.Body.Token = plaintext
 	return out, nil
 }
