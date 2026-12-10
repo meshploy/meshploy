@@ -42,6 +42,9 @@ type MeshNode struct {
 	Kind     MeshMachineKind
 	OwnerID  *uuid.UUID
 	HostName string // its name in the policy, set by BuildMeshPolicy
+	// Shared are the ports its live shares forward to: what the gateway
+	// reaches on it in a pool. Read only for a pool.
+	Shared []int
 }
 
 // MeshMember is a person in an organisation, with their role there.
@@ -78,6 +81,13 @@ type MeshInputs struct {
 	// own, on the mesh but no node of the cluster. Unset, the API is the
 	// gateway's.
 	API *MeshAPI
+	// Pool is an install hosting many people's projects side by side, people
+	// who do not trust each other. Connected machines are kept apart: nothing
+	// reaches one but the gateway, on the ports it shares; one reaches the
+	// gateway's DNS, API and web ports and nothing else, whoever owns it; an
+	// owner's or admin's machine reaches the cluster but no connected
+	// machine; network rules and members' grants open nothing.
+	Pool bool
 }
 
 // MeshAPI is the machine the API runs on, and the port it answers on there.
@@ -263,9 +273,18 @@ func BuildMeshPolicy(in MeshInputs) MeshPolicy {
 		}
 	}
 	add(cluster, every(cluster), "Kubernetes runs across the cluster's machines")
-	add(gateway, every(all), "The gateway's proxy, metrics and discovery reach every machine")
-	if len(rules) > 0 && len(gateway) > 0 {
-		rules[len(rules)-1].everything = true
+	if in.Pool {
+		add(gateway, every(cluster), "The gateway's proxy, metrics and discovery reach the cluster's machines")
+		for _, n := range nodes {
+			if n.IP != "" && n.Kind == MeshConnected && len(n.Shared) > 0 {
+				add(gateway, []MeshDest{{Host: n.HostName, Ports: n.Shared}}, fmt.Sprintf("The gateway forwards what %s shares", n.Name))
+			}
+		}
+	} else {
+		add(gateway, every(all), "The gateway's proxy, metrics and discovery reach every machine")
+		if len(rules) > 0 && len(gateway) > 0 {
+			rules[len(rules)-1].everything = true
+		}
 	}
 	// Every machine on the mesh, known or not: a machine joining is unknown
 	// until it registers, and it registers through this API over the mesh. The
@@ -275,11 +294,17 @@ func BuildMeshPolicy(in MeshInputs) MeshPolicy {
 		// the gateway's API port.
 		add([]string{meshEveryone}, on(gateway, []int{53}), "Every machine resolves names through the gateway")
 		add([]string{meshEveryone}, []MeshDest{{Host: meshAPIHost, Ports: []int{in.API.Port}}}, "Every machine registers through the API, which the edge's proxy and certificates also ask")
-		add([]string{meshAPIHost}, every(all), "The API reaches the cluster through its agent, and every machine's metrics")
+		if in.Pool {
+			add([]string{meshAPIHost}, every(cluster), "The API reaches the cluster through its agent, and its machines' metrics")
+		} else {
+			add([]string{meshAPIHost}, every(all), "The API reaches the cluster through its agent, and every machine's metrics")
+		}
 	} else {
 		add([]string{meshEveryone}, on(gateway, meshGatewayBasics), "Every machine resolves names and registers through the gateway")
 	}
-	add(cluster, every(connected), "Apps reach data on connected machines, on any port until a machine says which it offers")
+	if !in.Pool {
+		add(cluster, every(connected), "Apps reach data on connected machines, on any port until a machine says which it offers")
+	}
 
 	// People's machines: owners and admins everything, members what they
 	// were granted. A machine with no owner gets only the basics above.
@@ -292,6 +317,11 @@ func BuildMeshPolicy(in MeshInputs) MeshPolicy {
 			continue
 		}
 		from := []string{n.HostName}
+		if (m.Role == db.RoleOwner || m.Role == db.RoleAdmin) && in.Pool {
+			// The cluster they run, never the machines of the people it hosts.
+			add(from, every(cluster), fmt.Sprintf("%s is an %s of the organisation, and reaches the cluster", m.Name, m.Role))
+			continue
+		}
 		if m.Role == db.RoleOwner || m.Role == db.RoleAdmin {
 			// Everything of their own organisation's, never another's.
 			mine := append(append([]string(nil), cluster...), connectedOf[n.OrgID]...)
@@ -301,6 +331,9 @@ func BuildMeshPolicy(in MeshInputs) MeshPolicy {
 			continue
 		}
 		add(from, on(gateway, []int{80, 443}), "Internal web routes, checked per person at the proxy")
+		if in.Pool {
+			continue // a grant's ports answer on the cluster's machines, which a pool keeps out of reach
+		}
 		for _, g := range grants[m.UserID] {
 			var to []MeshDest
 			if len(g.NodePorts) > 0 {
@@ -313,14 +346,20 @@ func BuildMeshPolicy(in MeshInputs) MeshPolicy {
 		}
 	}
 
-	// Network rules, scoped to their organisation's machines.
+	// Network rules, scoped to their organisation's machines. A pool has none:
+	// every project there shares one organisation, so a rule from "every
+	// connected machine" would join strangers' machines.
 	hostOf := map[uuid.UUID]MeshNode{}
 	for _, n := range nodes {
 		if n.IP != "" {
 			hostOf[n.ID] = n
 		}
 	}
-	for _, r := range in.Rules {
+	rulesIn := in.Rules
+	if in.Pool {
+		rulesIn = nil
+	}
+	for _, r := range rulesIn {
 		to, ok := hostOf[r.ToNodeID]
 		if !ok || to.OrgID != r.OrgID {
 			continue

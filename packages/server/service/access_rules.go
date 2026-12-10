@@ -332,6 +332,9 @@ func (s *MeshAccessService) resourceEnd(ctx context.Context, t db.ResourceType, 
 
 // validRule checks a network rule against its organisation.
 func (s *MeshAccessService) validRule(ctx context.Context, orgID uuid.UUID, in AccessRuleInput) error {
+	if s.pool {
+		return ErrRuleInPool
+	}
 	q := s.db.WithContext(ctx)
 	var n int64
 	q.Model(&db.Node{}).Where("id = ? AND organization_id = ?", in.ToNodeID, orgID).Count(&n)

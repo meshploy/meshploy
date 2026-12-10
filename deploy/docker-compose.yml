@@ -165,6 +165,9 @@ services:
       LAN_NAME: ${LAN_NAME:-}
       LAN_HEADSCALE_PORT: ${LAN_HEADSCALE_PORT:-}
       PLATFORM_URLS: ${PLATFORM_URLS:-}
+      # An install hosting many people's projects side by side keeps their
+      # connected machines apart (mesh policy pool mode). Unset is off.
+      MESH_POOL: ${MESH_POOL:-}
     extra_hosts:
       - "host.meshploy.internal:${HOST_GATEWAY_IP}"
     volumes:

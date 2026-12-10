@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	networkingv1 "k8s.io/api/networking/v1"
-	"k8s.io/apimachinery/pkg/api/equality"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -16,7 +15,8 @@ import (
 // A project's namespace accepts traffic from its own pods and from the
 // namespaces that have a reason to reach it, and from nothing else in the
 // cluster. Only incoming traffic is held: what a pod reaches out to (DNS, a
-// registry, the internet) is unchanged.
+// registry, the internet) is unchanged, except in a pool, where a second
+// policy keeps pods off the mesh (mesh_egress.go).
 //
 // k3s enforces NetworkPolicy itself, and always lets a node reach its own
 // pods, so the proxy and a published port reaching a pod on the node it
@@ -76,37 +76,12 @@ func IsolationPolicy(namespace string, in Isolation) *networkingv1.NetworkPolicy
 
 // ApplyIsolation puts a namespace's policy in place, or brings it up to date.
 func ApplyIsolation(ctx context.Context, client kubernetes.Interface, namespace string, in Isolation) error {
-	want := IsolationPolicy(namespace, in)
-	policies := client.NetworkingV1().NetworkPolicies(namespace)
-	have, err := policies.Get(ctx, IsolationPolicyName, metav1.GetOptions{})
-	if k8serrors.IsNotFound(err) {
-		_, err = policies.Create(ctx, want, metav1.CreateOptions{})
-		return err
-	}
-	if err != nil {
-		return err
-	}
-	if equality.Semantic.DeepEqual(have.Spec, want.Spec) && have.Labels["managed-by"] == "meshploy" {
-		return nil
-	}
-	have.Labels, have.Spec = want.Labels, want.Spec
-	_, err = policies.Update(ctx, have, metav1.UpdateOptions{})
-	return err
+	return applyPolicy(ctx, client, IsolationPolicy(namespace, in))
 }
 
 // IsolatedNamespaces are the namespaces that hold Meshploy's policy.
 func IsolatedNamespaces(ctx context.Context, client kubernetes.Interface) (map[string]bool, error) {
-	list, err := client.NetworkingV1().NetworkPolicies("").List(ctx, metav1.ListOptions{LabelSelector: "managed-by=meshploy"})
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]bool{}
-	for _, p := range list.Items {
-		if p.Name == IsolationPolicyName {
-			out[p.Namespace] = true
-		}
-	}
-	return out, nil
+	return namespacesWithPolicy(ctx, client, IsolationPolicyName)
 }
 
 // RemoveIsolation takes a namespace's policy away, returning it to what it

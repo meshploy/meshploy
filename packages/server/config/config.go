@@ -121,6 +121,13 @@ type Config struct {
 	MachineLimit int // MACHINE_LIMIT
 	PeopleLimit  int // PEOPLE_LIMIT
 
+	// MeshPool keeps connected machines apart on an install whose operator
+	// hosts many people's projects side by side, people who do not trust each
+	// other: the mesh policy gives a connected machine the gateway alone, and
+	// the gateway reaches it only on the ports it shares. Off (the default)
+	// for an install whose organisations are its own people.
+	MeshPool bool // MESH_POOL
+
 	// Built-in registry - set when docker-compose includes the registry:2 service.
 	// Format: <host>:<port>, e.g. "100.64.0.1:5000" (mesh IP of gateway).
 	// When set, a registry_integrations row is auto-seeded for every org on startup.
@@ -187,6 +194,7 @@ func Load() (*Config, error) {
 		FleetToken:    os.Getenv("FLEET_TOKEN"),
 		MachineLimit:  envCount("MACHINE_LIMIT"),
 		PeopleLimit:   envCount("PEOPLE_LIMIT"),
+		MeshPool:      envBool("MESH_POOL"),
 		JWTSecret:     require("JWT_SECRET"),
 		EncryptionKey: require("ENCRYPTION_KEY"),
 

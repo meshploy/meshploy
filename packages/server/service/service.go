@@ -420,6 +420,9 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	go gitSvc.StartAbandonedAppReaper(context.Background())
 	go nodes.StartNodeMonitor(context.Background())
 	go nodes.StartRemovalWorker(context.Background())
+	// Before Follow's first sync, so a pool never gets the policy without it.
+	svc.MeshAccess.SetPool(c != nil && c.MeshPool)
+	svc.Isolation.SetPool(c != nil && c.MeshPool)
 	go svc.MeshAccess.Follow(context.Background())
 	go svc.Isolation.Start(context.Background())
 	svc.Runners = newRunnerService(db, k8sClient)

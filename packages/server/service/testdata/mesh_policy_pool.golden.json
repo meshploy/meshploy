@@ -1,0 +1,83 @@
+{
+  "hosts": {
+    "kai-pc-00c5": "100.64.0.5/32",
+    "noor-mac-00c4": "100.64.0.4/32",
+    "ops-laptop-00c3": "100.64.0.3/32",
+    "pool-gw-00c1": "100.64.0.1/32",
+    "pool-worker-00c2": "100.64.0.2/32",
+    "stray-00c6": "100.64.0.6/32"
+  },
+  "acls": [
+    {
+      "action": "accept",
+      "src": [
+        "pool-gw-00c1",
+        "pool-worker-00c2"
+      ],
+      "dst": [
+        "pool-gw-00c1:*",
+        "pool-worker-00c2:*"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "pool-gw-00c1"
+      ],
+      "dst": [
+        "pool-gw-00c1:*",
+        "pool-worker-00c2:*"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "pool-gw-00c1"
+      ],
+      "dst": [
+        "noor-mac-00c4:3000",
+        "noor-mac-00c4:8080"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "*"
+      ],
+      "dst": [
+        "pool-gw-00c1:53",
+        "pool-gw-00c1:4000"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "kai-pc-00c5"
+      ],
+      "dst": [
+        "pool-gw-00c1:80",
+        "pool-gw-00c1:443"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "noor-mac-00c4"
+      ],
+      "dst": [
+        "pool-gw-00c1:80",
+        "pool-gw-00c1:443"
+      ]
+    },
+    {
+      "action": "accept",
+      "src": [
+        "ops-laptop-00c3"
+      ],
+      "dst": [
+        "pool-gw-00c1:*",
+        "pool-worker-00c2:*"
+      ]
+    }
+  ]
+}

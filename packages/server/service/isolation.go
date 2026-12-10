@@ -35,7 +35,13 @@ type IsolationService struct {
 	db  *gorm.DB
 	k8s kubernetes.Interface
 	mu  sync.Mutex
+	// pool keeps every Meshploy namespace's pods off the mesh, whatever its
+	// organization's switch (MESH_POOL, appk8s.MeshEgressPolicy).
+	pool bool
 }
+
+// SetPool turns pool mode on or off. Call it before Start.
+func (s *IsolationService) SetPool(on bool) { s.pool = on }
 
 // isolationSweep is how often the policies are brought up to date.
 const isolationSweep = time.Minute
@@ -96,6 +102,9 @@ func (s *IsolationService) Sweep(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.sweepMeshEgress(ctx); err != nil {
+		return err
+	}
 	isolated, err := s.isolated(ctx)
 	if err != nil {
 		return err
@@ -131,6 +140,37 @@ func (s *IsolationService) Sweep(ctx context.Context) error {
 			continue // made, and isolated, when its first workload deploys
 		}
 		if err := appk8s.ApplyIsolation(ctx, s.k8s, ns, appk8s.Isolation{Neighbours: neighbours[ns], NodeAddresses: nodes}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sweepMeshEgress keeps the mesh egress policy in every Meshploy namespace
+// while the install is a pool, and in none otherwise.
+func (s *IsolationService) sweepMeshEgress(ctx context.Context) error {
+	have, err := appk8s.MeshEgressNamespaces(ctx, s.k8s)
+	if err != nil {
+		return err
+	}
+	if !s.pool {
+		for ns := range have {
+			if err := appk8s.RemoveMeshEgress(ctx, s.k8s, ns); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	nodes, err := appk8s.NodeMeshAddresses(ctx, s.k8s)
+	if err != nil {
+		return err
+	}
+	existing, err := appk8s.MeshployNamespaces(ctx, s.k8s)
+	if err != nil {
+		return err
+	}
+	for ns := range existing {
+		if err := appk8s.ApplyMeshEgress(ctx, s.k8s, ns, nodes); err != nil {
 			return err
 		}
 	}

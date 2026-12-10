@@ -3,7 +3,9 @@ package service_test
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	meshdb "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/service"
 	"github.com/stretchr/testify/require"
@@ -156,4 +158,80 @@ func TestADatabaseIsReachedFromAMachineOnlyWhenSwitchedOn(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, rows[0].Reach)
 	require.True(t, rows[0].Chosen)
+}
+
+// In a pool the gateway reaches a laptop on the ports of its live shares, read
+// from the routes: not a paused share, not one run out, not an ordinary route
+// to the same machine. Network rules are refused there. With pool mode off
+// again the same database gives today's policy.
+func TestAPoolOpensALaptopOnlyOnWhatItShares(t *testing.T) {
+	ctx := context.Background()
+	svcs, orgID, ownerID, gdb := setupAgentFixture(t)
+
+	noor := meshdb.User{Username: "noor", Email: "noor@example.com", Kind: meshdb.UserHuman}
+	require.NoError(t, gdb.Create(&noor).Error)
+	_, err := svcs.Orgs.AddMember(ctx, orgID, service.AddMemberInput{Email: noor.Email, Role: meshdb.RoleMember})
+	require.NoError(t, err)
+
+	gw, err := svcs.Nodes.Register(ctx, orgID, "pool-gw", "100.64.0.1", meshdb.K3sRoleServer)
+	require.NoError(t, err)
+	token, _, err := svcs.Nodes.CreateProvisioningTokenBy(ctx, orgID, &noor.ID, "noor's mac", nil, meshdb.MeshRoleMesh)
+	require.NoError(t, err)
+	mac, _, err := svcs.Nodes.RegisterWithProvisioningToken(ctx, token, "noor-mac", "100.64.0.4", meshdb.MeshRoleMesh, meshdb.NodeOSDarwin)
+	require.NoError(t, err)
+
+	space := meshdb.Project{OrganizationID: orgID, Name: "noor-space", Slug: "noor-space"}
+	require.NoError(t, gdb.Create(&space).Error)
+	past, future := time.Now().Add(-time.Hour), time.Now().Add(time.Hour)
+	route := func(host string, owner *uuid.UUID, published bool, expires *time.Time, port int) {
+		t.Helper()
+		r := meshdb.Route{OrganizationID: orgID, ProjectID: space.ID, Zone: meshdb.RouteZonePublic, Hostname: host,
+			ShareOwnerID: owner, ShareExpiresAt: expires,
+			Targets: []meshdb.RouteTarget{{Path: "/", NodeID: &mac.ID, TargetPort: port}}}
+		require.NoError(t, gdb.Create(&r).Error)
+		if !published {
+			require.NoError(t, gdb.Model(&r).Update("published", false).Error)
+		}
+	}
+	route("live.example.com", &noor.ID, true, &future, 3000)
+	route("kept.example.com", &noor.ID, true, nil, 8080)
+	route("again.example.com", &noor.ID, true, nil, 3000) // the same port twice is one port
+	route("paused.example.com", &noor.ID, false, nil, 5000)
+	route("ranout.example.com", &noor.ID, true, &past, 6000)
+	route("plain.example.com", nil, true, nil, 7000) // a route, not a share
+
+	gatewayReach := func(p service.MeshPolicy) (ports []int, all bool) {
+		for _, m := range p.Machines {
+			if m.ID != gw.ID {
+				continue
+			}
+			for _, r := range m.Reaches {
+				if r.To == "every machine" {
+					all = true
+				}
+				if r.To == "noor-mac" {
+					ports = append(ports, r.Ports...)
+				}
+			}
+		}
+		return ports, all
+	}
+
+	svcs.MeshAccess.SetPool(true)
+	p, err := svcs.MeshAccess.Policy(ctx)
+	require.NoError(t, err)
+	ports, all := gatewayReach(p)
+	require.False(t, all, "the gateway reaches every machine in a pool")
+	require.Equal(t, []int{3000, 8080}, ports)
+
+	_, err = svcs.MeshAccess.AddRule(ctx, orgID, ownerID, service.AccessRuleInput{FromKind: meshdb.MeshRuleFromAll, ToNodeID: mac.ID})
+	require.ErrorIs(t, err, service.ErrRuleInPool)
+
+	svcs.MeshAccess.SetPool(false)
+	p, err = svcs.MeshAccess.Policy(ctx)
+	require.NoError(t, err)
+	_, all = gatewayReach(p)
+	require.True(t, all, "with pool mode off the gateway reaches every machine, as today")
+	_, err = svcs.MeshAccess.AddRule(ctx, orgID, ownerID, service.AccessRuleInput{FromKind: meshdb.MeshRuleFromAll, ToNodeID: mac.ID})
+	require.NoError(t, err, "network rules work again with pool mode off")
 }

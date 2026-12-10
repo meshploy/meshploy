@@ -98,3 +98,44 @@ func TestASweepFollowsEachOrganizationsSwitch(t *testing.T) {
 	require.NoError(t, gdb.First(&saved, "id = ?", acme.ID).Error)
 	assert.False(t, saved.NetworkIsolation)
 }
+
+// In a pool every Meshploy namespace keeps its pods off the mesh, whether or
+// not its organization isolates it, and beside its isolation; leaving pool
+// mode takes that policy away and leaves isolation as it was.
+func TestAPoolKeepsEveryNamespaceOffTheMesh(t *testing.T) {
+	gdb := newTestDB(t)
+	ctx := context.Background()
+	acme := db.Organization{Name: "acme", Slug: "acme-" + uuid.NewString()[:8]}
+	require.NoError(t, gdb.Create(&acme).Error)
+	require.NoError(t, gdb.Create(&db.Project{OrganizationID: acme.ID, Name: "Shop", Slug: "shop"}).Error)
+	meshploy := map[string]string{"managed-by": "meshploy"}
+	client := fake.NewSimpleClientset(
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "shop", Labels: meshploy}},
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "blog", Labels: meshploy}},
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system"}},
+		&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "gw"}, Spec: corev1.NodeSpec{PodCIDR: "10.42.0.0/24"},
+			Status: corev1.NodeStatus{Addresses: []corev1.NodeAddress{{Type: corev1.NodeInternalIP, Address: "100.64.0.1"}}}},
+	)
+	isolation := service.NewIsolationForTest(gdb, client)
+	policies := client.NetworkingV1().NetworkPolicies
+
+	isolation.SetPool(true)
+	require.NoError(t, isolation.Set(ctx, acme.ID, true))
+	for _, ns := range []string{"shop", "blog"} {
+		p, err := policies(ns).Get(ctx, appk8s.MeshEgressPolicyName, metav1.GetOptions{})
+		require.NoError(t, err, ns)
+		assert.Equal(t, "100.64.0.1/32", p.Spec.Egress[len(p.Spec.Egress)-1].To[0].IPBlock.CIDR, "the node stays reachable")
+	}
+	_, err := policies("kube-system").Get(ctx, appk8s.MeshEgressPolicyName, metav1.GetOptions{})
+	assert.Error(t, err, "namespaces Meshploy did not make are left alone")
+	_, err = policies("shop").Get(ctx, appk8s.IsolationPolicyName, metav1.GetOptions{})
+	assert.NoError(t, err, "isolation is kept beside it")
+
+	isolation.SetPool(false)
+	require.NoError(t, isolation.Sweep(ctx))
+	have, err := appk8s.MeshEgressNamespaces(ctx, client)
+	require.NoError(t, err)
+	assert.Empty(t, have, "out of pool mode, no namespace keeps it")
+	_, err = policies("shop").Get(ctx, appk8s.IsolationPolicyName, metav1.GetOptions{})
+	assert.NoError(t, err, "isolation stays")
+}

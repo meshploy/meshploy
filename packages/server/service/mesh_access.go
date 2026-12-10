@@ -9,6 +9,7 @@ import (
 	"log"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,7 +26,26 @@ type MeshAccessService struct {
 	// api is the API's own machine, set when it reaches its cluster through a
 	// cluster agent and so runs apart from the gateway.
 	api *MeshAPI
+	// pool keeps connected machines apart (MeshInputs.Pool, MESH_POOL).
+	pool bool
 }
+
+// poolWatch makes a share made or stopped count as a change to the mesh, once
+// per process: in a pool the gateway reaches a machine on its shares' ports.
+var poolWatch sync.Once
+
+// SetPool turns pool mode on or off: connected machines kept apart, the
+// gateway reaching each only on what it shares, and no network rules.
+func (s *MeshAccessService) SetPool(on bool) {
+	s.pool = on
+	if on {
+		poolWatch.Do(func() { db.WatchEdgeTables(db.EdgeMesh, "routes", "route_targets") })
+	}
+}
+
+// ErrRuleInPool is a network rule on an install that keeps connected
+// machines apart, where one would open strangers' machines to each other.
+var ErrRuleInPool = errors.New("this install keeps every connected machine apart, so network rules between machines are turned off")
 
 // Policy is the install's policy: every organisation's machines, since one
 // Headscale serves them all.
@@ -85,6 +105,14 @@ func (s *MeshAccessService) inputs(ctx context.Context) (MeshInputs, error) {
 		api.IP6 = v6[api.IP]
 		in.API = &api
 	}
+	in.Pool = s.pool
+	var shared map[uuid.UUID][]int
+	if s.pool {
+		var err error
+		if shared, err = s.sharedPorts(ctx); err != nil {
+			return in, err
+		}
+	}
 	for _, n := range nodes {
 		kind := MeshCluster
 		switch {
@@ -93,7 +121,7 @@ func (s *MeshAccessService) inputs(ctx context.Context) (MeshInputs, error) {
 		case n.MeshRole == db.MeshRoleMesh:
 			kind = MeshConnected
 		}
-		in.Nodes = append(in.Nodes, MeshNode{ID: n.ID, OrgID: n.OrganizationID, Name: n.Name, IP: n.TailscaleIP, IP6: v6[n.TailscaleIP], Kind: kind, OwnerID: n.OwnerID})
+		in.Nodes = append(in.Nodes, MeshNode{ID: n.ID, OrgID: n.OrganizationID, Name: n.Name, IP: n.TailscaleIP, IP6: v6[n.TailscaleIP], Kind: kind, OwnerID: n.OwnerID, Shared: shared[n.ID]})
 	}
 
 	var members []struct {
@@ -136,6 +164,40 @@ func (s *MeshAccessService) inputs(ctx context.Context) (MeshInputs, error) {
 		}
 	}
 	return in, nil
+}
+
+// sharedPorts are, per machine, the ports its live shares forward to: shares
+// published and not run out (the reaper removes those within a minute, and
+// they are left out here until it does).
+func (s *MeshAccessService) sharedPorts(ctx context.Context) (map[uuid.UUID][]int, error) {
+	var rows []struct {
+		NodeID     uuid.UUID
+		TargetPort int
+	}
+	if err := s.db.WithContext(ctx).Model(&db.RouteTarget{}).
+		Select("route_targets.node_id, route_targets.target_port").
+		Joins("JOIN routes ON routes.id = route_targets.route_id").
+		Where("route_targets.node_id IS NOT NULL AND route_targets.target_port > 0").
+		Where("routes.share_owner_id IS NOT NULL AND routes.published").
+		Where("(routes.share_expires_at IS NULL OR routes.share_expires_at > ?)", time.Now()).
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]int{}
+	for _, r := range rows {
+		ports := out[r.NodeID]
+		dup := false
+		for _, p := range ports {
+			dup = dup || p == r.TargetPort
+		}
+		if !dup {
+			out[r.NodeID] = append(ports, r.TargetPort)
+		}
+	}
+	for id := range out {
+		sort.Ints(out[id])
+	}
+	return out, nil
 }
 
 // ReachesByDefault is whether a grant on svc reaches it from the member's

@@ -94,7 +94,7 @@ func (h *Handler) AddAccessRule(ctx context.Context, input *AddAccessRuleInput) 
 	if err != nil {
 		return nil, err
 	}
-	if _, err := h.svc.MeshAccess.AddRule(ctx, orgID, userID, in); errors.Is(err, service.ErrAccessRule) || errors.Is(err, service.ErrRuleFromCluster) {
+	if _, err := h.svc.MeshAccess.AddRule(ctx, orgID, userID, in); errors.Is(err, service.ErrAccessRule) || errors.Is(err, service.ErrRuleFromCluster) || errors.Is(err, service.ErrRuleInPool) {
 		return nil, huma.Error400BadRequest(err.Error())
 	} else if err != nil {
 		return nil, err
@@ -121,7 +121,7 @@ func (h *Handler) UpdateAccessRule(ctx context.Context, input *UpdateAccessRuleI
 		return nil, err
 	}
 	switch err := h.svc.MeshAccess.UpdateRule(ctx, orgID, id, in); {
-	case errors.Is(err, service.ErrAccessRule), errors.Is(err, service.ErrRuleFromCluster):
+	case errors.Is(err, service.ErrAccessRule), errors.Is(err, service.ErrRuleFromCluster), errors.Is(err, service.ErrRuleInPool):
 		return nil, huma.Error400BadRequest(err.Error())
 	case err != nil:
 		return nil, err
