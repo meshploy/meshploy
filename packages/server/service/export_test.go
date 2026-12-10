@@ -264,3 +264,11 @@ func StartRunnerListenerForTest(s *Services, p meshdb.RunnerPool) {
 
 // PruneRunnerJobsForTest runs the daily clean-up of job history now.
 func PruneRunnerJobsForTest(ctx context.Context, s *Services) { s.Runners.pruneJobs(ctx) }
+
+// UseProjectQuotaCheckersForTest stands cs in for the registered project
+// quota checkers until the returned function runs.
+func UseProjectQuotaCheckersForTest(cs ...ProjectQuotaChecker) (restore func()) {
+	prev := projectQuotaCheckers
+	projectQuotaCheckers = cs
+	return func() { projectQuotaCheckers = prev }
+}

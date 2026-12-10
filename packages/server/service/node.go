@@ -515,6 +515,34 @@ func (s *NodeService) CreateProvisioningTokenBy(ctx context.Context, orgID uuid.
 	return plaintext, &row, nil
 }
 
+// ErrProjectJoinMeshOnly is a machine asking to be in the cluster with a
+// token minted to join someone's own computer to a project.
+var ErrProjectJoinMeshOnly = errors.New("this token joins a computer to the network only: it cannot put a machine in the cluster")
+
+// CreateProjectJoinToken mints a token for a person to join their own
+// computer to a project, which may be one of its levels: the computer belongs
+// to the project itself. It is the token a member may mint without being an
+// admin, so everything about it is fixed here rather than asked: the machine
+// joins the network only, never the cluster, and it is the caller's.
+func (s *NodeService) CreateProjectJoinToken(ctx context.Context, projectID, createdBy uuid.UUID, label string, expiresAt *time.Time) (string, *db.NodeProvisioningToken, error) {
+	orgID, rootID, err := quotaProject(ctx, s.db, projectID)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := checkProjectQuota(ctx, s.db, rootID, QuotaComputer, 0); err != nil {
+		return "", nil, err
+	}
+	plaintext, row, err := s.CreateProvisioningTokenBy(ctx, orgID, &createdBy, label, expiresAt, db.MeshRoleMesh)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := s.db.WithContext(ctx).Model(row).Update("project_id", rootID).Error; err != nil {
+		return "", nil, err
+	}
+	row.ProjectID = &rootID
+	return plaintext, row, nil
+}
+
 // Provisioning is what a machine is told before it can join anything.
 //
 // It is deliberately the smaller half of joining. The call is public - a
@@ -651,6 +679,15 @@ func (s *NodeService) RegisterWithProvisioningToken(ctx context.Context, token, 
 	if err := s.checkClusterAgentRegistration(ctx, &row, reg, tailscaleIP); err != nil {
 		return nil, "", err
 	}
+	// A token minted for a project joins the network only, whatever the
+	// machine asks: a cluster node is handed the cluster's join token, which
+	// a member who is not an admin must never get.
+	if row.ProjectID != nil {
+		if reg != nil || (meshRole != "" && meshRole != db.MeshRoleMesh) {
+			return nil, "", ErrProjectJoinMeshOnly
+		}
+		meshRole = db.MeshRoleMesh
+	}
 	role, nodeOS, err := joinRole(meshRole, nodeOS)
 	if err != nil {
 		return nil, "", err
@@ -710,6 +747,11 @@ func (s *NodeService) RegisterWithProvisioningToken(ctx context.Context, token, 
 			if err := checkMachineLimit(ctx, tx, s.limits, row.OrganizationID, role); err != nil {
 				return err
 			}
+			if row.ProjectID != nil {
+				if err := checkProjectQuota(ctx, tx, *row.ProjectID, QuotaComputer, 0); err != nil {
+					return err
+				}
+			}
 			created, err := inTx.Register(ctx, row.OrganizationID, name, tailscaleIP, k3sRole)
 			if err != nil {
 				return err
@@ -724,6 +766,9 @@ func (s *NodeService) RegisterWithProvisioningToken(ctx context.Context, token, 
 		// The machine is whoever minted the token's.
 		if row.CreatedBy != nil {
 			updates["owner_id"] = *row.CreatedBy
+		}
+		if row.ProjectID != nil {
+			updates["project_id"] = *row.ProjectID
 		}
 		// A machine that joined by itself waits for an admin to look at it.
 		// A cluster agent's node is the edge an operator set up on purpose.
@@ -752,7 +797,7 @@ func (s *NodeService) RegisterWithProvisioningToken(ctx context.Context, token, 
 	if err != nil {
 		return nil, "", err
 	}
-	node.MeshRole, node.OS, node.OwnerID = role, nodeOS, row.CreatedBy
+	node.MeshRole, node.OS, node.OwnerID, node.ProjectID = role, nodeOS, row.CreatedBy, row.ProjectID
 	if reg == nil {
 		node.NeedsReview = true
 		s.announceJoin(ctx, node)

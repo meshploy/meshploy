@@ -306,6 +306,7 @@ A project is its own production level; each level below it is a project of its o
 | GET | `/orgs/{orgId}/cluster/orphans` | ✓ | List cluster workloads that no service owns |
 | DELETE | `/orgs/{orgId}/cluster/orphans/{namespace}/{name}` | ✓ | Remove a cluster workload that no service owns |
 | POST | `/orgs/{orgId}/node-provisioning-tokens` | ✓ | Create a single-use node provisioning token. `cluster_agent: true` mints the one for the node holding the cluster's server, with its cluster agent; only on a `CLUSTER_AGENT` API (422 otherwise), and only while none is registered (409) |
+| POST | `/orgs/{orgId}/projects/{projectId}/join-tokens` | ✓ | A single-use token for the caller to join their own computer to a project they may deploy in (no admin needed). The machine joins the network only (a cluster role is refused with 422, before the token is spent), is the caller's, and belongs to the project itself, a level included (`nodes.project_id`). The project's limits are asked at minting and again at joining |
 | GET | `/orgs/{orgId}/node-registration-token` | ✓ | Get the node registration token |
 | POST | `/orgs/{orgId}/node-registration-token` | ✓ | Generate (or rotate) the node registration token |
 | GET | `/orgs/{orgId}/nodes` | ✓ | List nodes in an organization |

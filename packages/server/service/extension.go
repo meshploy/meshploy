@@ -77,6 +77,9 @@ type ProjectQuota struct {
 const (
 	QuotaDatabase QuotaKind = "database"
 	QuotaVolume   QuotaKind = "volume"
+	// QuotaComputer is a member's computer joining the project, checked when
+	// its token is minted and again when it joins.
+	QuotaComputer QuotaKind = "computer"
 )
 
 // ProjectQuotaChecker limits what a project holds.

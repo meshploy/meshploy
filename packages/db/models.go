@@ -945,6 +945,12 @@ type Node struct {
 	// marks it New and the overview asks an admin to check it was expected.
 	NeedsReview bool `gorm:"not null;default:false" json:"needs_review"`
 
+	// ProjectID is the project a member's computer was joined to, with a token
+	// minted for it: a project's limits count its computers, and what the
+	// computer shares belongs there. Nil is a machine of the organisation's.
+	// Cleared when the project is deleted.
+	ProjectID *uuid.UUID `gorm:"type:uuid;index" json:"project_id,omitempty"`
+
 	// The cluster agent on this node, when it holds the cluster's server for
 	// an API that reaches its cluster only through that agent: the
 	// certificate the API pins, the token it presents, and the port it listens
@@ -1438,6 +1444,12 @@ type NodeProvisioningToken struct {
 	// CreatedBy is who minted the token; the machine that joins with it is
 	// theirs (Node.OwnerID). Nil for a token minted before owners existed.
 	CreatedBy *uuid.UUID `gorm:"type:uuid" json:"created_by,omitempty"`
+	// ProjectID is the project a member minted the token for, to join their
+	// own computer to it: the machine joins the network only, is theirs, and
+	// belongs to that project (Node.ProjectID). Always the project itself,
+	// never one of its levels. Nil for a token an admin minted for the
+	// organisation.
+	ProjectID *uuid.UUID `gorm:"type:uuid;index" json:"project_id,omitempty"`
 
 	Organization Organization `gorm:"foreignKey:OrganizationID" json:"-"`
 }

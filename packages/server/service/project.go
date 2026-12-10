@@ -428,6 +428,16 @@ func (s *ProjectService) Delete(ctx context.Context, projectID uuid.UUID) error 
 		if err := forgetResourceGrants(ctx, tx, db.ResourceProject, projectID); err != nil {
 			return err
 		}
+		// Computers joined to the project stay their owners', and become
+		// machines of the organisation's like any other.
+		if err := tx.Model(&db.Node{}).Where("project_id = ?", projectID).
+			Update("project_id", nil).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&db.NodeProvisioningToken{}).Where("project_id = ? AND used_at IS NULL", projectID).
+			Delete(&db.NodeProvisioningToken{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Delete(&db.Project{}, "id = ?", projectID).Error; err != nil {
 			return err
 		}

@@ -377,6 +377,15 @@ func (h *Handler) registerNodeRoutes(api huma.API) {
 		Tags:        []string{"Nodes"},
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, h.CreateProvisioningToken)
+	huma.Register(api, huma.Operation{
+		OperationID: "create-project-join-token",
+		Method:      "POST",
+		Path:        "/api/v1/orgs/{orgId}/projects/{projectId}/join-tokens",
+		Summary:     "Create a token to join your own computer to a project",
+		Description: "Single-use. The computer joins the network only, never the cluster, is yours, and belongs to the project. Anyone who may deploy in the project may mint one.",
+		Tags:        []string{"Nodes"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.CreateProjectJoinToken)
 
 	// Node registration token - authenticated management endpoints
 	huma.Register(api, huma.Operation{
@@ -963,6 +972,7 @@ func (h *Handler) SelfRegisterNode(ctx context.Context, input *SelfRegisterNodeI
 	case errors.Is(err, service.ErrLimitReached):
 		return nil, huma.Error403Forbidden(err.Error())
 	case errors.Is(err, service.ErrNonLinuxClusterRole),
+		errors.Is(err, service.ErrProjectJoinMeshOnly),
 		errors.Is(err, service.ErrClusterAgentToken),
 		errors.Is(err, service.ErrClusterAgentNotExpected),
 		errors.Is(err, service.ErrClusterAgentIdentity),
@@ -970,6 +980,11 @@ func (h *Handler) SelfRegisterNode(ctx context.Context, input *SelfRegisterNodeI
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, service.ErrClusterAgentRegistered):
 		return nil, huma.Error409Conflict(err.Error())
+	}
+	// A project's limit refuses with an answer meant for the person joining.
+	var refused huma.StatusError
+	if errors.As(err, &refused) && refused.GetStatus() < 500 {
+		return nil, err
 	}
 	if err != nil {
 		return nil, huma.Error401Unauthorized("invalid or unknown registration token")
@@ -1140,6 +1155,33 @@ func (h *Handler) CreateProvisioningToken(ctx context.Context, input *CreateProv
 	} else {
 		plaintext, row, err = h.svc.Nodes.CreateProvisioningTokenBy(ctx, orgID, &userID, input.Body.Label, input.Body.ExpiresAt, input.Body.MeshRole)
 	}
+	if err != nil {
+		return nil, err
+	}
+	out := &CreateProvisioningTokenOutput{}
+	out.Body.ProvisioningTokenFields = ProvisioningTokenFields(*row)
+	out.Body.Token = plaintext
+	return out, nil
+}
+
+type CreateProjectJoinTokenInput struct {
+	OrgID     string `path:"orgId"`
+	ProjectID string `path:"projectId"`
+	Body      struct {
+		Label     string     `json:"label"      minLength:"1" maxLength:"100"`
+		ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	}
+}
+
+// CreateProjectJoinToken mints a token for the caller's own computer. Deploy
+// in the project is asked, not admin: the computer is the caller's, joins the
+// network only, and reaches what they may already use.
+func (h *Handler) CreateProjectJoinToken(ctx context.Context, input *CreateProjectJoinTokenInput) (*CreateProvisioningTokenOutput, error) {
+	userID, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionDeploy, "")
+	if err != nil {
+		return nil, err
+	}
+	plaintext, row, err := h.svc.Nodes.CreateProjectJoinToken(ctx, projectID, userID, input.Body.Label, input.Body.ExpiresAt)
 	if err != nil {
 		return nil, err
 	}
