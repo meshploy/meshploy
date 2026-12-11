@@ -599,6 +599,50 @@ func (a *App) JoinVia(accountID, workspace string) (string, error) {
 	return out, err
 }
 
+// AccountSpaces lists an account's spaces on shared servers.
+func (a *App) AccountSpaces(id string) ([]account.Space, error) {
+	var out []account.Space
+	err := a.withAccount(id, func(sp spaces.Space, access string) error {
+		var err error
+		out, err = account.Spaces(a.ctx, sp.APIURL, access)
+		return err
+	})
+	return out, err
+}
+
+// spaceControlKey is where the control server a space on shared servers last
+// gave its join is kept: the account does not say it before a join.
+func spaceControlKey(accountID, space string) string {
+	return "space-control:" + accountID + "/" + space
+}
+
+// CheckJoinSpace is CheckJoin for an account's space on shared servers.
+func (a *App) CheckJoinSpace(accountID, space string) (JoinCheck, error) {
+	var control string
+	a.store.Recall(spaceControlKey(accountID, space), &control)
+	return a.checkJoin(control), nil
+}
+
+// JoinSpace is Join for an account's space on shared servers: the account
+// asks the space's servers for a token that joins this computer as the
+// person's, on the network only.
+func (a *App) JoinSpace(accountID, space string) (string, error) {
+	var j account.Join
+	err := a.withAccount(accountID, func(sp spaces.Space, access string) error {
+		var err error
+		j, err = account.JoinSpace(a.ctx, sp.APIURL, access, space, a.hostname)
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("get a token to join with: %w", err)
+	}
+	_ = a.store.Remember(spaceControlKey(accountID, space), strings.TrimRight(j.HeadscaleURL, "/"))
+	out, err := join.Run(a.ctx, join.Plan{OS: runtime.GOOS, APIURL: strings.TrimRight(j.APIURL, "/"),
+		HeadscaleURL: strings.TrimRight(j.HeadscaleURL, "/"), Token: j.Token})
+	a.changed()
+	return out, err
+}
+
 // SignOut ends this app's sign-in to a space, on the install as well. An
 // account's sign-in is forgotten here; the account's own page lists the app
 // until it is disconnected there.

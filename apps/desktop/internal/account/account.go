@@ -290,6 +290,54 @@ func Workspaces(ctx context.Context, base, access string) ([]Workspace, error) {
 	return out, nil
 }
 
+// Space is one of the account's spaces on Meshploy's shared servers.
+type Space struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Status  string `json:"status"`
+	Plan    string `json:"plan"`
+	// Joinable is whether a computer can join it now; Note says why not.
+	Joinable bool   `json:"joinable"`
+	Note     string `json:"note,omitempty"`
+}
+
+// Spaces asks the account's /mcp for its spaces on shared servers.
+func Spaces(ctx context.Context, base, access string) ([]Space, error) {
+	text, err := CallTool(ctx, base, access, "list_spaces", map[string]any{})
+	if err != nil {
+		return nil, err
+	}
+	var out []Space
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		return nil, fmt.Errorf("read the account's spaces: %w", err)
+	}
+	return out, nil
+}
+
+// Join is what a computer joins a space's network with: a single-use token,
+// good for a few minutes, and where it is used.
+type Join struct {
+	Token        string `json:"token"`
+	APIURL       string `json:"api_url"`
+	HeadscaleURL string `json:"headscale_url"`
+}
+
+// JoinSpace asks the account for a token to join this computer, called
+// label, to one of its spaces on shared servers. A space whose limits leave
+// no room answers with the reason as the error.
+func JoinSpace(ctx context.Context, base, access, space, label string) (Join, error) {
+	text, err := CallTool(ctx, base, access, "join_space", map[string]any{"space": space, "label": label})
+	if err != nil {
+		return Join{}, err
+	}
+	var j Join
+	if err := json.Unmarshal([]byte(text), &j); err != nil || j.Token == "" || j.APIURL == "" {
+		return Join{}, errors.New("the account did not give a token to join with")
+	}
+	return j, nil
+}
+
 // CallTool calls one tool on the account's /mcp, which keeps no session, and
 // returns its text. A tool that fails answers with its message as the error.
 func CallTool(ctx context.Context, base, access, name string, args map[string]any) (string, error) {

@@ -31,7 +31,11 @@ Plan: `internal-docs/plans/upcoming/desktop-app.md`.
   registered as a public client, approved in the browser, the answer taken on
   a loopback address with PKCE (RFC 8252). The client and its port are kept,
   so a later sign-in reuses them. Workspaces come from the account's `/mcp`
-  (`list_workspaces`).
+  (`list_workspaces`), and so do its spaces on shared servers
+  (`list_spaces`). Joining one of those asks the account for a token
+  (`join_space`): the account plane has the pool mint it for the person, so
+  the computer is theirs there, on the network only, and counts toward the
+  space's computers.
 - `internal/join`: the console's per-system join script, run with
   administrator rights after the person asks (pkexec, the macOS
   administrator prompt, UAC); the token travels in a private file, never on a

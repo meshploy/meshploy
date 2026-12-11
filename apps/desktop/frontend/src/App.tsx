@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowUpRight, Check, ChevronRight, Cloud, House, Laptop, Loader2, Lock, Plus, RefreshCw, Router, Search, ShieldCheck, TriangleAlert, Wifi, X } from "lucide-react"
 import { app, message, onSignIn } from "./api"
-import type { Address, Apps, Database, Found, JoinCheck, OpenApp, Share, ShareForm, Shares, SignInStarted, Space, SpaceRef, Workspace } from "./api"
+import type { AccountSpace, Address, Apps, Database, Found, JoinCheck, OpenApp, Share, ShareForm, Shares, SignInStarted, Space, SpaceRef, Workspace } from "./api"
 
 const cn = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(" ")
 
@@ -1379,6 +1379,8 @@ function AccountDetail(props: {
         )}
       </section>
 
+      {space.signed_in && <SharedSpaces account={space} />}
+
       <div className="mt-10 flex gap-4 border-t border-border pt-4 text-sm">
         {space.signed_in && (
           <button onClick={async () => { await app.SignOut(space.id); props.onChanged() }} className="text-muted-foreground hover:text-foreground">
@@ -1396,6 +1398,106 @@ function AccountDetail(props: {
         </p>
       )}
     </div>
+  )
+}
+
+/**
+ * An account's spaces on shared servers, each joined from here. An account
+ * plane too old to list them answers with an error, and the list stays away.
+ */
+function SharedSpaces({ account }: { account: Space }) {
+  const [list, setList] = useState<AccountSpace[] | null>(null)
+  useEffect(() => {
+    app.AccountSpaces(account.id).then(setList, () => setList([]))
+  }, [account.id])
+  if (list === null || list.length === 0) return null
+  return (
+    <section className="mt-8">
+      <h2 className="text-sm font-medium">On shared servers</h2>
+      <ul className="mt-3 divide-y divide-border rounded-xl border border-border">
+        {list.map((sp) => <SharedSpaceRow key={sp.id} account={account} space={sp} />)}
+      </ul>
+    </section>
+  )
+}
+
+function SharedSpaceRow({ account, space }: { account: Space; space: AccountSpace }) {
+  const [check, setCheck] = useState<JoinCheck | null>(null)
+  const [joining, setJoining] = useState<"checking" | "ask" | "running" | null>(null)
+  const [error, setError] = useState("")
+  useEffect(() => {
+    if (space.joinable) app.CheckJoinSpace(account.id, space.id).then(setCheck, () => setCheck(null))
+  }, [account.id, space.id, space.joinable])
+
+  const ask = async () => {
+    setError("")
+    setJoining("checking")
+    try {
+      setCheck(await app.CheckJoinSpace(account.id, space.id))
+      setJoining("ask")
+    } catch (e) {
+      setJoining(null)
+      setError(message(e))
+    }
+  }
+  const join = async () => {
+    setJoining("running")
+    try {
+      await app.JoinSpace(account.id, space.id)
+      setCheck(await app.CheckJoinSpace(account.id, space.id))
+      setJoining(null)
+    } catch (e) {
+      setJoining(null)
+      setError(message(e))
+    }
+  }
+
+  return (
+    <li className="px-4 py-3">
+      <div className="flex items-center gap-3">
+        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-muted-foreground">
+          <Cloud className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{space.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">
+            <span className="font-mono">{space.address}</span>
+            {!space.joinable && space.note && ` · ${space.note}`}
+          </span>
+        </span>
+        {check?.here ? (
+          <span className="flex items-center gap-1.5 text-xs text-ok"><Check className="size-3.5" /> This computer is on its network</span>
+        ) : space.joinable && joining !== "ask" && joining !== "running" && (
+          <button onClick={ask} disabled={joining !== null} className="btn-ghost">
+            {joining === "checking" ? <Loader2 className="size-4 animate-spin" /> : <Laptop className="size-4" />} Join this computer
+          </button>
+        )}
+      </div>
+      {(joining === "ask" || joining === "running") && check && !check.here && (
+        <div className={cn("mt-3 rounded-lg border bg-card p-3 text-sm", check.leaves ? "border-warn/50" : "border-border")}>
+          {check.leaves && (
+            <p className="mb-3 flex items-start gap-2 font-medium">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" />
+              <span>
+                This computer is on {check.leaves}. Joining {space.name} takes it off that network: its machines and apps stop
+                answering from here until you join it again.
+              </span>
+            </p>
+          )}
+          <p>
+            This computer joins {space.name}'s private network as a machine of yours, and counts toward the space's computers.
+            {check.keeps && ` ${capitalise(check.keeps)} stays connected.`} Your system asks for an administrator's password.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button onClick={join} disabled={joining === "running"} className="btn-primary">
+              {joining === "running" ? <Loader2 className="size-4 animate-spin" /> : check.leaves ? "Leave it and join" : "Join"}
+            </button>
+            <button onClick={() => setJoining(null)} disabled={joining === "running"} className="btn-ghost">Cancel</button>
+          </div>
+        </div>
+      )}
+      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+    </li>
   )
 }
 

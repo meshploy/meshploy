@@ -166,3 +166,44 @@ func TestSignInRefused(t *testing.T) {
 		t.Fatalf("a refusal: %v", err)
 	}
 }
+
+// An account lists its spaces on shared servers and gives a token to join
+// one; a space whose limits leave no room says why.
+func TestSpacesAndJoin(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Params struct {
+				Name      string            `json:"name"`
+				Arguments map[string]string `json:"arguments"`
+			} `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		result := map[string]any{}
+		text := func(s string) []map[string]any { return []map[string]any{{"type": "text", "text": s}} }
+		switch {
+		case in.Params.Name == "list_spaces":
+			result["content"] = text(`[{"id":"s1","name":"Noah","address":"noah.eu.meshploy.cloud","status":"ready","plan":"free","joinable":true}]`)
+		case in.Params.Name == "join_space" && in.Params.Arguments["space"] == "s1" && in.Params.Arguments["label"] == "noah-laptop":
+			result["content"] = text(`{"token":"mprov-abc","api_url":"https://api.pool.example","headscale_url":"https://hs.pool.example"}`)
+		default:
+			result["content"], result["isError"] = text("this space has 1 of its 1 computers: remove one first"), true
+		}
+		b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "result": result})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(b)
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+
+	list, err := Spaces(ctx, srv.URL, "a1")
+	if err != nil || len(list) != 1 || list[0].ID != "s1" || !list[0].Joinable {
+		t.Fatalf("spaces: %+v %v", list, err)
+	}
+	j, err := JoinSpace(ctx, srv.URL, "a1", "s1", "noah-laptop")
+	if err != nil || j.Token != "mprov-abc" || j.HeadscaleURL != "https://hs.pool.example" {
+		t.Fatalf("join: %+v %v", j, err)
+	}
+	if _, err := JoinSpace(ctx, srv.URL, "a1", "s1", "noah-desktop"); err == nil || !strings.Contains(err.Error(), "1 of its 1 computers") {
+		t.Fatalf("over the limit: %v, want the reason", err)
+	}
+}

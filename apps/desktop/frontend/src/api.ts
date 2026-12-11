@@ -143,6 +143,18 @@ export interface Workspace {
   note?: string
 }
 
+/** One of an account's spaces on Meshploy's shared servers. */
+export interface AccountSpace {
+  id: string
+  name: string
+  address: string
+  status: string
+  plan: string
+  /** A computer can join it now; note says why not. */
+  joinable: boolean
+  note?: string
+}
+
 interface Bridge {
   Spaces(): Promise<Space[]>
   Discover(): Promise<Found[]>
@@ -170,6 +182,9 @@ interface Bridge {
   StopShare(ref: SpaceRef, shareID: string): Promise<void>
   CheckJoinVia(account: string, workspace: string): Promise<JoinCheck>
   JoinVia(account: string, workspace: string): Promise<string>
+  AccountSpaces(account: string): Promise<AccountSpace[]>
+  CheckJoinSpace(account: string, space: string): Promise<JoinCheck>
+  JoinSpace(account: string, space: string): Promise<string>
   Open(url: string): Promise<void>
 }
 
@@ -396,6 +411,25 @@ const standIn: Bridge = {
     return { here: false, keeps: "your Tailscale network (someone.github)" }
   },
   async JoinVia(account, workspace) { await wait(1200); standInJoined = `${account}/${workspace}`; return "" },
+  async AccountSpaces() {
+    await wait(500)
+    return [
+      { id: "s1", name: "Noah's apps", address: "noah.eu.meshploy.cloud", status: "ready", plan: "free", joinable: true },
+      { id: "s2", name: "Side project", address: "side.eu.meshploy.cloud", status: "pending", plan: "free", joinable: false,
+        note: "this space is not ready yet" },
+    ]
+  },
+  async CheckJoinSpace(account, space) {
+    await wait(300)
+    if (`${account}/${space}` === standInJoined) return { here: true }
+    return { here: false, keeps: "your Tailscale network (someone.github)" }
+  },
+  async JoinSpace(account, space) {
+    await wait(1200)
+    if (new URLSearchParams(location.search).has("full")) throw new Error("this space has 1 of its 1 computers: remove one first")
+    standInJoined = `${account}/${space}`
+    return ""
+  },
   async CheckJoin(id) {
     await wait(300)
     if (standInJoined === id) return { here: true }
