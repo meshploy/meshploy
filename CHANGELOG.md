@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.30.0](https://github.com/meshploy/meshploy/compare/v0.29.0...v0.30.0) (2026-12-12)
+
+
+### Features
+
+* **desktop:** join this computer to a space on shared servers ([530e4af](https://github.com/meshploy/meshploy/commit/530e4afdff4a2fe02aad3ba586b67369dd9d2609))
+* **mesh:** a pool keeps machines and pods apart ([833d546](https://github.com/meshploy/meshploy/commit/833d546e871755c10995cc84e14e65cd37b12f54))
+* **nodes:** a member joins their own computer to a project ([44ae752](https://github.com/meshploy/meshploy/commit/44ae7528ef53fe6ce4da89c47b1a80e1d0289bce))
+* **share:** a share from a space's computer belongs to that space ([714e948](https://github.com/meshploy/meshploy/commit/714e948512da95912c717cf7d7dc74aa0530acd9))
+
+
+### Bug Fixes
+
+* **api:** schema links for runner pools and provisioning tokens ([a026fac](https://github.com/meshploy/meshploy/commit/a026fac0137c17d317b4bbfcfb5459e23d581826))
+
 ## [0.29.0](https://github.com/meshploy/meshploy/compare/v0.28.0...v0.29.0) (2026-12-05)
 
 
