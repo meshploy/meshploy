@@ -476,7 +476,7 @@ A route carries a hostname through Caddy, with TLS, for anything that speaks HTT
 | `share extend <share> --for 7d` | A new end, from now (or `--until-stopped`) |
 | `share stop <share>` | Stop it, by its ID or address |
 
-The machine is one you joined to the mesh yourself, with a token you made: `share` uses this machine (its node ID from `/etc/meshploy/node.conf`, or its hostname), `--node` another of yours. A share is a route to that machine and port in your personal project, so the proxy, the mesh gate and grants treat it as any route; it stops by itself when it runs out, and a visitor reaching it while the machine is asleep is told whose machine it is. The MCP server has the same as `share_port`, `list_port_shares`, `extend_port_share` and `stop_port_share`; `share_app`, which shares a service's app with people by email, is a different thing.
+The machine is one you joined to the mesh yourself, with a token you made: `share` uses this machine (its node ID from `/etc/meshploy/node.conf`, or its hostname), `--node` another of yours. A share is a route to that machine and port in your personal project (or, for a computer joined to a project, in that project, on its own domain), so the proxy, the mesh gate and grants treat it as any route; it stops by itself when it runs out, and a visitor reaching it while the machine is asleep is told whose machine it is. The MCP server has the same as `share_port`, `list_port_shares`, `extend_port_share` and `stop_port_share`; `share_app`, which shares a service's app with people by email, is a different thing.
 
 ---
 

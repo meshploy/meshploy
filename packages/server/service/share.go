@@ -20,10 +20,16 @@ import (
 // allowed, for anyone on the internet.
 //
 // A share is not an object of its own. It is a route to that machine and port
-// (a Node + port target) in the member's personal project, marked with its
-// owner, so the proxy, the mesh gate, grants, listing and removal all work on
-// it as on any route. What sharing adds is the rules: whose machine, which
-// name, who may open it, and how long it lasts.
+// (a Node + port target), marked with its owner, so the proxy, the mesh gate,
+// grants, listing and removal all work on it as on any route. What sharing
+// adds is the rules: whose machine, which name, who may open it, and how long
+// it lasts.
+//
+// Where it lives follows the machine. A computer joined to a project
+// (Node.ProjectID) shares into that project, on the domain reserved for it if
+// it has one: a space's shares are its own, at its own addresses, and a
+// public one counts against the project's public addresses. Any other
+// machine shares into its owner's personal project, on the primary domain.
 
 // DefaultShareFor is how long a share lasts when nobody says: forgotten shares
 // are how open ports pile up.
@@ -39,7 +45,14 @@ type ShareService struct {
 	routes      *RouteService
 	domains     *DomainService
 	permissions *PermissionService
+	// pool: the organisation's switch lets no member share publicly, as its
+	// projects belong to people who do not trust each other; each project's
+	// own does (MESH_POOL).
+	pool bool
 }
+
+// SetPool turns pool mode on or off.
+func (s *ShareService) SetPool(on bool) { s.pool = on }
 
 // ShareInput is a share asked for.
 type ShareInput struct {
@@ -81,6 +94,7 @@ type PortShare struct {
 var (
 	ErrShareNotYourMachine = errors.New("you can share only from a machine of your own: one you added with a token you made")
 	ErrSharePublicRefused  = errors.New("members of this organisation may not share on the internet: an owner or admin can allow it")
+	ErrSharePublicInSpace  = errors.New("this space does not let its members share on the internet")
 	ErrShareNoDomain       = errors.New("this workspace has no domain to give a share its address")
 	ErrShareNotFound       = errors.New("no such share")
 )
@@ -118,15 +132,6 @@ func (s *ShareService) Create(ctx context.Context, orgID, caller uuid.UUID, in S
 	if err != nil {
 		return nil, err
 	}
-	if in.Public && !admin {
-		var org db.Organization
-		if err := s.db.WithContext(ctx).First(&org, "id = ?", orgID).Error; err != nil {
-			return nil, err
-		}
-		if !org.MembersSharePublicly {
-			return nil, huma.Error403Forbidden(ErrSharePublicRefused.Error())
-		}
-	}
 	with, err := s.members(ctx, orgID, caller, in.With)
 	if err != nil {
 		return nil, err
@@ -134,11 +139,7 @@ func (s *ShareService) Create(ctx context.Context, orgID, caller uuid.UUID, in S
 	if in.Public && len(with) > 0 {
 		return nil, huma.Error422UnprocessableEntity("a public share is open to anyone: name people only on a private one")
 	}
-	domain, err := s.domains.Primary(ctx, orgID)
-	if err != nil || domain == nil {
-		return nil, huma.Error422UnprocessableEntity(ErrShareNoDomain.Error())
-	}
-	project, err := s.personalProject(ctx, orgID, &user)
+	project, domain, err := s.place(ctx, orgID, &user, node, admin, in.Public)
 	if err != nil {
 		return nil, err
 	}
@@ -205,6 +206,86 @@ func (s *ShareService) Create(ctx context.Context, orgID, caller uuid.UUID, in S
 		}
 	}
 	return s.Get(ctx, orgID, caller, route.ID, false)
+}
+
+// place is the project a share from node goes into and the domain it takes
+// its address on, after the checks that depend on where it lands: whether it
+// may be public there, and, for a public one in a project, room under the
+// project's limit.
+func (s *ShareService) place(ctx context.Context, orgID uuid.UUID, user *db.User, node *db.Node, admin, public bool) (*db.Project, *db.Domain, error) {
+	var org db.Organization
+	if err := s.db.WithContext(ctx).First(&org, "id = ?", orgID).Error; err != nil {
+		return nil, nil, err
+	}
+	if node.ProjectID == nil {
+		if public && !admin && !org.MembersSharePublicly {
+			return nil, nil, huma.Error403Forbidden(ErrSharePublicRefused.Error())
+		}
+		domain, err := s.domains.Primary(ctx, orgID)
+		if err != nil || domain == nil {
+			return nil, nil, huma.Error422UnprocessableEntity(ErrShareNoDomain.Error())
+		}
+		project, err := s.personalProject(ctx, orgID, user)
+		return project, domain, err
+	}
+
+	var project db.Project
+	if err := s.db.WithContext(ctx).First(&project, "id = ? AND organization_id = ?", *node.ProjectID, orgID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil, huma.Error404NotFound("the project this machine joined is gone")
+		}
+		return nil, nil, err
+	}
+	// Joined while they could deploy there; sharing from it asks the same.
+	if err := s.permissions.CheckAccess(ctx, orgID, user.ID, project.ID, db.ResourceProject, db.ActionDeploy, nil); err != nil {
+		if errors.Is(err, errForbidden) {
+			return nil, nil, huma.Error403Forbidden("you no longer have access to the project this machine joined")
+		}
+		return nil, nil, err
+	}
+	if public && !admin && !project.MembersSharePublicly && (s.pool || !org.MembersSharePublicly) {
+		return nil, nil, huma.Error403Forbidden(ErrSharePublicInSpace.Error())
+	}
+	if public {
+		if err := checkProjectQuota(ctx, s.db, project.ID, QuotaPublic, 0); err != nil {
+			return nil, nil, err
+		}
+	}
+	var domain db.Domain
+	err := s.db.WithContext(ctx).Where("project_id = ? AND verified AND retiring_at IS NULL", project.ID).
+		Order("created_at").First(&domain).Error
+	if err == nil {
+		return &project, &domain, nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil, err
+	}
+	primary, err := s.domains.Primary(ctx, orgID)
+	if err != nil || primary == nil {
+		return nil, nil, huma.Error422UnprocessableEntity(ErrShareNoDomain.Error())
+	}
+	return &project, primary, nil
+}
+
+// SetProjectPublic lets the members of a project share publicly from the
+// computers they join to it, or stops them. A level follows its project, so
+// only a project is accepted.
+func (s *ShareService) SetProjectPublic(ctx context.Context, orgID, projectID uuid.UUID, on bool) (*db.Project, error) {
+	var p db.Project
+	if err := s.db.WithContext(ctx).First(&p, "id = ? AND organization_id = ?", projectID, orgID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, huma.Error404NotFound("project not found")
+		}
+		return nil, err
+	}
+	if p.ParentProjectID != nil {
+		return nil, huma.Error422UnprocessableEntity("a level follows its project: set this on the project")
+	}
+	if err := s.db.WithContext(ctx).Model(&p).Update("members_share_publicly", on).Error; err != nil {
+		return nil, err
+	}
+	p.MembersSharePublicly = on
+	return &p, nil
 }
 
 // shareLifetime is how long a share lasts: 0 for one kept until stopped.

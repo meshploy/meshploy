@@ -775,6 +775,13 @@ type Project struct {
 	// sandboxed.
 	Sandboxed bool `gorm:"not null;default:false" json:"sandboxed"`
 
+	// MembersSharePublicly lets the members who join their own computers to
+	// this project share a port of one on the internet, at an address on the
+	// project's domain. Set on the project itself, never a level. Off, only
+	// owners and admins do, or, outside a pool, members wherever the
+	// organization lets them (Organization.MembersSharePublicly).
+	MembersSharePublicly bool `gorm:"not null;default:false" json:"members_share_publicly"`
+
 	Organization Organization `gorm:"foreignKey:OrganizationID"                         json:"-"`
 	Services     []Service    `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE"   json:"-"`
 	Routes       []Route      `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE"   json:"-"`

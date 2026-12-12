@@ -62,6 +62,14 @@ type SetProjectNetworkOpenInput struct {
 	}
 }
 
+type SetProjectSharePubliclyInput struct {
+	OrgID     string `path:"orgId"`
+	ProjectID string `path:"projectId"`
+	Body      struct {
+		On bool `json:"on" doc:"Whether the members who join their own computers to this project may share a port of one on the internet"`
+	}
+}
+
 type SetProjectSandboxInput struct {
 	OrgID     string `path:"orgId"`
 	ProjectID string `path:"projectId"`
@@ -123,6 +131,15 @@ func (h *Handler) registerProjectRoutes(api huma.API) {
 		Tags:        []string{"Projects"},
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, h.SetProjectNetworkOpen)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "set-project-share-publicly",
+		Method:      "PUT",
+		Path:        "/api/v1/orgs/{orgId}/projects/{projectId}/share-publicly",
+		Summary:     "Let a project's members share from their computers on the internet, or stop them (owner or admin)",
+		Tags:        []string{"Projects"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.SetProjectSharePublicly)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-project-sandbox",
@@ -283,6 +300,22 @@ func (h *Handler) SetProjectNetworkOpen(ctx context.Context, input *SetProjectNe
 		return nil, huma.Error500InternalServerError("network isolation: " + err.Error())
 	}
 	project.NetworkOpen = input.Body.Open
+	return &UpdateProjectOutput{Body: project}, nil
+}
+
+func (h *Handler) SetProjectSharePublicly(ctx context.Context, input *SetProjectSharePubliclyInput) (*UpdateProjectOutput, error) {
+	_, orgID, _, err := h.checkOrgAdminAccess(ctx, input.OrgID, "")
+	if err != nil {
+		return nil, err
+	}
+	projectID, err := parseUUID(input.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	project, err := h.svc.Shares.SetProjectPublic(ctx, orgID, projectID, input.Body.On)
+	if err != nil {
+		return nil, err
+	}
 	return &UpdateProjectOutput{Body: project}, nil
 }
 

@@ -80,6 +80,10 @@ const (
 	// QuotaComputer is a member's computer joining the project, checked when
 	// its token is minted and again when it joins.
 	QuotaComputer QuotaKind = "computer"
+	// QuotaPublic is a public share from a member's computer in the project,
+	// an address answering anyone, checked as it is made. A private share is
+	// never counted.
+	QuotaPublic QuotaKind = "public"
 )
 
 // ProjectQuotaChecker limits what a project holds.

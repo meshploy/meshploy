@@ -477,6 +477,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	}
 
 	svc.Shares = &ShareService{db: db, routes: routes, domains: svc.Domains, permissions: svc.Permissions}
+	svc.Shares.SetPool(c != nil && c.MeshPool)
 	if c != nil {
 		go svc.Shares.Reap(context.Background())
 	}

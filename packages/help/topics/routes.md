@@ -42,7 +42,7 @@ A whole hostname one label under a verified base domain, such as `shop.example.c
 
 **Share** makes a port of a machine you joined yourself reachable at an address made from the port and your name: `meshploy share 3000` serves it at `3000-<you>.internal.<domain>`, for you and the members you name with `--with`, from their machines on the mesh. With `--public` it is on the internet at `<name>-<you>.<domain>`, which owners and admins may always do, and members only where the organisation allows it.
 
-Every share ends by itself, after a day unless you say otherwise, and at most after 30 days; `--until-stopped` keeps it until you stop it. A share is a route in your **personal project**, which only you see in the projects list. When your machine is asleep or not running what you shared, a visitor is told whose machine it is rather than getting an error.
+Every share ends by itself, after a day unless you say otherwise, and at most after 30 days; `--until-stopped` keeps it until you stop it. A share is a route in your **personal project**, which only you see in the projects list. A computer you joined to a project shares into that project instead, at an address on the project's own domain when it has one, and sharing it on the internet is up to that project. When your machine is asleep or not running what you shared, a visitor is told whose machine it is rather than getting an error.
 
 ## In environment levels {#levels}
 
