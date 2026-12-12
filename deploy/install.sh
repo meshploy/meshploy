@@ -62,6 +62,17 @@ for arg in "$@"; do
   esac
 done
 
+# MESH_RELAY, given to this run, chooses the mesh's relays: empty for
+# Tailscale's public ones, own for this gateway's with Tailscale's as a
+# fallback, own-only for this gateway's alone. Checked here, before anything is
+# installed, so a mistyped mode stops the run rather than leaving the mesh on
+# relays nobody asked for.
+case "${MESH_RELAY-}" in
+  ""|own|own-only) ;;
+  *) echo "install.sh: MESH_RELAY must be empty, 'own' or 'own-only', got '${MESH_RELAY}'" >&2
+     exit 1 ;;
+esac
+
 # A provisioning token answers both of the questions that come before any
 # others: what this machine is, and whether anyone is watching.
 if [[ -n "$PROVISION_TOKEN" ]]; then
@@ -365,6 +376,18 @@ set_env() {
     cat .env > "$tmp"
     printf '%s=%s\n' "$key" "$value" >> "$tmp"
   fi
+  mv -f "$tmp" .env
+  chmod 600 .env
+}
+
+# unset_env <key> - remove KEY= from .env, for a setting whose absence is what
+# the compose file's default means.
+unset_env() {
+  local key="$1" tmp
+  [[ -f .env ]] || return 0
+  tmp="$(mktemp .env.XXXXXX)"
+  chmod 600 "$tmp"
+  MP_KEY="$key" awk 'index($0, ENVIRON["MP_KEY"] "=") != 1' .env > "$tmp"
   mv -f "$tmp" .env
   chmod 600 .env
 }
@@ -1616,6 +1639,23 @@ ENVEOF
   chmod 600 .env
   success ".env written"
   fi
+
+  # The mesh's relays. MESH_RELAY given to this run sets them, an empty one
+  # going back to Tailscale's; not given, this server keeps what it has.
+  if [[ -n "${MESH_RELAY+set}" ]]; then
+    if [[ -n "$MESH_RELAY" ]]; then set_env MESH_RELAY "$MESH_RELAY"; else unset_env MESH_RELAY; fi
+  fi
+  # STUN_BIND is where Headscale's STUN port is published: every address
+  # while this gateway runs its own relay on its public address, the LAN
+  # address a local install's relay answers on, and otherwise nothing, which
+  # the compose file takes as the loopback. One setting rather than a default
+  # nested in another in the compose file, which podman-compose before 1.6
+  # reads wrongly. `domain apply` below keeps it the same way.
+  _STUN_BIND="$(read_env LAN_IP)"
+  if [[ "$DNS_MODE" != "local" && -n "$(read_env MESH_RELAY)" ]]; then
+    _STUN_BIND="0.0.0.0"
+  fi
+  if [[ -n "$_STUN_BIND" ]]; then set_env STUN_BIND "$_STUN_BIND"; else unset_env STUN_BIND; fi
 
   # Caddy and CoreDNS are generated, not shipped.
   #

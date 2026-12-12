@@ -202,6 +202,17 @@ again to add **ZeroSSL** as a second issuer, tried when Let's Encrypt fails or
 rate-limits: ZeroSSL makes its account for an address, so it cannot be used
 without one. The address is sent to both authorities.
 
+`MESH_RELAY` in `.env` chooses the mesh's relays, which this renders into
+Headscale's configuration. Empty (the default) keeps Tailscale's public relays.
+`own` runs Headscale's embedded relay on this gateway, open only to machines
+Headscale knows, with Tailscale's kept as a fallback, and `own-only` runs it
+alone. The relay is served on `headscale.<domain>:443` through the Caddy site
+already there, so it needs no new name or certificate. Its STUN port, 3478/udp,
+is published on `STUN_BIND`, which this keeps in `.env`, bringing Headscale up
+again when it changes. That is every address for `own` and `own-only`, a local
+install's LAN address, and the loopback otherwise. A local install relays
+through itself on its LAN address, whatever `MESH_RELAY` says.
+
 An apply that finds nothing to do does nothing - the edge is not reloaded - so
 it is safe to run on every start and after every upgrade. When there is
 something to do, Caddy is asked to accept the new configuration **before**

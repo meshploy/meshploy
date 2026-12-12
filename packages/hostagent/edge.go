@@ -115,6 +115,58 @@ func EdgeLANFrom(get func(string) string) *EdgeLAN {
 	return &EdgeLAN{IP: ip, Name: strings.TrimSpace(get("LAN_NAME")), HeadscalePort: port}
 }
 
+// Relay modes: which DERP relays the mesh's machines are handed when they
+// cannot reach each other directly. A relay carries only traffic WireGuard
+// has already encrypted, so the choice is about whose servers that traffic
+// crosses, and how near they are.
+//
+//   - EdgeRelayTailscale, the empty string, is Tailscale's public relays: no
+//     relay runs here, and nothing about it is configured.
+//   - EdgeRelayOwn is Headscale's embedded relay on this gateway, open only to
+//     machines Headscale knows, with Tailscale's kept as a fallback.
+//   - EdgeRelayOwnOnly is the gateway's relay alone, for an install where
+//     nothing may relay outside it.
+//
+// A local install always runs its relay on its LAN address and nobody
+// else's, whatever this says: it has no public address to advertise.
+const (
+	EdgeRelayTailscale = ""
+	EdgeRelayOwn       = "own"
+	EdgeRelayOwnOnly   = "own-only"
+)
+
+// EdgeRelayFrom is the relay mode an install recorded (MESH_RELAY in its
+// .env), read through get. A value that is not a mode is an error rather than
+// the default: an operator who asked for their own relay and mistyped it must
+// not be left on someone else's without knowing. The API and the CLI's
+// domain apply both read it, so they agree.
+func EdgeRelayFrom(get func(string) string) (string, error) {
+	v := strings.TrimSpace(get("MESH_RELAY"))
+	if err := validEdgeRelay(v); err != nil {
+		return "", fmt.Errorf("MESH_RELAY: %w", err)
+	}
+	return v, nil
+}
+
+func validEdgeRelay(v string) error {
+	switch v {
+	case EdgeRelayTailscale, EdgeRelayOwn, EdgeRelayOwnOnly:
+		return nil
+	}
+	return fmt.Errorf("%q is not a relay mode: leave it empty for Tailscale's relays, or set %q or %q", v, EdgeRelayOwn, EdgeRelayOwnOnly)
+}
+
+// OwnRelay reports whether Headscale's embedded relay is rendered from Relay
+// on a gateway with a public address: a relay mode is set and the primary is
+// not local, which runs its own relay on the LAN regardless.
+func (s EdgeSnapshot) OwnRelay() bool {
+	if s.Relay == EdgeRelayTailscale || s.PlatformElsewhere {
+		return false
+	}
+	p := s.Primary()
+	return p != nil && p.DNSMode != EdgeDNSLocal
+}
+
 // HasLocal reports whether any of the snapshot's domains is local, which is
 // when it needs a LAN entry.
 func (s EdgeSnapshot) HasLocal() bool {
@@ -178,6 +230,11 @@ type EdgeSnapshot struct {
 	// LAN is the local network entry of an install with a local domain:
 	// required exactly when one of its domains is local.
 	LAN *EdgeLAN `json:"lan,omitempty"`
+	// Relay is the mesh's relay mode, EdgeRelayTailscale (empty), EdgeRelayOwn
+	// or EdgeRelayOwnOnly. A fact of the host, like the loopback ports: the
+	// host fills it from MESH_RELAY in its .env before rendering, since
+	// Headscale and the STUN port it needs are both set up there.
+	Relay string `json:"relay,omitempty"`
 }
 
 // LocalOnly reports whether every domain is local: an install with no public
@@ -395,6 +452,16 @@ func (s EdgeSnapshot) Validate() error {
 	if s.PlatformAPI != "" {
 		if err := validPlatformAPI(s.PlatformAPI); err != nil {
 			return fmt.Errorf("platform API %q: %w", s.PlatformAPI, err)
+		}
+	}
+	if err := validEdgeRelay(s.Relay); err != nil {
+		return fmt.Errorf("relay: %w", err)
+	}
+	// The relay is advertised to every machine at the public address, which
+	// Headscale takes as an IPv4 address and nothing else.
+	if s.OwnRelay() {
+		if ip := net.ParseIP(s.PublicIP); ip == nil || ip.To4() == nil {
+			return fmt.Errorf("the gateway's own relay is advertised at its public address, and %q is not an IPv4 address", s.PublicIP)
 		}
 	}
 	return nil

@@ -110,6 +110,15 @@ func applyEdgeSnapshotChanges(out io.Writer, snap hostagent.EdgeSnapshot, creds 
 	if snap.ACMEEmail == "" {
 		snap.ACMEEmail = strings.TrimSpace(readEnvVar("ACME_EMAIL"))
 	}
+	// The relay mode is .env's whatever the snapshot says, as the published
+	// STUN port is: both are set up on this host, and a relay advertised
+	// without its port, or the port open with no relay, serves nobody. The API
+	// reads the same file, so the two agree once it has restarted.
+	relay, err := hostagent.EdgeRelayFrom(readEnvVar)
+	if err != nil {
+		return nil, fmt.Errorf("%s/.env: %w", meshployInstDir, err)
+	}
+	snap.Relay = relay
 	files, err := edgeconfig.Render(snap)
 	if err != nil {
 		return nil, err
@@ -133,7 +142,21 @@ func applyEdgeSnapshotChanges(out io.Writer, snap hostagent.EdgeSnapshot, creds 
 	if secretsChanged {
 		fmt.Fprintln(out, "✔  DNS provider token(s) written")
 	}
+	// Read before anything is written, so a failed reload can put it back.
+	prevSTUN := strings.TrimSpace(readEnvVar("STUN_BIND"))
 	if len(changes) == 0 && !secretsChanged && !domainApplyForce {
+		stunChanged, err := syncSTUNBind(out, snap)
+		if err != nil {
+			return nil, err
+		}
+		if stunChanged && reload {
+			if err := reloadEdge([]edgeconfig.Change{stunBindChange}); err != nil {
+				err = fmt.Errorf("headscale did not come up on its new STUN port: %w", err)
+				return nil, putSTUNBack(out, prevSTUN, err)
+			}
+			fmt.Fprintln(out, "✔  Headscale brought up on its new STUN port")
+			return nil, edgeconfig.RemoveStaleSecrets(snap, meshployInstDir)
+		}
 		fmt.Fprintln(out, "Edge configuration is already what it should be. Nothing to do.")
 		return nil, edgeconfig.RemoveStaleSecrets(snap, meshployInstDir)
 	}
@@ -154,6 +177,12 @@ func applyEdgeSnapshotChanges(out io.Writer, snap hostagent.EdgeSnapshot, creds 
 		return nil, err
 	}
 	fmt.Fprintf(out, "✔  %d file(s) written\n", len(changes))
+	// After the files, so a configuration Caddy refused leaves the port as
+	// it was too.
+	stunChanged, err := syncSTUNBind(out, snap)
+	if err != nil {
+		return nil, err
+	}
 
 	if !reload {
 		fmt.Fprintln(out, "   Not reloading: the caller starts the edge itself.")
@@ -165,9 +194,17 @@ func applyEdgeSnapshotChanges(out io.Writer, snap hostagent.EdgeSnapshot, creds 
 	// when it loads its configuration. Caddy keeps its running configuration
 	// when the new one fails, so there is nothing to put back.
 	if len(changes) == 0 {
-		if err := reloadEdge([]edgeconfig.Change{{Path: "caddy/Caddyfile", Action: edgeconfig.ActionUpdate}}); err != nil {
-			return nil, fmt.Errorf("caddy did not reload, and keeps serving its previous configuration: %s",
+		forced := []edgeconfig.Change{{Path: "caddy/Caddyfile", Action: edgeconfig.ActionUpdate}}
+		if stunChanged {
+			forced = append(forced, stunBindChange)
+		}
+		if err := reloadEdge(forced); err != nil {
+			err = fmt.Errorf("caddy did not reload, and keeps serving its previous configuration: %s",
 				edgeconfig.Redact(err.Error(), creds, meshployInstDir))
+			if stunChanged {
+				return nil, putSTUNBack(out, prevSTUN, err)
+			}
+			return nil, err
 		}
 		fmt.Fprintln(out, "✔  Caddy reloaded")
 		return nil, edgeconfig.RemoveStaleSecrets(snap, meshployInstDir)
@@ -176,11 +213,19 @@ func applyEdgeSnapshotChanges(out io.Writer, snap hostagent.EdgeSnapshot, creds 
 	if secretsChanged && !touchesCaddy(changes) {
 		reloadChanges = append(reloadChanges, edgeconfig.Change{Path: "caddy/Caddyfile", Action: edgeconfig.ActionUpdate})
 	}
+	if stunChanged {
+		reloadChanges = append(reloadChanges, stunBindChange)
+	}
 	if err := reloadEdge(reloadChanges); err != nil {
 		err = errors.New(edgeconfig.Redact(err.Error(), creds, meshployInstDir))
 		fmt.Fprintf(out, "!  the edge did not come up: %v\n", err)
 		if rerr := edgeconfig.Restore(meshployInstDir); rerr != nil {
 			return nil, fmt.Errorf("the edge did not come up (%w) and the previous configuration could not be put back: %v", err, rerr)
+		}
+		if stunChanged {
+			if rerr := restoreEnvVar("STUN_BIND", prevSTUN); rerr != nil {
+				return nil, fmt.Errorf("the edge did not come up (%w) and the previous STUN port could not be put back: %v", err, rerr)
+			}
 		}
 		// The same services the failed change reached, back on the old files.
 		if rerr := reloadEdge(reloadChanges); rerr != nil {
@@ -399,9 +444,11 @@ func validateCaddyfileWithCaddy(rendered string) error {
 // Headscale reads its configuration only at start; restarting it pauses the
 // control plane for a moment, while tunnels already up keep carrying traffic.
 func reloadEdgeWithCompose(changes []edgeconfig.Change) error {
-	var caddy, coredns, headscale bool
+	var caddy, coredns, headscale, headscaleUp bool
 	for _, c := range changes {
 		switch {
+		case c.Path == stunBindSetting:
+			headscaleUp = true
 		case strings.HasPrefix(c.Path, "caddy/"):
 			caddy = true
 		case strings.HasPrefix(c.Path, "coredns/"):
@@ -422,7 +469,15 @@ func reloadEdgeWithCompose(changes []edgeconfig.Change) error {
 			return fmt.Errorf("restart coredns: %w", err)
 		}
 	}
-	if headscale {
+	if headscaleUp {
+		// Its published STUN port changed, which compose reads only when it
+		// makes the container, so it is made again, on the new configuration
+		// too. Forced, because podman-compose does not remake a container
+		// whose definition changed.
+		if err := composeRun(runtime, "up", "-d", "--force-recreate", "headscale"); err != nil {
+			return fmt.Errorf("start headscale: %w", err)
+		}
+	} else if headscale {
 		if err := composeRun(runtime, "restart", "headscale"); err != nil {
 			return fmt.Errorf("restart headscale: %w", err)
 		}
@@ -463,4 +518,81 @@ func init() {
 		"Write the files but leave the edge alone. For callers that start or restart it themselves, such as the installer")
 	domainCmd.AddCommand(domainApplyCmd)
 	rootCmd.AddCommand(domainCmd)
+}
+
+// stunBindSetting names the .env setting compose publishes Headscale's STUN
+// port on. A reload is told about it as a change, so Headscale is made again
+// on the new port.
+const stunBindSetting = ".env:STUN_BIND"
+
+// stunBindFor is where Headscale's STUN port should be published for a
+// snapshot: on every address while the gateway runs its own relay on its
+// public address, else on the LAN address a local install's relay answers on,
+// else nowhere but the loopback (empty: compose's default).
+//
+// One setting rather than a default nested in another in the compose file,
+// which podman-compose before 1.6 reads wrongly.
+func stunBindFor(snap hostagent.EdgeSnapshot, lanIP string) string {
+	if snap.OwnRelay() {
+		return "0.0.0.0"
+	}
+	return lanIP
+}
+
+// stunBindChange is the reload a changed STUN_BIND asks for: Headscale made
+// again, so its published port follows .env.
+var stunBindChange = edgeconfig.Change{Path: stunBindSetting, Action: edgeconfig.ActionUpdate}
+
+// putSTUNBack is a failed reload's way back when only the STUN port changed
+// with it: STUN_BIND as it was, and Headscale made again on it. Left on the
+// new value, the next apply would find nothing to change and never retry.
+// Returns failed, or why the way back failed too.
+func putSTUNBack(out io.Writer, prev string, failed error) error {
+	fmt.Fprintf(out, "!  %v\n", failed)
+	if err := restoreEnvVar("STUN_BIND", prev); err != nil {
+		return fmt.Errorf("%w, and the previous STUN port could not be put back: %v", failed, err)
+	}
+	if err := reloadEdge([]edgeconfig.Change{stunBindChange}); err != nil {
+		return fmt.Errorf("%w; the previous STUN port is back in .env but headscale did not start on it either: %v", failed, err)
+	}
+	return fmt.Errorf("%w, so the previous STUN port was put back", failed)
+}
+
+// restoreEnvVar puts a setting back as it was, absent when it was empty.
+func restoreEnvVar(key, value string) error {
+	if value == "" {
+		return unsetEnvVar(key)
+	}
+	return setEnvVar(key, value)
+}
+
+func stunBindOrDefault(snap hostagent.EdgeSnapshot) string {
+	if b := stunBindFor(snap, strings.TrimSpace(readEnvVar("LAN_IP"))); b != "" {
+		return b
+	}
+	return "127.0.0.1"
+}
+
+// syncSTUNBind writes STUN_BIND to .env when it differs from what the
+// snapshot needs, and reports whether it did. Written to .env rather than
+// rendered, so it is not one of the changes, which are files Install writes
+// and Restore puts back. An edge whose platform runs elsewhere runs no
+// Headscale, and is left alone; so is a host with no .env, which has no
+// compose stack to publish anything.
+func syncSTUNBind(out io.Writer, snap hostagent.EdgeSnapshot) (bool, error) {
+	if snap.PlatformElsewhere {
+		return false, nil
+	}
+	if _, err := os.Stat(filepath.Join(meshployInstDir, ".env")); err != nil {
+		return false, nil
+	}
+	want := stunBindFor(snap, strings.TrimSpace(readEnvVar("LAN_IP")))
+	if strings.TrimSpace(readEnvVar("STUN_BIND")) == want {
+		return false, nil
+	}
+	if err := restoreEnvVar("STUN_BIND", want); err != nil {
+		return false, fmt.Errorf("publish the relay's STUN port: %w", err)
+	}
+	fmt.Fprintf(out, "✔  STUN to be published on %s\n", stunBindOrDefault(snap))
+	return true, nil
 }

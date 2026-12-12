@@ -8,7 +8,11 @@ export interface MeshHealth {
   last_error?: string
   last_error_at?: string | null
   last_success_at?: string | null
+  /** Which relays machines use when they cannot reach each other directly. */
+  relay?: MeshRelay
 }
+
+export type MeshRelay = "tailscale" | "own" | "own-only"
 
 export interface OrphanWorkload {
   name: string

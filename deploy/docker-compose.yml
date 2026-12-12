@@ -34,9 +34,12 @@ services:
     ports:
       - "127.0.0.1:${HEADSCALE_HOST_PORT:-8085}:8080"
       - "127.0.0.1:${HEADSCALE_METRICS_PORT:-9090}:9090" # Prometheus metrics, localhost only
-      # STUN for Headscale's own relay, which only a local install runs: on its
-      # LAN address, and on loopback (where nothing asks) everywhere else.
-      - "${LAN_IP:-127.0.0.1}:3478:3478/udp"
+      # STUN for Headscale's own relay: on every address while the gateway
+      # runs one on its public address (MESH_RELAY), on a local install's LAN
+      # address, and on loopback (where nothing asks) everywhere else.
+      # STUN_BIND is kept by install.sh and `meshploy domain apply`; a single
+      # default, because podman-compose before 1.6 misreads a nested one.
+      - "${STUN_BIND:-127.0.0.1}:3478:3478/udp"
     volumes:
       - ./headscale/config:/etc/headscale:z
       - ./headscale/data:/var/lib/headscale:z
@@ -168,6 +171,9 @@ services:
       # An install hosting many people's projects side by side keeps their
       # connected machines apart (mesh policy pool mode). Unset is off.
       MESH_POOL: ${MESH_POOL:-}
+      # The mesh's relays: empty for Tailscale's, own or own-only for the
+      # gateway's. Shown on the Mesh page and carried in the edge snapshot.
+      MESH_RELAY: ${MESH_RELAY:-}
     extra_hosts:
       - "host.meshploy.internal:${HOST_GATEWAY_IP}"
     volumes:

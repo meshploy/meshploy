@@ -42,6 +42,18 @@ If your own Tailscale restarts, Meshploy's mesh can pause for about a second whi
 
 Mac and Windows machines join with the ordinary Tailscale app.
 
+## Relays {#relays}
+
+Two machines on the mesh usually reach each other directly. When a firewall or a home router stops that, their traffic goes through a **relay** instead. A relay only passes on traffic WireGuard has already encrypted, so it cannot read it. What the choice decides is whose servers it crosses, and how near they are.
+
+The Mesh page says which relays this install uses. The server's operator chooses them with `MESH_RELAY` in the gateway's `.env`, then runs `sudo meshploy domain apply`. The Mesh page shows the new choice once the API has restarted.
+
+- **Tailscale's** (`MESH_RELAY` empty, the default). Tailscale's public relays, run around the world.
+- **This gateway, then Tailscale's** (`own`). The gateway relays for the machines on its own mesh and no others. Tailscale's relays stay as a fallback.
+- **This gateway only** (`own-only`). Nothing is relayed anywhere else.
+
+The gateway's relay is served on the same name and port as the mesh's control server, so it needs no new name or certificate. It also answers on UDP port 3478, which helps machines find a direct path, so that port has to be open on the gateway's firewall. An install on a local network with no domain always relays through itself, on its local address.
+
 ## Metrics history {#metrics-history}
 
 Meshploy reads every online node and every running service once a minute and keeps what it reads, so a node's page and a service's overview can show the last hour, day or week, not only this moment. A node's history is its CPU, memory, disk and network; a service's is its CPU, memory, running pods and restarts, summed over its pods.
@@ -56,4 +68,5 @@ Readings are kept as they are for a day. After that each five minutes becomes on
 - **Mesh-only** {#mesh-only -> roles}: On the mesh but not in the cluster: nothing is scheduled on it, and routes can reach its ports.
 - **Keep metrics for** {#metric-retention -> metrics-history}: How many days node and service readings are stored, from 1 to 30.
 - **New** {#new-node -> joining}: A machine that joined by itself with a token and that no admin has looked at yet.
+- **Relay** {#relay -> relays}: A server that passes on encrypted traffic between two machines that cannot reach each other directly.
 - **Provisioning token** {#provisioning-token -> joining}: A join token that works once. A registration token can be used again.

@@ -1072,6 +1072,24 @@ func setEnvVar(key, value string) error {
 	return os.WriteFile(envFile, []byte(content), 0600)
 }
 
+// unsetEnvVar removes KEY= from /opt/meshploy/.env, for a setting whose
+// absence is what compose's default means.
+func unsetEnvVar(key string) error {
+	envFile := meshployInstDir + "/.env"
+	data, err := os.ReadFile(envFile)
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(string(data), "\n")
+	kept := lines[:0]
+	for _, l := range lines {
+		if !strings.HasPrefix(l, key+"=") {
+			kept = append(kept, l)
+		}
+	}
+	return os.WriteFile(envFile, []byte(strings.Join(kept, "\n")), 0600)
+}
+
 // readEnvVar returns one value from /opt/meshploy/.env, or "" if unset.
 // composeEnv is this process's environment, with the compose file the
 // install's .env names (COMPOSE_FILE): an edge runs docker-compose.edge.yml.

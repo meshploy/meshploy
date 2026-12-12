@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
 import { nodes as nodesApi, cluster as clusterApi, toNode, ApiError } from "@/lib/api"
-import type { MeshHealth, OrphanWorkload } from "@/lib/api/cluster"
+import type { MeshHealth, MeshRelay, OrphanWorkload } from "@/lib/api/cluster"
 import type { MeshRole } from "@/types"
 import { NODE_ROLES, RolePicker } from "@/components/nodes/role-picker"
 import { SegmentedControl } from "@/components/ui/segmented-control"
@@ -286,6 +286,8 @@ function ClusterPage() {
               <RoleBar label="Worker agents" count={agents.length} total={clusterNodes.length} color="bg-primary/40" />
             </div>
           </div>
+
+          {meshHealth?.relay && <RelaysPanel relay={meshHealth.relay} />}
 
           {/* K3s versions */}
           {versionMap.size > 0 && (
@@ -966,6 +968,41 @@ function StatCard({ icon, label, value, sub, accent }: {
       <div className="flex items-center gap-2 text-muted-foreground">{icon}<span className="text-xs font-medium">{label}</span></div>
       <p className={`text-2xl font-semibold tabular-nums ${accent === "warn" ? "text-amber-400" : "text-foreground"}`}>{value}</p>
       <p className="text-xs text-muted-foreground">{sub}</p>
+    </div>
+  )
+}
+
+const RELAYS: Record<MeshRelay, { label: string; detail: string }> = {
+  tailscale: {
+    label: "Tailscale's",
+    detail: "Machines that cannot reach each other directly relay through Tailscale's public servers. The traffic stays encrypted end to end.",
+  },
+  own: {
+    label: "This gateway, then Tailscale's",
+    detail: "Machines that cannot reach each other directly relay through this gateway, which admits only machines on this mesh. Tailscale's relays stay as a fallback.",
+  },
+  "own-only": {
+    label: "This gateway only",
+    detail: "Machines that cannot reach each other directly relay through this gateway, which admits only machines on this mesh. Nothing is relayed anywhere else.",
+  },
+}
+
+// RelaysPanel says which relays the mesh uses. Read-only: the server's
+// operator chooses them with MESH_RELAY in the gateway's .env.
+function RelaysPanel({ relay }: { relay: MeshRelay }) {
+  const r = RELAYS[relay] ?? RELAYS.tailscale
+  return (
+    <div className="cluster-surface rounded-xl border border-border/60 overflow-hidden">
+      <div className="px-4 py-3 border-b border-border/40 bg-muted/20 flex items-center justify-between">
+        <p className="text-sm font-semibold text-foreground flex items-center gap-1">
+          Relays
+          <HelpButton topic="nodes" section="relays" label="How relays work" className="size-6" />
+        </p>
+        <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-4.5">{r.label}</Badge>
+      </div>
+      <div className="px-4 py-3">
+        <p className="text-xs text-muted-foreground">{r.detail}</p>
+      </div>
     </div>
   )
 }

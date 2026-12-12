@@ -709,6 +709,7 @@ Worker nodes authenticate with a registration or provisioning token rather than 
 | `FIREWALL_STATE` | No | What install.sh saw on the host: `none`, `ufw` or `firewalld`. Drives the console's exposure notice |
 | `NODEPORT_ADDRESSES` | No | The CIDR kube-proxy binds published ports to, e.g. `100.64.0.0/10` for the mesh. Empty means every interface, which the console warns about when a database is published |
 | `FIREWALL_CHECKED_AT` | No | When install.sh checked the firewall (RFC3339) |
+| `MESH_RELAY` | No | The mesh's relays. Empty (the default) is Tailscale's public ones, `own` the gateway's with Tailscale's as a fallback, `own-only` the gateway's alone. Any other value stops the API at start. Carried in the edge snapshot and shown on the Mesh page |
 | `BUILTIN_REGISTRY_ENDPOINT` | No | Seed a built-in registry row per org (`<host>:<port>`) |
 | `TEMPLATE_DIR` | No | Local template catalog directory; overrides the remote repo |
 | `TEMPLATE_REPO` | No | GitHub `owner/repo` the catalog is fetched from (default: `meshploy/meshploy-templates`) |

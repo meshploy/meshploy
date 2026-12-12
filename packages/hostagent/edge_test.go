@@ -3,6 +3,7 @@ package hostagent
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -257,5 +258,68 @@ func TestEdgeSnapshotLocal(t *testing.T) {
 	}
 	if got := (EdgeLAN{}).HeadscalePortOrDefault(); got != 8443 {
 		t.Errorf("default Headscale port = %d, want 8443", got)
+	}
+}
+
+func TestEdgeRelayFromReadsTheModeAndRefusesAnythingElse(t *testing.T) {
+	env := func(v string) func(string) string {
+		return func(k string) string {
+			if k == "MESH_RELAY" {
+				return v
+			}
+			return ""
+		}
+	}
+	for in, want := range map[string]string{"": EdgeRelayTailscale, "own": EdgeRelayOwn, " own-only ": EdgeRelayOwnOnly} {
+		got, err := EdgeRelayFrom(env(in))
+		if err != nil || got != want {
+			t.Errorf("MESH_RELAY=%q: got %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"tailscale", "OWN", "yes", "own,only"} {
+		if _, err := EdgeRelayFrom(env(bad)); err == nil || !strings.Contains(err.Error(), "MESH_RELAY") {
+			t.Errorf("MESH_RELAY=%q: want an error naming MESH_RELAY, got %v", bad, err)
+		}
+	}
+}
+
+func TestOwnRelayIsNeverALocalOrElsewhereOne(t *testing.T) {
+	snap := okSnapshot()
+	snap.Relay = EdgeRelayOwn
+	if !snap.OwnRelay() {
+		t.Fatal("own on a public gateway runs the gateway's relay")
+	}
+	if err := snap.Validate(); err != nil {
+		t.Fatal(err)
+	}
+
+	snap.Relay = EdgeRelayTailscale
+	if snap.OwnRelay() {
+		t.Error("the default runs no relay here")
+	}
+
+	snap.Relay = EdgeRelayOwnOnly
+	snap.PlatformElsewhere = true
+	if snap.OwnRelay() {
+		t.Error("Headscale is not rendered on an edge whose platform runs elsewhere")
+	}
+
+	snap.PlatformElsewhere = false
+	snap.Domains[0].DNSMode = EdgeDNSLocal
+	if snap.OwnRelay() {
+		t.Error("a local install runs its relay on the LAN whatever the mode")
+	}
+}
+
+func TestEdgeSnapshotRefusesAnUnknownRelayOrAnAddressItCannotAdvertise(t *testing.T) {
+	snap := okSnapshot()
+	snap.Relay = "everywhere"
+	if err := snap.Validate(); err == nil {
+		t.Error("an unknown relay mode must be refused")
+	}
+	snap.Relay = EdgeRelayOwnOnly
+	snap.PublicIP = "2001:db8::1"
+	if err := snap.Validate(); err == nil {
+		t.Error("the relay is advertised at an IPv4 address")
 	}
 }

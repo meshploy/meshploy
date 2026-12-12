@@ -128,6 +128,13 @@ type Config struct {
 	// for an install whose organisations are its own people.
 	MeshPool bool // MESH_POOL
 
+	// MeshRelay is which relays the mesh's machines are handed when they
+	// cannot reach each other directly: hostagent.EdgeRelayTailscale (empty,
+	// Tailscale's public ones), EdgeRelayOwn or EdgeRelayOwnOnly (the
+	// gateway's, with Tailscale's as a fallback or alone). It goes into the
+	// edge snapshot, and the Mesh page shows it.
+	MeshRelay string // MESH_RELAY
+
 	// Built-in registry - set when docker-compose includes the registry:2 service.
 	// Format: <host>:<port>, e.g. "100.64.0.1:5000" (mesh IP of gateway).
 	// When set, a registry_integrations row is auto-seeded for every org on startup.
@@ -268,6 +275,12 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("missing required environment variables: %s", strings.Join(missing, ", "))
 	}
 
+	relay, err := hostagent.EdgeRelayFrom(os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	cfg.MeshRelay = relay
+
 	if len(cfg.EncryptionKey) != 32 {
 		return nil, fmt.Errorf("ENCRYPTION_KEY must be exactly 32 bytes (got %d) — use a 32-character random string", len(cfg.EncryptionKey))
 	}
@@ -309,4 +322,27 @@ func parsePlatformURLs(v string) map[string]string {
 		out[strings.TrimSpace(name)] = strings.TrimSpace(u)
 	}
 	return out
+}
+
+// Relay modes the Mesh page names: the one in use, as machines see it.
+const (
+	RelayInUseTailscale = "tailscale"
+	RelayInUseOwn       = "own"
+	RelayInUseOwnOnly   = "own-only"
+)
+
+// RelayInUse is the relay mode machines on this install are handed. A local
+// install runs its own relay on its LAN address and no other, whatever
+// MESH_RELAY says, as its Headscale configuration is rendered.
+func (c *Config) RelayInUse() string {
+	if c.DNSMode == hostagent.EdgeDNSLocal {
+		return RelayInUseOwnOnly
+	}
+	switch c.MeshRelay {
+	case hostagent.EdgeRelayOwn:
+		return RelayInUseOwn
+	case hostagent.EdgeRelayOwnOnly:
+		return RelayInUseOwnOnly
+	}
+	return RelayInUseTailscale
 }

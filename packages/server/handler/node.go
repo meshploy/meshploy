@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
+	"github.com/meshploy/packages/server/config"
 	appk8s "github.com/meshploy/packages/server/k8s"
 	"github.com/meshploy/packages/server/service"
 )
@@ -763,6 +764,10 @@ type MeshHealthOutput struct {
 		LastError     string     `json:"last_error,omitempty"`
 		LastErrorAt   *time.Time `json:"last_error_at,omitempty"`
 		LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
+		// Relay is which relays machines are handed when they cannot reach
+		// each other directly: tailscale, own (the gateway's, Tailscale's as
+		// a fallback) or own-only (the gateway's alone). Set from MESH_RELAY.
+		Relay string `json:"relay" enum:"tailscale,own,own-only"`
 	}
 }
 
@@ -832,6 +837,10 @@ func (h *Handler) GetMeshHealth(ctx context.Context, input *ClusterPathInput) (*
 		return nil, err
 	}
 	out := &MeshHealthOutput{}
+	out.Body.Relay = config.RelayInUseTailscale
+	if h.cfg != nil {
+		out.Body.Relay = h.cfg.RelayInUse()
+	}
 	if h.svc == nil || h.svc.Headscale == nil {
 		return out, nil
 	}

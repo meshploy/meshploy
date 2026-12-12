@@ -345,3 +345,22 @@ func TestTheBuiltInRegistryIsTheEdges(t *testing.T) {
 	assert.Equal(t, "100.64.0.9:5000", rows[0].Endpoint)
 	assert.Equal(t, "100.64.0.9:5000", rows[0].Namespace)
 }
+
+// The relay mode the install was given is carried to the gateway with the
+// domain set.
+func TestPublishEdgeCarriesTheRelayMode(t *testing.T) {
+	gdb := newTestDB(t)
+	host := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(host, "inbox"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(host, "state"), 0o755))
+	svc := service.New(gdb, &config.Config{
+		PublicIP: "203.0.113.10", GatewayIP: "100.64.0.1", HostDir: host, MeshRelay: hostagent.EdgeRelayOwnOnly,
+	})
+	org := &db.Organization{Name: "acme", Slug: "acme-" + uuid.NewString()[:8]}
+	require.NoError(t, gdb.Create(org).Error)
+	ctx := context.Background()
+
+	require.NoError(t, svc.Domains.CreateSeeded(ctx, org.ID, "example.com", db.DNSModeOnDemand))
+	require.NoError(t, svc.System.PublishEdge(ctx, org.ID, uuid.New()))
+	assert.Equal(t, hostagent.EdgeRelayOwnOnly, desired(t, host).Relay)
+}

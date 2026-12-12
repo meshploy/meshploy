@@ -84,6 +84,11 @@ type caddyData struct {
 	// Every domain is local: nothing listens on a public interface and no
 	// public certificate authority is asked for anything.
 	LocalOnly bool
+	// Headscale's embedded relay runs on the public address, and Relay is
+	// the mode that asked for it: own keeps Tailscale's relays as a
+	// fallback, own-only does not.
+	OwnRelay bool
+	Relay    string
 }
 
 // localAPI is the gateway's own API, on the loopback.
@@ -135,6 +140,7 @@ func Render(snap hostagent.EdgeSnapshot) (Files, error) {
 		ConsoleNames: snap.ConsoleNames, ProjectConsoleNames: snap.ProjectConsoleNames,
 		PlatformElsewhere: snap.PlatformElsewhere, API: localAPI,
 		LAN: snap.LAN, LocalOnly: snap.LocalOnly(),
+		OwnRelay: snap.OwnRelay(), Relay: snap.Relay,
 	}
 	if snap.LAN != nil {
 		data.LANHeadscalePort = snap.LAN.HeadscalePortOrDefault()

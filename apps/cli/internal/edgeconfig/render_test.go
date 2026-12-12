@@ -68,6 +68,12 @@ func local() hostagent.EdgeSnapshot {
 	}
 }
 
+// withRelay sets the mesh's relay mode.
+func withRelay(s hostagent.EdgeSnapshot, mode string) hostagent.EdgeSnapshot {
+	s.Relay = mode
+	return s
+}
+
 // withACMEEmail adds ZeroSSL as the second issuer.
 func withACMEEmail(s hostagent.EdgeSnapshot) hostagent.EdgeSnapshot {
 	s.ACMEEmail = "ops@example.com"
@@ -112,6 +118,9 @@ func TestRenderMatchesGolden(t *testing.T) {
 			s.Domains = append(s.Domains, domain("example.com", hostagent.EdgeDNSOnDemand, false))
 			return s
 		}()},
+		// The gateway's own relay, Tailscale's kept as a fallback, and alone.
+		{"relay-own", withRelay(snapshot(domain("example.com", hostagent.EdgeDNSOnDemand, true)), hostagent.EdgeRelayOwn)},
+		{"relay-own-only", withRelay(snapshot(domain("example.com", hostagent.EdgeDNSOnDemand, true)), hostagent.EdgeRelayOwnOnly)},
 		{"provider", withACMEEmail(snapshot(
 			withProvider(domain("example.com", hostagent.EdgeDNSOnDemand, true)),
 			domain("second.test", hostagent.EdgeDNSOnDemand, false),
@@ -657,4 +666,48 @@ func TestProjectConsoleNamesAreServedAsTheConsole(t *testing.T) {
 	assert.Contains(t, caddy, "apps.shop.example.com, apps.team-tracker.example.com {\n    tls force_automate\n    import console_site\n}")
 	assert.NotContains(t, caddy, "apps.shop.second.test", "a domain that does not serve the platform serves no project's door")
 	assert.NotContains(t, files["coredns/zones/example.com"], "shop")
+}
+
+// The relay mode reaches Headscale's configuration alone: Caddy already
+// proxies headscale.<domain> to Headscale, which serves the relay at /derp on
+// the same name and port, and CoreDNS has nothing to answer for it.
+func TestTheRelayModeChangesOnlyHeadscale(t *testing.T) {
+	base := snapshot(domain("example.com", hostagent.EdgeDNSOnDemand, true))
+	plain, err := Render(base)
+	require.NoError(t, err)
+	for _, mode := range []string{hostagent.EdgeRelayOwn, hostagent.EdgeRelayOwnOnly} {
+		files, err := Render(withRelay(base, mode))
+		require.NoError(t, err)
+		for _, p := range files.Paths() {
+			if p == HeadscaleConfig {
+				assert.NotEqual(t, plain[p], files[p], "%s: Headscale must run its relay", mode)
+				assert.Contains(t, files[p], "verify_clients: true")
+				assert.Contains(t, files[p], "ipv4: 203.0.113.10")
+				continue
+			}
+			assert.Equal(t, plain[p], files[p], "%s: %s changed", mode, p)
+		}
+	}
+}
+
+// A local install's relay is on its LAN address and is the only one,
+// whatever the relay mode says: it has no public address to advertise.
+func TestALocalInstallKeepsItsOwnRelayWhateverTheMode(t *testing.T) {
+	plain, err := Render(local())
+	require.NoError(t, err)
+	for _, mode := range []string{hostagent.EdgeRelayOwn, hostagent.EdgeRelayOwnOnly} {
+		files, err := Render(withRelay(local(), mode))
+		require.NoError(t, err)
+		assert.Equal(t, plain[HeadscaleConfig], files[HeadscaleConfig], mode)
+	}
+}
+
+func TestTheOwnRelayNeedsAnIPv4PublicAddress(t *testing.T) {
+	snap := withRelay(snapshot(domain("example.com", hostagent.EdgeDNSOnDemand, true)), hostagent.EdgeRelayOwn)
+	snap.PublicIP = "2001:db8::1"
+	_, err := Render(snap)
+	require.Error(t, err)
+
+	_, err = Render(withRelay(snapshot(domain("example.com", hostagent.EdgeDNSOnDemand, true)), "tailscale"))
+	require.Error(t, err, "an unknown relay mode is refused")
 }

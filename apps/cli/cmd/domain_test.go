@@ -490,3 +490,113 @@ func TestAnApplyStartsAnEdgeThatIsNotRunning(t *testing.T) {
 		t.Fatalf("running: %v", calls)
 	}
 }
+
+// MESH_RELAY in .env runs the gateway's own relay and publishes its STUN
+// port on every address; cleared, Headscale goes back to Tailscale's relays
+// and the port back to the loopback.
+func TestDomainApplyRunsTheGatewaysRelayFromEnv(t *testing.T) {
+	inst, _, _ := domainTestServer(t, gatewayEnv+"MESH_RELAY=own\n")
+	var reloaded [][]edgeconfig.Change
+	reloadEdge = func(c []edgeconfig.Change) error { reloaded = append(reloaded, c); return nil }
+	domainApplyFromEnv = true
+
+	var out bytes.Buffer
+	require.NoError(t, runDomainApply(&out))
+	hs, err := os.ReadFile(filepath.Join(inst, edgeconfig.HeadscaleConfig))
+	require.NoError(t, err)
+	assert.Contains(t, string(hs), "verify_clients: true")
+	assert.Contains(t, string(hs), "ipv4: 203.0.113.10")
+	assert.Contains(t, string(hs), "controlplane.tailscale.com", "own keeps Tailscale's relays as a fallback")
+	assert.Equal(t, "0.0.0.0", readEnvVar("STUN_BIND"))
+	require.Len(t, reloaded, 1)
+	assert.True(t, slices.ContainsFunc(reloaded[0], func(c edgeconfig.Change) bool { return c.Path == stunBindSetting }),
+		"Headscale is made again on its new STUN port")
+
+	// Nothing differs the second time, so nothing is touched.
+	require.NoError(t, runDomainApply(&out))
+	assert.Len(t, reloaded, 1)
+
+	env, err := os.ReadFile(filepath.Join(inst, ".env"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(inst, ".env"),
+		[]byte(strings.Replace(string(env), "MESH_RELAY=own\n", "", 1)), 0o600))
+	require.NoError(t, runDomainApply(&out))
+	hs, err = os.ReadFile(filepath.Join(inst, edgeconfig.HeadscaleConfig))
+	require.NoError(t, err)
+	assert.NotContains(t, string(hs), "verify_clients")
+	assert.Empty(t, readEnvVar("STUN_BIND"))
+	env, err = os.ReadFile(filepath.Join(inst, ".env"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(env), "STUN_BIND=", "the compose default is the loopback")
+	assert.Len(t, reloaded, 2)
+}
+
+// A local install's STUN port stays on its LAN address, whatever MESH_RELAY
+// says, as its relay does.
+func TestALocalInstallPublishesSTUNOnItsLAN(t *testing.T) {
+	_, _, _ = domainTestServer(t, "DOMAIN=meshbox.internal\nDNS_MODE=local\nMESH_IP=100.64.0.1\nLAN_IP=192.168.1.20\nMESH_RELAY=own-only\n")
+	domainApplyFromEnv = true
+	var out bytes.Buffer
+	require.NoError(t, runDomainApply(&out))
+	assert.Equal(t, "192.168.1.20", readEnvVar("STUN_BIND"))
+}
+
+func TestDomainApplyRefusesAnUnknownRelayMode(t *testing.T) {
+	inst, validated, reloads := domainTestServer(t, gatewayEnv+"MESH_RELAY=tailscale\n")
+	domainApplyFromEnv = true
+	var out bytes.Buffer
+	err := runDomainApply(&out)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "MESH_RELAY")
+	assert.NoFileExists(t, filepath.Join(inst, "caddy/Caddyfile"))
+	assert.Empty(t, *validated)
+	assert.Zero(t, *reloads)
+}
+
+// An edge that does not come up is put back whole: the STUN port with the
+// files.
+func TestAFailedApplyPutsTheSTUNPortBack(t *testing.T) {
+	_, _, _ = domainTestServer(t, gatewayEnv+"MESH_RELAY=own-only\n")
+	reloadEdge = func([]edgeconfig.Change) error { return errors.New("headscale exited") }
+	domainApplyFromEnv = true
+	var out bytes.Buffer
+	require.Error(t, runDomainApply(&out))
+	assert.Empty(t, readEnvVar("STUN_BIND"))
+}
+
+// Only the STUN port differs (an older install getting STUN_BIND, or a new
+// LAN address): a Headscale that does not come up on it gets the old port
+// back, so the next apply still sees the change and tries again.
+func TestAFailedSTUNOnlyReloadPutsThePortBack(t *testing.T) {
+	_, _, _ = domainTestServer(t, gatewayEnv+"MESH_RELAY=own\n")
+	domainApplyFromEnv = true
+	var out bytes.Buffer
+	require.NoError(t, runDomainApply(&out))
+	require.NoError(t, unsetEnvVar("STUN_BIND"))
+
+	for _, force := range []bool{false, true} {
+		domainApplyForce = force
+		var reloaded [][]edgeconfig.Change
+		reloadEdge = func(c []edgeconfig.Change) error {
+			reloaded = append(reloaded, c)
+			if len(reloaded) == 1 {
+				return errors.New("headscale exited")
+			}
+			return nil
+		}
+		err := runDomainApply(&out)
+		require.Error(t, err, "force=%v", force)
+		assert.Contains(t, err.Error(), "previous STUN port was put back")
+		assert.Empty(t, readEnvVar("STUN_BIND"), "force=%v", force)
+		require.Len(t, reloaded, 2, "force=%v", force)
+		assert.Equal(t, []edgeconfig.Change{stunBindChange}, reloaded[1], "Headscale made again on the old port")
+	}
+
+	// The next apply still sees the port to change, and makes it.
+	domainApplyForce = false
+	reloads := 0
+	reloadEdge = func([]edgeconfig.Change) error { reloads++; return nil }
+	require.NoError(t, runDomainApply(&out))
+	assert.Equal(t, "0.0.0.0", readEnvVar("STUN_BIND"))
+	assert.Equal(t, 1, reloads)
+}

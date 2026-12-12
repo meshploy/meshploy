@@ -53,6 +53,33 @@ derp:
     automatically_add_embedded_derp_region: true
     ipv4: {{ .LAN.IP }}
   urls: []
+{{- else if .OwnRelay }}
+
+# DERP relay - Headscale's own, served at server_url through Caddy on 443, and
+# open only to machines Headscale knows (verify_clients). Machines learn
+# where to reach it from ipv4, the gateway's public address, where STUN
+# answers too.
+derp:
+  server:
+    enabled: true
+    region_id: 999
+    region_code: "headscale"
+    region_name: "Headscale Embedded DERP"
+    # The relay's own key, beside Headscale's: without a path it cannot
+    # start, and Headscale with it.
+    private_key_path: /var/lib/headscale/derp_server_private.key
+    verify_clients: true
+    stun_listen_addr: "0.0.0.0:3478"
+    automatically_add_embedded_derp_region: true
+    ipv4: {{ .PublicIP }}
+{{- if eq .Relay "own-only" }}
+  # This gateway's relay alone: nothing is relayed through anyone else's.
+  urls: []
+{{- else }}
+  # Tailscale's public relays stay in the map as a fallback.
+  urls:
+    - https://controlplane.tailscale.com/derpmap/default
+{{- end }}
 {{- else }}
 
 # DERP relay — use Tailscale's public servers

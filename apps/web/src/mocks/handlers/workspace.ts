@@ -1599,6 +1599,7 @@ export const workspaceHandlers = [
       healthy: true,
       unauthorized: false,
       last_success_at: now(),
+      relay: "tailscale",
     })
   ),
   http.get(`${O}/cluster/orphans`, () => json({ orphans: [] })),

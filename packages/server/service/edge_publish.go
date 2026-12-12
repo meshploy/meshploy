@@ -239,6 +239,7 @@ func (s *SystemService) edgeSnapshot(ctx context.Context, orgID uuid.UUID) (*hos
 		MeshIP:       meshIP,
 		WrittenAt:    time.Now().UTC(),
 		ConsoleNames: append([]string(nil), consoleNames...),
+		Relay:        s.cfg.MeshRelay,
 	}
 	if s.cfg.ClusterAgent {
 		// The edge is another machine than this API's, and asks it over the
