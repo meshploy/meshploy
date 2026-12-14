@@ -519,8 +519,7 @@ func (s *MeshAccessService) RouteOpeners(ctx context.Context, orgID, routeID uui
 		Order("users.username").Scan(&members)
 	for _, m := range members {
 		o := RouteOpener{UserID: m.UserID.String(), Name: m.Username, Email: m.Email, Role: string(m.Role), Machines: []string{}}
-		q.Model(&db.Node{}).Where("organization_id = ? AND owner_id = ? AND mesh_role = ?", orgID, m.UserID, db.MeshRoleMesh).
-			Order("name").Pluck("name", &o.Machines)
+		o.Machines = machineLabels(q, orgID, m.UserID)
 		if m.Role == db.RoleOwner || m.Role == db.RoleAdmin {
 			o.Reach = true
 			out.Admins = append(out.Admins, o)

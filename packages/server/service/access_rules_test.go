@@ -174,6 +174,10 @@ func TestAGrantSaysWhatItOpensAndARouteWhoItAnswers(t *testing.T) {
 	require.True(t, who.Members[0].Reach)
 	require.Equal(t, []string{"ravi-laptop"}, who.Members[0].Machines)
 	require.Empty(t, who.Rules)
+	require.NoError(t, svcs.DB.Model(&meshdb.Node{}).Where("name = ?", "ravi-laptop").Update("display_name", "ravis-mac").Error)
+	who, err = svcs.MeshAccess.RouteOpeners(ctx, orgID, route.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{"ravis-mac"}, who.Members[0].Machines, "a machine is called by its given name")
 
 	require.NoError(t, svcs.MeshAccess.SetReach(ctx, orgID, ravi.ID, meshdb.ResourceService, web.ID, false))
 	who, err = svcs.MeshAccess.RouteOpeners(ctx, orgID, route.ID)

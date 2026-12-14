@@ -110,6 +110,29 @@ func TestAMemberSharesAPortOfTheirOwnMachine(t *testing.T) {
 	assert.Empty(t, withRavi, "one's own shares are not shared with one")
 }
 
+// A machine given a name is shown and found by it, and its hostname still finds it.
+func TestASharedMachineIsCalledByItsGivenName(t *testing.T) {
+	ctx := context.Background()
+	w := newShareWorld(t)
+	require.NoError(t, w.db.Model(&meshdb.Node{}).Where("id = ?", w.laptop.ID).Update("display_name", "ravis-mac").Error)
+
+	sh, err := w.svcs.Shares.Create(ctx, w.org, w.ravi.ID, service.ShareInput{Node: "ravis-mac", Port: 3000})
+	require.NoError(t, err)
+	assert.Equal(t, "ravis-mac", sh.NodeName)
+	var route meshdb.Route
+	require.NoError(t, w.db.First(&route, "id = ?", sh.ID).Error)
+	assert.Equal(t, "ravi's ravis-mac", route.SharedFrom, "the page a visitor sees names it as its owner does")
+
+	_, err = w.svcs.Shares.Create(ctx, w.org, w.ravi.ID, service.ShareInput{Node: "ravi-laptop", Port: 3001})
+	require.NoError(t, err, "its hostname still finds it")
+	list, err := w.svcs.Shares.List(ctx, w.org, w.ravi.ID, false)
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+	for _, l := range list {
+		assert.Equal(t, "ravis-mac", l.NodeName)
+	}
+}
+
 func TestASharesRules(t *testing.T) {
 	ctx := context.Background()
 	w := newShareWorld(t)

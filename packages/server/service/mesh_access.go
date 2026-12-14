@@ -415,8 +415,7 @@ func (s *MeshAccessService) ReachOn(ctx context.Context, orgID uuid.UUID, resour
 		if v, ok := choices[reachKey{resourceType, resourceID}]; ok {
 			r.Reach, r.Chosen = v, true
 		}
-		q.Model(&db.Node{}).Where("organization_id = ? AND owner_id = ? AND mesh_role = ?", orgID, m.UserID, db.MeshRoleMesh).
-			Order("name").Pluck("name", &r.Machines)
+		r.Machines = machineLabels(q, orgID, m.UserID)
 		out = append(out, r)
 	}
 	return out, nil
@@ -549,5 +548,19 @@ func ParsePorts(s string) []int {
 		}
 	}
 	sort.Ints(out)
+	return out
+}
+
+// machineLabels names a person's connected machines as the console does: by
+// their given name, else their hostname, in order.
+func machineLabels(q *gorm.DB, orgID, userID uuid.UUID) []string {
+	var nodes []db.Node
+	q.Model(&db.Node{}).Select("name", "display_name").
+		Where("organization_id = ? AND owner_id = ? AND mesh_role = ?", orgID, userID, db.MeshRoleMesh).Find(&nodes)
+	out := make([]string, 0, len(nodes))
+	for _, n := range nodes {
+		out = append(out, n.Label())
+	}
+	sort.Strings(out)
 	return out
 }
