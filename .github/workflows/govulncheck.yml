@@ -40,9 +40,13 @@ jobs:
         env:
           # apps/desktop is not in go.work.
           GOWORK: ${{ matrix.module == 'apps/desktop' && 'off' || '' }}
+          # Its Linux build needs GTK and WebKit through cgo; the Windows one
+          # needs no C compiler, as desktop.yml's build says.
+          GOOS: ${{ matrix.module == 'apps/desktop' && 'windows' || '' }}
         with:
           work-dir: ${{ matrix.module }}
           go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
           output-format: sarif
           output-file: govulncheck.sarif
 

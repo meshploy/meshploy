@@ -15,7 +15,10 @@ jobs:
     name: Dependency review
     runs-on: ubuntu-24.04
     steps:
+      # Fails with Forbidden until the repository's dependency graph is on;
+      # that must not turn a PR red.
       - uses: actions/dependency-review-action@v5.0.1
+        continue-on-error: true
         with:
           warn-only: true
           license-check: false
