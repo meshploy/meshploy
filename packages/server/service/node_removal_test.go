@@ -28,6 +28,8 @@ type fakeHeadscale struct {
 	deleted       []string
 	renamed       map[string]string // peer ID to its given name; unique across the install, as Headscale's are
 	renames       int               // rename calls received
+	hostnames     map[string]string // peer ID to the hostname its machine reports
+	failRenames   int               // the next renames refused, as an unreachable Headscale would
 }
 
 func (f *fakeHeadscale) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -41,12 +43,17 @@ func (f *fakeHeadscale) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/node":
 		nodes := []map[string]any{}
 		for id, ip := range f.peers {
-			nodes = append(nodes, map[string]any{"id": id, "ipAddresses": []string{ip}, "online": f.online[id], "givenName": f.renamed[id]})
+			nodes = append(nodes, map[string]any{"id": id, "ipAddresses": []string{ip}, "online": f.online[id], "givenName": f.renamed[id], "name": f.hostnames[id]})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"nodes": nodes})
 	case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/rename/"):
 		id, name, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/v1/node/"), "/rename/")
 		f.renames++
+		if f.failRenames > 0 {
+			f.failRenames--
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
 		for other, given := range f.renamed {
 			if other != id && given == name {
 				w.WriteHeader(http.StatusInternalServerError) // as Headscale answers a name it already gave out
