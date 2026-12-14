@@ -1,0 +1,54 @@
+name: govulncheck
+
+# Known Go vulnerabilities, sorted by whether our code calls them. Results go
+# to the Security tab (code scanning) next to Dependabot's alerts; the job
+# never fails, so a vulnerability never holds a PR up.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "**.go"
+      - "**/go.mod"
+      - "**/go.sum"
+      - "go.work"
+      - ".github/workflows/govulncheck.yml"
+  schedule:
+    # Monday morning: a new advisory appears without any change of ours.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  govulncheck:
+    name: govulncheck (${{ matrix.module }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      # The binaries we ship. The packages are scanned through them, as they
+      # are called: scanned alone, a library counts every exported function
+      # as reachable.
+      matrix:
+        module: [apps/api, apps/cli, apps/cluster-agent, apps/proxy, apps/desktop]
+    steps:
+      # Checks the repository out itself. Each module's own Go version, the
+      # one its build uses, so the standard library's findings are the
+      # shipped binary's.
+      - uses: golang/govulncheck-action@v1
+        env:
+          # apps/desktop is not in go.work.
+          GOWORK: ${{ matrix.module == 'apps/desktop' && 'off' || '' }}
+        with:
+          work-dir: ${{ matrix.module }}
+          go-version-file: ${{ matrix.module }}/go.mod
+          output-format: sarif
+          output-file: govulncheck.sarif
+
+      # A fork's PR gets a read-only token and cannot upload.
+      - uses: github/codeql-action/upload-sarif@v4
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          sarif_file: govulncheck.sarif
+          category: govulncheck-${{ matrix.module }}
