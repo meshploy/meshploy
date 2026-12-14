@@ -316,7 +316,7 @@ func (s *OverviewService) Get(ctx context.Context, orgID uuid.UUID, projectIDs [
 	}
 	for _, n := range nodes {
 		add(AttentionItem{Kind: "node_offline", Severity: SeverityCritical,
-			Title: fmt.Sprintf("%s is %s", n.Name, n.Status), Detail: "its workloads cannot be scheduled there", NodeID: id(n.ID)})
+			Title: fmt.Sprintf("%s is %s", n.Label(), n.Status), Detail: "its workloads cannot be scheduled there", NodeID: id(n.ID)})
 	}
 	if isAdmin {
 		// A machine that joined by itself, until an admin has looked at it:
@@ -332,7 +332,7 @@ func (s *OverviewService) Get(ctx context.Context, orgID uuid.UUID, projectIDs [
 				detail += ", owned by " + n.Owner.Username
 			}
 			add(AttentionItem{Kind: "node_joined", Severity: SeverityInfo,
-				Title: n.Name + " joined the network", Detail: detail + ". Check it is a machine you expect.", NodeID: id(n.ID)})
+				Title: n.Label() + " joined the network", Detail: detail + ". Check it is a machine you expect.", NodeID: id(n.ID)})
 		}
 	}
 	for _, item := range s.diskItems(ctx, orgID) {
@@ -619,7 +619,7 @@ func (s *OverviewService) gatewayBuilds(ctx context.Context, orgID uuid.UUID) *A
 		case n.K3sRole == db.K3sRoleServer:
 			gateway = &nodes[i]
 		default:
-			others = append(others, n.Name)
+			others = append(others, n.Label())
 		}
 	}
 	if gateway == nil || len(others) == 0 {
@@ -691,7 +691,7 @@ func (s *OverviewService) diskItems(ctx context.Context, orgID uuid.UUID) []Atte
 		}
 		id := n.ID
 		out = append(out, AttentionItem{Kind: "node_disk", Severity: severity,
-			Title:  fmt.Sprintf("%s's disk is %d%% full", n.Name, used),
+			Title:  fmt.Sprintf("%s's disk is %d%% full", n.Label(), used),
 			Detail: fmt.Sprintf("%s free; builds and databases fail when it fills. Free up space on the node removes the images no app uses", humanBytes(r.avail)),
 			NodeID: &id})
 	}

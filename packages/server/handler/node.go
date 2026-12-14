@@ -258,9 +258,11 @@ type UpdateNodeInput struct {
 	OrgID  string `path:"orgId"`
 	NodeID string `path:"nodeId"`
 	Body   struct {
-		Name     string `json:"name,omitempty"      maxLength:"100"`
-		K3sRole  string `json:"k3s_role,omitempty"  enum:"server,agent"`
-		MeshRole string `json:"mesh_role,omitempty" enum:"workload_builder,workload,builder,mesh"`
+		// DisplayName renames the node in the console and on the mesh. Its
+		// hostname, also its name in the cluster, never changes.
+		DisplayName string `json:"display_name,omitempty" maxLength:"63"`
+		K3sRole     string `json:"k3s_role,omitempty"  enum:"server,agent"`
+		MeshRole    string `json:"mesh_role,omitempty" enum:"workload_builder,workload,builder,mesh"`
 	}
 }
 
@@ -579,27 +581,24 @@ func (h *Handler) UpdateNode(ctx context.Context, input *UpdateNodeInput) (*Upda
 	if err != nil {
 		return nil, err
 	}
-	// Fetch the current node so we know the stored headscale_id and old name.
-	current, err := h.svc.Nodes.GetInOrg(ctx, orgID, nodeID)
-	if err != nil {
+	if _, err := h.svc.Nodes.GetInOrg(ctx, orgID, nodeID); err != nil {
 		return nil, notFound(err)
 	}
 	node, err := h.svc.Nodes.Update(ctx, nodeID, service.UpdateNodeInput{
-		Name:     input.Body.Name,
-		K3sRole:  db.K3sRole(input.Body.K3sRole),
-		MeshRole: db.MeshRole(input.Body.MeshRole),
+		DisplayName: input.Body.DisplayName,
+		K3sRole:     db.K3sRole(input.Body.K3sRole),
+		MeshRole:    db.MeshRole(input.Body.MeshRole),
 	})
 	if err != nil {
-		if errors.Is(err, service.ErrMeshRoleSwitch) {
+		switch {
+		case errors.Is(err, service.ErrMeshRoleSwitch), errors.Is(err, service.ErrNodeNameInvalid):
 			return nil, huma.Error400BadRequest(err.Error())
+		case errors.Is(err, service.ErrNodeNameTaken), errors.Is(err, service.ErrNodeNameOnMesh), errors.Is(err, service.ErrMeshPeerClaimed):
+			return nil, huma.Error409Conflict(err.Error())
+		case errors.Is(err, service.ErrMeshRename):
+			return nil, huma.Error502BadGateway(err.Error())
 		}
 		return nil, notFound(err)
-	}
-	// Keep Headscale MagicDNS in sync when the node is renamed.
-	if input.Body.Name != "" && input.Body.Name != current.Name && h.svc.Headscale != nil && current.HeadscaleID != "" {
-		if err := h.svc.Headscale.RenameNode(ctx, current.HeadscaleID, input.Body.Name); err != nil {
-			log.Printf("warning: rename headscale peer %s → %s: %v", current.Name, input.Body.Name, err)
-		}
 	}
 	// Apply k8s labels/taints if mesh_role changed and k8s client is available.
 	if input.Body.MeshRole != "" && h.svc.K8s != nil {

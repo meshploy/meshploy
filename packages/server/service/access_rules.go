@@ -110,7 +110,7 @@ func (s *MeshAccessService) Rules(ctx context.Context, orgID uuid.UUID) ([]Acces
 	q.Where("organization_id = ?", orgID).Find(&nodes)
 	nodeName := map[uuid.UUID]string{}
 	for _, n := range nodes {
-		nodeName[n.ID] = n.Name
+		nodeName[n.ID] = n.Label()
 	}
 
 	// Grants, one line per person and resource with its actions together. A
@@ -519,8 +519,7 @@ func (s *MeshAccessService) RouteOpeners(ctx context.Context, orgID, routeID uui
 		Order("users.username").Scan(&members)
 	for _, m := range members {
 		o := RouteOpener{UserID: m.UserID.String(), Name: m.Username, Email: m.Email, Role: string(m.Role), Machines: []string{}}
-		q.Model(&db.Node{}).Where("organization_id = ? AND owner_id = ? AND mesh_role = ?", orgID, m.UserID, db.MeshRoleMesh).
-			Order("name").Pluck("name", &o.Machines)
+		o.Machines = machineLabels(q, orgID, m.UserID)
 		if m.Role == db.RoleOwner || m.Role == db.RoleAdmin {
 			o.Reach = true
 			out.Admins = append(out.Admins, o)
@@ -592,7 +591,7 @@ func (s *MeshAccessService) RouteOpeners(ctx context.Context, orgID, routeID uui
 		case db.MeshRuleFromMachine:
 			var n db.Node
 			if r.FromID != nil && q.First(&n, "id = ?", *r.FromID).Error == nil {
-				out.Rules = append(out.Rules, n.Name)
+				out.Rules = append(out.Rules, n.Label())
 			}
 		case db.MeshRuleFromPerson:
 			var u db.User

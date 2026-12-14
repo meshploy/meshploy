@@ -49,7 +49,7 @@ func TestANodeIsReachedOnlyThroughItsOrganization(t *testing.T) {
 	_, err = h.GetNode(actx, &cross)
 	want404("get", err)
 	upd := &UpdateNodeInput{OrgID: cross.OrgID, NodeID: cross.NodeID}
-	upd.Body.Name = "renamed"
+	upd.Body.DisplayName = "renamed"
 	upd.Body.MeshRole = string(db.MeshRoleBuilder)
 	_, err = h.UpdateNode(actx, upd)
 	want404("update", err)

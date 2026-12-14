@@ -184,14 +184,14 @@ func (s *SystemService) GetDiscovery(ctx context.Context, orgID uuid.UUID) (Disc
 	for _, n := range nodes {
 		if n.K3sRole != meshdb.K3sRoleServer {
 			out.Silent = append(out.Silent, SilentNode{
-				NodeID: n.ID, Name: n.Name,
+				NodeID: n.ID, Name: n.Label(),
 				Reason: "the host agent runs on the gateway; this node reports nothing yet",
 			})
 			continue
 		}
 		nd, ok := s.discoverGateway(n, routed, ignored)
 		if !ok {
-			out.Silent = append(out.Silent, SilentNode{NodeID: n.ID, Name: n.Name, Reason: nd.Error})
+			out.Silent = append(out.Silent, SilentNode{NodeID: n.ID, Name: n.Label(), Reason: nd.Error})
 			continue
 		}
 		out.Nodes = append(out.Nodes, nd)
@@ -201,7 +201,7 @@ func (s *SystemService) GetDiscovery(ctx context.Context, orgID uuid.UUID) (Disc
 
 func (s *SystemService) discoverGateway(node meshdb.Node, routed map[routeKey][]EndpointRoute, ignored map[routeKey]meshdb.IgnoredEndpoint) (NodeDiscovery, bool) {
 	out := NodeDiscovery{
-		NodeID: node.ID, Name: node.Name, MeshIP: node.TailscaleIP, Gateway: true,
+		NodeID: node.ID, Name: node.Label(), MeshIP: node.TailscaleIP, Gateway: true,
 		Endpoints: []Endpoint{}, Containers: []HostContainer{},
 	}
 	dir := s.host()

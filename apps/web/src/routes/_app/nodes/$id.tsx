@@ -19,10 +19,14 @@ import {
   Network,
   ShieldCheck,
   Shield,
+  Pencil,
+  Check,
+  X,
 } from "lucide-react"
 import { HostContainers } from "@/components/nodes/host-containers"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
 import { NOTICE_GATEWAY_BUILDS, nodes as nodesApi, system as systemApi, toNode, type ApiNodeMetrics } from "@/lib/api"
@@ -243,11 +247,12 @@ function NodeDetailPage() {
       <Link to="/nodes" className="inline-flex text-xs text-muted-foreground hover:text-primary">← Back to nodes</Link>
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <span className="accent-icon-tile"><Server className="size-5"/></span>
+        {/* Takes the room the actions leave, so an error under the name wraps instead of pushing them down. */}
+        <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
+          <span className="accent-icon-tile shrink-0"><Server className="size-5"/></span>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold tracking-tight">{node.name}</h1><StatusPill status={node.status}/>
+            <div className="flex flex-wrap items-center gap-2">
+              <NodeName node={node} orgId={orgId!} token={token} editable={isAdmin} /><StatusPill status={node.status}/>
               <Badge variant={node.k3sRole === "server" ? "default" : "secondary"} className="text-xs">
                 {node.meshRole === "mesh" ? "mesh only" : node.k3sRole}
               </Badge>
@@ -569,6 +574,63 @@ function FreeSpacePanel({ node, orgId, token }: { node: ReturnType<typeof toNode
       </div>
       {free.isError && <p role="alert" className="mt-2 text-xs text-destructive">{(free.error as Error).message}</p>}
     </ResourcePanel>
+  )
+}
+
+// The node's name, edited in place as a project's or the organization's is.
+// MagicDNS follows it; the hostname, the cluster's name for it, stays.
+function NodeName({ node, orgId, token, editable }: { node: ReturnType<typeof toNode>; orgId: string; token: string; editable: boolean }) {
+  const queryClient = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(node.name)
+  const rename = useMutation({
+    mutationFn: () => nodesApi.update(orgId, node.id, { display_name: name.trim().toLowerCase() }, token),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["node", orgId, node.id], updated)
+      queryClient.invalidateQueries({ queryKey: ["nodes", orgId] })
+      setEditing(false)
+    },
+  })
+  const cancel = () => { setEditing(false); rename.reset() }
+  const save = () => (name.trim().toLowerCase() === node.name ? cancel() : rename.mutate())
+
+  if (!editing) {
+    return (
+      <>
+        <h1 className="text-xl font-semibold tracking-tight">{node.name}</h1>
+        {editable && (
+          <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label="Rename node"
+            onClick={() => { setName(node.name); setEditing(true) }}>
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+        )}
+      </>
+    )
+  }
+  // Items of the title row: the error wraps onto a line of its own under it.
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        <Input
+          aria-label="Node name"
+          aria-invalid={rename.isError}
+          aria-describedby={rename.isError ? "node-name-error" : undefined}
+          value={name}
+          maxLength={63}
+          autoFocus
+          className="h-9 w-64 text-sm"
+          onChange={(e) => { setName(e.target.value); rename.reset() }}
+          onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") cancel() }}
+        />
+        <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="Save name" onClick={save} disabled={!name.trim() || rename.isPending}>
+          {rename.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 text-primary" />}
+        </Button>
+        <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" aria-label="Cancel" onClick={cancel}>
+          <X className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+      {rename.isError && <p id="node-name-error" role="alert" className="order-last basis-full text-xs text-destructive">{(rename.error as Error).message}</p>}
+    </>
   )
 }
 

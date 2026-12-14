@@ -57,7 +57,7 @@ func (s *srv) handleGetMetrics(_ context.Context, req mcp.CallToolRequest) (*mcp
 		}
 		id := ""
 		for _, n := range nodes {
-			if n.ID == nodeRef || n.Name == nodeRef {
+			if n.ID == nodeRef || n.Name == nodeRef || n.DisplayName == nodeRef {
 				id = n.ID
 			}
 		}

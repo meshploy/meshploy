@@ -48,7 +48,7 @@ func schedulable(ctx context.Context, gdb *gorm.DB, projectID uuid.UUID, nodeID 
 		return err
 	}
 	if node.MeshRole == db.MeshRoleMesh {
-		return huma.Error400BadRequest(node.Name + " is a mesh-only node: it is not in the cluster, so nothing can run on it. Pin to a cluster node, or leave the node to auto-schedule.")
+		return huma.Error400BadRequest(node.Label() + " is a mesh-only node: it is not in the cluster, so nothing can run on it. Pin to a cluster node, or leave the node to auto-schedule.")
 	}
 	return nil
 }

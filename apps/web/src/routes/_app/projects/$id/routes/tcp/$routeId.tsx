@@ -22,6 +22,7 @@ import {
 import { cn, formatRelativeTime } from "@/lib/utils"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
+import { nodeLabel } from "@/lib/api/nodes"
 
 export const Route = createFileRoute("/_app/projects/$id/routes/tcp/$routeId")({
   component: TCPRouteDetailPage,
@@ -98,7 +99,7 @@ function TCPRouteDetailPage() {
   const node = nodes.find((n) => n.id === route.node_id)
   const target = route.service_id
     ? service?.name ?? "a service"
-    : `${node?.name ?? route.target_ip}:${route.target_port}`
+    : `${node ? nodeLabel(node) : route.target_ip}:${route.target_port}`
   const changedBy = members.find((m) => m.user_id === route.published_changed_by)
   const state = !route.published && route.status !== "paused"
     ? { label: "closing…", cls: STATE.pending.cls }

@@ -1,4 +1,4 @@
-import { nodeCapacity } from "@/lib/api/nodes"
+import { nodeCapacity, nodeLabel } from "@/lib/api/nodes"
 import { editorTheme } from "@/lib/theme"
 import { CountStepper, CpuStepper, MemoryStepper, StorageStepper } from "@/components/forms/steppers"
 import { useState, useCallback, useEffect, useRef } from "react"
@@ -886,7 +886,7 @@ function AppFields({
                 {builderNodes.map((node) => (
                   <NodeCard
                     key={node.k8s_node_name}
-                    label={node.name}
+                    label={nodeLabel(node)}
                     sub={node.tailscale_ip ?? ""}
                     selected={svc.builderNodeName === node.k8s_node_name}
                     onClick={() => onChange({ builderNodeName: node.k8s_node_name })}
@@ -925,7 +925,7 @@ function AppFields({
             {workerNodes.map((node) => (
               <NodeCard
                 key={node.id}
-                label={node.name}
+                label={nodeLabel(node)}
                 sub={node.tailscaleIP ?? ""}
                 selected={svc.nodeId === node.id}
                 onClick={() => onChange({ nodeId: node.id })}
@@ -1183,7 +1183,7 @@ function DatabaseFields({
           {workerNodes.map((node) => (
             <NodeCard
               key={node.id}
-              label={node.name}
+              label={nodeLabel(node)}
               sub={node.tailscaleIP ?? ""}
               selected={svc.nodeId === node.id}
               onClick={() => onChange({ nodeId: node.id })}

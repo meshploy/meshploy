@@ -22,6 +22,7 @@ import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { useHelp } from "@/help/store"
 import { topicForPath } from "@/help/topics"
+import { nodeLabel } from "@/lib/api/nodes"
 
 const SEGMENT_LABELS: Record<string, string> = {
   projects:     "Projects",
@@ -213,7 +214,7 @@ function BreadcrumbLabel({ entry }: { entry: BreadcrumbEntry }) {
   if (entry.type === "deployment") return <>{entry.segment.slice(0, 8)}</>
   if (entry.type === "project") return <>{projectQuery.data?.name ?? entry.segment.slice(0, 8)}</>
   if (entry.type === "service") return <>{serviceQuery.data?.name ?? entry.segment.slice(0, 8)}</>
-  if (entry.type === "node") return <>{nodeQuery.data?.name ?? entry.segment.slice(0, 8)}</>
+  if (entry.type === "node") return <>{nodeQuery.data ? nodeLabel(nodeQuery.data) : entry.segment.slice(0, 8)}</>
   if (entry.type === "volume") return <>{volumeQuery.data?.name ?? entry.segment.slice(0, 8)}</>
   if (entry.type === "route") return <>{routeQuery.data?.hostname ?? entry.segment.slice(0, 8)}</>
   if (entry.type === "tcp-route") return <>{tcpRouteQuery.data ? `:${tcpRouteQuery.data.gateway_port}` : "TCP route"}</>
@@ -322,7 +323,7 @@ function useSiblings(entry: BreadcrumbEntry, open: boolean): Sibling[] {
   const nodeList = useQuery({ queryKey: ["nodes", orgId], queryFn: () => nodesApi.list(orgId!, token!), enabled: on("node") })
 
   if (entry.type === "project") return (projects.data ?? []).map((p) => ({ id: p.id, name: p.name }))
-  if (entry.type === "node") return (nodeList.data ?? []).map((n) => ({ id: n.id, name: n.name }))
+  if (entry.type === "node") return (nodeList.data ?? []).map((n) => ({ id: n.id, name: nodeLabel(n) }))
   return []
 }
 

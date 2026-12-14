@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/middleware"
 	"github.com/meshploy/packages/server/service"
@@ -164,5 +166,27 @@ func TestClusterEndpointsRejectForeignOrg(t *testing.T) {
 	}
 	if _, err := h.GetHeadscalePreAuthKey(adminCtx, foreign); err == nil {
 		t.Fatal("an admin must NOT read another org's Headscale pre-auth key")
+	}
+}
+
+// Renaming a node renames it on the mesh: an admin's call, as its role is.
+func TestRenameNodeRequiresAdmin(t *testing.T) {
+	h, orgID, adminCtx, memberCtx := setupClusterAuthz(t)
+	org, _ := uuid.Parse(orgID)
+	node, err := h.svc.Nodes.Register(context.Background(), org, "worker", "100.64.0.9")
+	if err != nil {
+		t.Fatalf("register node: %v", err)
+	}
+	in := &UpdateNodeInput{OrgID: orgID, NodeID: node.ID.String()}
+	in.Body.DisplayName = "renamed"
+	if _, err := h.UpdateNode(memberCtx, in); err == nil {
+		t.Fatal("a plain member must not rename a node")
+	}
+	if _, err := h.UpdateNode(adminCtx, in); err != nil {
+		t.Fatalf("an admin renames it: %v", err)
+	}
+	in.Body.DisplayName = "Bad_Name"
+	if _, err := h.UpdateNode(adminCtx, in); err == nil || !strings.Contains(err.Error(), "lowercase") {
+		t.Fatalf("an invalid name is refused with the rule: %v", err)
 	}
 }

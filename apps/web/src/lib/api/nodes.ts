@@ -96,6 +96,8 @@ export interface ApiNode {
   k8s_member: boolean
   k8s_ready: boolean
   k8s_node_name: string
+  /** The name given in the console, which MagicDNS follows; empty until given. `name` is the hostname, also the cluster's name for it. */
+  display_name: string
   // Active project namespaces on this node
   active_projects: string[]
   // Public internet IP (gateway/server nodes only)
@@ -201,10 +203,13 @@ export function nodeCardSub(node: Node): string {
   return node.k3sRole === "server" ? `${node.tailscaleIP} · gateway` : node.tailscaleIP
 }
 
+/** What a node is called: its given name, else its hostname. */
+export const nodeLabel = (n: { name: string; display_name?: string }) => n.display_name || n.name
+
 export function toNode(n: ApiNode): Node {
   return {
     id: n.id,
-    name: n.name,
+    name: nodeLabel(n),
     tailscaleIP: n.tailscale_ip,
     removalRequestedAt: parseTimestamp(n.removal_requested_at ?? null),
     removalError: n.removal_error ?? "",
@@ -279,7 +284,7 @@ export const nodes = {
   /** What each machine on the mesh may reach, and why. */
   meshAccess: (orgId: string, token: string) => apiFetch<MeshAccess>(`/api/v1/orgs/${orgId}/mesh/access`, {}, token),
 
-  update: (orgId: string, nodeId: string, body: { mesh_role?: MeshRole; name?: string }, token: string) =>
+  update: (orgId: string, nodeId: string, body: { mesh_role?: MeshRole; display_name?: string }, token: string) =>
     apiFetch<ApiNode>(`/api/v1/orgs/${orgId}/nodes/${nodeId}`, { method: "PATCH", body: JSON.stringify(body) }, token),
 
   // removed is false while the removal waits for Headscale; an older server

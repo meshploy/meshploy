@@ -89,7 +89,7 @@ func (s *PlacementService) Get(ctx context.Context, orgID uuid.UUID) (*Placement
 	}
 	if s.k8s == nil {
 		for _, n := range nodes {
-			out.Nodes = append(out.Nodes, PlacementNode{ID: n.ID, Name: n.Name, Online: n.Status == db.NodeOnline, ControlPlane: n.K3sRole == db.K3sRoleServer})
+			out.Nodes = append(out.Nodes, PlacementNode{ID: n.ID, Name: n.Label(), Online: n.Status == db.NodeOnline, ControlPlane: n.K3sRole == db.K3sRoleServer})
 		}
 		return out, nil
 	}
@@ -156,7 +156,7 @@ func (s *PlacementService) Get(ctx context.Context, orgID uuid.UUID) (*Placement
 		if !ok {
 			kn, ok = byName[n.Name]
 		}
-		pn := PlacementNode{ID: n.ID, Name: n.Name, Online: n.Status == db.NodeOnline, ControlPlane: n.K3sRole == db.K3sRoleServer}
+		pn := PlacementNode{ID: n.ID, Name: n.Label(), Online: n.Status == db.NodeOnline, ControlPlane: n.K3sRole == db.K3sRoleServer}
 		if ok {
 			pn.K8sName = kn.Name
 			k8sName[n.ID] = kn.Name

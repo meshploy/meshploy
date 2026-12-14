@@ -159,7 +159,8 @@ func (c *Client) CompleteTOTPLogin(mfaToken, code string) (string, error) {
 
 type Node struct {
 	ID          string `json:"id"`
-	Name        string `json:"name"`
+	Name        string `json:"name"`         // its hostname, also its name in the cluster
+	DisplayName string `json:"display_name"` // the name given in the console, if any
 	TailscaleIP string `json:"tailscale_ip"`
 	Status      string `json:"status"`
 	K3sRole     string `json:"k3s_role"`
@@ -191,6 +192,23 @@ func (c *Client) ListNodes(orgID string) ([]Node, error) {
 		return nil, err
 	}
 	return decode[[]Node](resp)
+}
+
+// Label is what the node is called: its given name, else its hostname.
+func (n Node) Label() string {
+	if n.DisplayName != "" {
+		return n.DisplayName
+	}
+	return n.Name
+}
+
+// RenameNode gives a node a new readable name, here and on the mesh.
+func (c *Client) RenameNode(orgID, nodeID, name string) (*Node, error) {
+	resp, err := c.do("PATCH", "/api/v1/orgs/"+orgID+"/nodes/"+nodeID, map[string]string{"display_name": name})
+	if err != nil {
+		return nil, err
+	}
+	return decodePtr[Node](resp)
 }
 
 // NodeRemoval reports whether a node removal finished. One that is waiting

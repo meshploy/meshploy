@@ -897,7 +897,8 @@ func (JobVariableGroup) TableName() string { return "job_variable_groups" }
 type Node struct {
 	Base
 	OrganizationID uuid.UUID  `gorm:"type:uuid;not null;index"                    json:"organization_id"`
-	Name           string     `gorm:"not null"                                    json:"name"`
+	Name           string     `gorm:"not null"                                    json:"name"`         // the machine's hostname, also its name in the cluster: never renamed
+	DisplayName    string     `gorm:"not null;default:''"                         json:"display_name"` // the name given in the console, which MagicDNS follows; empty until given (see Label)
 	TailscaleIP    string     `gorm:"not null"                                    json:"tailscale_ip"`
 	HeadscaleID    string     `gorm:"default:''"                                  json:"headscale_id"` // Headscale peer ID — stable across IP changes
 	Status         NodeStatus `gorm:"type:varchar(10);not null;default:'offline'" json:"status"`
@@ -973,6 +974,14 @@ type Node struct {
 
 // HasClusterAgent is whether the node carries a cluster agent's identity.
 func (n *Node) HasClusterAgent() bool { return n.ClusterAgentCert != "" }
+
+// Label is what to call the node in something a person reads.
+func (n Node) Label() string {
+	if n.DisplayName != "" {
+		return n.DisplayName
+	}
+	return n.Name
+}
 
 // ---------------------------------------------------------------------------
 // Workloads  (unified polymorphic table)

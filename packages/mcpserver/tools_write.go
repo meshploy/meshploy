@@ -880,7 +880,7 @@ func (s *srv) handlePublishTCPPort(_ context.Context, req mcp.CallToolRequest) (
 		}
 		nodeID := ""
 		for _, n := range nodes {
-			if n.ID == nodeRef || n.Name == nodeRef || n.TailscaleIP == nodeRef {
+			if n.ID == nodeRef || n.Name == nodeRef || n.DisplayName == nodeRef || n.TailscaleIP == nodeRef {
 				nodeID = n.ID
 				break
 			}
@@ -1445,15 +1445,15 @@ func (s *srv) handleDeleteNode(_ context.Context, req mcp.CallToolRequest) (*mcp
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 	for _, n := range nodes {
-		if n.ID == nodeRef || n.Name == nodeRef {
+		if n.ID == nodeRef || n.Name == nodeRef || n.DisplayName == nodeRef {
 			res, err := s.c.DeleteNode(s.orgID, n.ID)
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
 			if !res.Removed {
-				return mcp.NewToolResultText(fmt.Sprintf("node %q is waiting to be removed: %s; Meshploy retries every minute and removes it once Headscale drops its peer", n.Name, res.Error)), nil
+				return mcp.NewToolResultText(fmt.Sprintf("node %q is waiting to be removed: %s; Meshploy retries every minute and removes it once Headscale drops its peer", n.Label(), res.Error)), nil
 			}
-			return mcp.NewToolResultText(fmt.Sprintf("node %q deleted", n.Name)), nil
+			return mcp.NewToolResultText(fmt.Sprintf("node %q deleted", n.Label())), nil
 		}
 	}
 	return mcp.NewToolResultError("node " + nodeRef + " not found"), nil

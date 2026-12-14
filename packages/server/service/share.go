@@ -189,7 +189,7 @@ func (s *ShareService) Create(ctx context.Context, orgID, caller uuid.UUID, in S
 		t := time.Now().Add(lifetime).UTC()
 		expires = &t
 	}
-	from := fmt.Sprintf("%s's %s", user.Username, node.Name)
+	from := fmt.Sprintf("%s's %s", user.Username, node.Label())
 	if err := s.db.WithContext(ctx).Model(route).Updates(map[string]any{
 		"share_owner_id": caller, "share_expires_at": expires, "shared_from": from}).Error; err != nil {
 		_ = s.routes.Delete(ctx, route.ID)
@@ -323,7 +323,7 @@ func (s *ShareService) callersMachine(ctx context.Context, orgID, caller uuid.UU
 	if id, err := uuid.Parse(ref); err == nil {
 		q = q.Where("id = ?", id)
 	} else {
-		q = q.Where("name = ?", ref)
+		q = q.Where("(name = ? OR display_name = ?)", ref, ref)
 	}
 	var nodes []db.Node
 	if err := q.Find(&nodes).Error; err != nil {
@@ -494,8 +494,8 @@ func (s *ShareService) view(ctx context.Context, r *db.Route) (*PortShare, error
 	if len(r.Targets) > 0 && r.Targets[0].NodeID != nil {
 		sh.NodeID, sh.Port = *r.Targets[0].NodeID, r.Targets[0].TargetPort
 		var n db.Node
-		if err := s.db.WithContext(ctx).Select("name", "status").First(&n, "id = ?", sh.NodeID).Error; err == nil {
-			sh.NodeName, sh.NodeOnline = n.Name, n.Status == db.NodeOnline
+		if err := s.db.WithContext(ctx).Select("name", "display_name", "status").First(&n, "id = ?", sh.NodeID).Error; err == nil {
+			sh.NodeName, sh.NodeOnline = n.Label(), n.Status == db.NodeOnline
 		}
 	}
 	var owner db.User

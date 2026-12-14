@@ -295,6 +295,19 @@ func TestRevokingAClusterAgent(t *testing.T) {
 	require.NoError(t, svcs.DB.Model(&meshdb.Node{}).Where("organization_id = ?", org.ID).Count(&n).Error)
 	assert.EqualValues(t, 1, n, "nodes after registering again")
 	require.NoError(t, svcs.Nodes.ValidateNodeSecret(ctx, node.ID, secret), "the new node secret is the one that counts")
+
+	// Given a name in the console, then registered again under another
+	// hostname: the cluster knows it by the hostname, the console by its name.
+	_, err = svcs.Nodes.Update(ctx, node.ID, service.UpdateNodeInput{DisplayName: "edge-paris"})
+	require.NoError(t, err)
+	require.NoError(t, svcs.Nodes.RevokeClusterAgent(ctx, node.ID))
+	tok3, _, err := svcs.Nodes.CreateClusterAgentToken(ctx, org.ID, nil, "edge once more", nil)
+	require.NoError(t, err)
+	third, _, err := svcs.Nodes.RegisterWithProvisioningToken(ctx, tok3, "srv-42", "100.64.0.2", "", "", validAgent(t))
+	require.NoError(t, err)
+	assert.Equal(t, node.ID, third.ID)
+	assert.Equal(t, "srv-42", third.Name, "the cluster knows it by its hostname")
+	assert.Equal(t, "edge-paris", third.DisplayName, "the name given in the console is kept")
 }
 
 // An API that starts with an agent already registered reaches it at once.

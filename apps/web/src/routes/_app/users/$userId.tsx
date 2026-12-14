@@ -16,6 +16,7 @@ import type { OrgRole } from "@/types"
 import { PrincipalPermissions } from "@/components/permissions/principal-permissions"
 import { MemberSessions } from "@/components/auth/connected-sessions"
 import { EeMemberPanel } from "@/ee"
+import { nodeLabel } from "@/lib/api/nodes"
 
 export const Route = createFileRoute("/_app/users/$userId")({
   component: UserDetailPage,
@@ -114,7 +115,7 @@ function OnTheMesh({ orgId, member, token }: { orgId: string; member: ApiOrgMemb
           <ul className="space-y-1">
             {mine.map((n) => (
               <li key={n.id}>
-                <Link to="/nodes/$id" params={{ id: n.id }} className="hover:underline">{n.name}</Link>
+                <Link to="/nodes/$id" params={{ id: n.id }} className="hover:underline">{nodeLabel(n)}</Link>
                 <span className="ml-2 font-mono text-xs text-muted-foreground">{n.tailscale_ip}</span>
               </li>
             ))}
