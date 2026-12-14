@@ -334,7 +334,13 @@ func (h *HeadscaleService) RenameNode(ctx context.Context, id, name string) erro
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("headscale rename node: unexpected status %d", resp.StatusCode)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		// Headscale says why in a JSON body ({"message": "node name is not unique: ..."}): that is what a person reads.
+		var refusal struct{ Message string }
+		if json.Unmarshal(body, &refusal) == nil && refusal.Message != "" {
+			return errors.New(refusal.Message)
+		}
+		return fmt.Errorf("headscale rename node: status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil
 }

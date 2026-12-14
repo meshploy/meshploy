@@ -17,6 +17,7 @@ import {
   TableCell,
 } from "@/components/ui/table"
 import { formatRelativeTime } from "@/lib/utils"
+import { useNodeLabel } from "@/components/nodes/use-node-label"
 
 export const Route = createFileRoute(
   "/_app/projects/$id/services/$serviceId/pods"
@@ -70,6 +71,7 @@ function PodsTab() {
   const token = useAuthStore((s) => s.token)!
   const orgId = useOrgStore((s) => s.currentOrg?.id)
   const openTab = useTabStore((s) => s.openTab)
+  const nodeLabel = useNodeLabel()
 
   const { data: service } = useQuery({
     queryKey: ["service", orgId, projectId, serviceId],
@@ -222,7 +224,7 @@ function PodsTab() {
                       </>
                     )}
                     <TableCell className={`${tdCls} font-mono text-[11px] text-muted-foreground`}>
-                      {pod.node_name || "—"}
+                      {pod.node_name ? nodeLabel(pod.node_name) : "—"}
                     </TableCell>
                     <TableCell className={`${tdCls} text-muted-foreground text-xs`}>
                       {pod.started_at ? formatRelativeTime(new Date(pod.started_at)) : "—"}

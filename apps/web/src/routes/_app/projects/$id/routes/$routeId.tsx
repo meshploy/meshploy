@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DetailPageHeader } from "@/components/layout/detail-page-header"
 import { PublishStateBadge, PublishToggle } from "@/components/routes/publish-toggle"
 import { cn } from "@/lib/utils"
+import { nodeLabel } from "@/lib/api/nodes"
 
 export const Route = createFileRoute("/_app/projects/$id/routes/$routeId")({
   component: RouteDetailPage,
@@ -117,7 +118,7 @@ function RouteDetailPage() {
   )
 
   const serviceMap = Object.fromEntries(allServices.map((s) => [s.id, s.name]))
-  const nodeMap    = Object.fromEntries(rawNodes.map((n) => [n.id, n.name]))
+  const nodeMap    = Object.fromEntries(rawNodes.map((n) => [n.id, nodeLabel(n)]))
   const routeMap   = Object.fromEntries(allRoutes.map((r) => [r.id, r.hostname]))
 
   const invalidateRoute = () =>
@@ -454,13 +455,13 @@ function TargetForm({
           <Select value={form.nodeId} onValueChange={(v) => onChange({ nodeId: v ?? "" })}>
             <SelectTrigger className="w-full! h-9 text-sm bg-background border-border/60">
               <SelectValue placeholder={nodeList.length === 0 ? "No online nodes" : "Select a node…"}>
-                {nodeList.find((n) => n.id === form.nodeId)?.name}
+                {nodeLabel(nodeList.find((n) => n.id === form.nodeId) ?? { name: "" }) || undefined}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {nodeList.map((n) => (
                 <SelectItem key={n.id} value={n.id}>
-                  {n.name}
+                  {nodeLabel(n)}
                   {n.tailscale_ip && <span className="ml-2 text-muted-foreground text-xs">{n.tailscale_ip}</span>}
                   {n.mesh_role === "mesh" && <span className="ml-2 text-muted-foreground text-xs">mesh only</span>}
                 </SelectItem>

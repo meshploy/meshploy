@@ -16,6 +16,7 @@ import { allowedMachines, ApiError, formatDuration, poolState, runners, sizeText
 import { formatRelativeTime } from "@/lib/utils"
 import { useAuthStore } from "@/store/auth-store"
 import { useIsAdmin, useOrgStore } from "@/store/org-store"
+import { useNodeLabel } from "@/components/nodes/use-node-label"
 
 export const Route = createFileRoute("/_app/runners/$poolId")({
   component: PoolPage,
@@ -47,6 +48,7 @@ function PoolPage() {
   const [copied, setCopied] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [editing, setEditing] = useState(false)
+  const nodeLabel = useNodeLabel()
 
   const pool = useQuery({ queryKey: ["runner-pool", orgId, poolId], queryFn: () => runners.pool(orgId!, poolId, token), enabled: !!orgId, refetchInterval: 5_000 })
   const openJobs = useQuery({ queryKey: ["runner-open", orgId, poolId], queryFn: () => runners.jobs(orgId!, poolId, token, { state: "open" }), enabled: !!orgId, refetchInterval: 5_000 })
@@ -134,7 +136,7 @@ function PoolPage() {
                     : <CircleDashed className="size-4 text-muted-foreground" aria-label="Waiting" />}
                   <span className="font-medium">{j.job_name}</span>
                   <span className="text-muted-foreground">{j.owner}/{j.repo} #{j.workflow_run_id}</span>
-                  <span className="text-muted-foreground">{openJobText(j, p)}</span>
+                  <span className="text-muted-foreground">{openJobText(j, p, nodeLabel)}</span>
                   <Elapsed since={j.started_at ?? j.queued_at} className="ml-auto tabular-nums text-muted-foreground" />
                   <a href={runURL(j)} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground" aria-label="Open on GitHub"><ExternalLink className="size-4" /></a>
                 </div>
@@ -199,6 +201,7 @@ function JobHistory({ orgId, poolId, token, summary }: { orgId: string; poolId: 
   const [repo, setRepo] = useState("all")
   const [result, setResult] = useState("all")
   const [machine, setMachine] = useState("all")
+  const nodeLabel = useNodeLabel()
   const filters = { repo: repo === "all" ? undefined : repo, result: result === "all" ? undefined : result, node: machine === "all" ? undefined : machine }
 
   const pages = useInfiniteQuery({
@@ -244,7 +247,7 @@ function JobHistory({ orgId, poolId, token, summary }: { orgId: string; poolId: 
         <h2 className="text-sm font-semibold mr-auto">Jobs</h2>
         <OptionSelect label="Repository" value={repo} onChange={setRepo} options={[{ value: "all", label: "Every repository" }, ...(summary?.repos ?? []).map(r => ({ value: r, label: r }))]} />
         <OptionSelect label="Result" value={result} onChange={setResult} options={[{ value: "all", label: "Every result" }, ...(summary?.results ?? []).map(r => ({ value: r, label: r[0].toUpperCase() + r.slice(1) }))]} />
-        <OptionSelect label="Machine" value={machine} onChange={setMachine} options={[{ value: "all", label: "Every machine" }, ...(summary?.nodes ?? []).map(m => ({ value: m, label: m }))]} />
+        <OptionSelect label="Machine" value={machine} onChange={setMachine} options={[{ value: "all", label: "Every machine" }, ...(summary?.nodes ?? []).map(m => ({ value: m, label: nodeLabel(m) }))]} />
       </div>
       <div className={`console-data-table quiet-surface rounded-xl border border-border overflow-hidden transition-opacity ${pages.isPlaceholderData ? "opacity-50" : ""}`} aria-busy={pages.isPlaceholderData}>
         <Table>
@@ -271,7 +274,7 @@ function JobHistory({ orgId, poolId, token, summary }: { orgId: string; poolId: 
                   <div className="text-xs text-muted-foreground">{j.owner}/{j.repo} #{j.workflow_run_id}</div>
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">{j.event.replace(/_/g, " ")}</TableCell>
-                <TableCell className="text-sm">{j.node_name}</TableCell>
+                <TableCell className="text-sm">{j.node_name ? nodeLabel(j.node_name) : ""}</TableCell>
                 <TableCell className="text-sm tabular-nums text-right">{formatDuration(secondsBetween(j.started_at, j.finished_at))}</TableCell>
                 <TableCell className="text-sm tabular-nums text-right text-muted-foreground">{formatDuration(secondsBetween(j.queued_at, j.started_at))}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">{j.finished_at ? formatRelativeTime(new Date(j.finished_at)) : ""}</TableCell>
@@ -298,11 +301,12 @@ function Machines({ pool, byNode }: { pool: RunnerPool; byNode: Record<string, n
   const ran = byNode
   const names = [...new Set([...pool.nodes, ...Object.keys(pool.fits ?? {}), ...Object.keys(pool.placement ?? {}), ...Object.keys(ran)])].sort()
   const short = pool.capacity < pool.max_concurrent
+  const nodeLabel = useNodeLabel()
   return (
     <section className="space-y-3">
       <div className="flex items-baseline gap-3">
         <h2 className="text-sm font-semibold">Machines</h2>
-        <span className="text-xs text-muted-foreground">{pool.nodes.length ? `Only ${allowedMachines(pool)}` : "Every machine that builds"}</span>
+        <span className="text-xs text-muted-foreground">{pool.nodes.length ? `Only ${allowedMachines(pool, nodeLabel)}` : "Every machine that builds"}</span>
       </div>
       {short && (
         <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm">
@@ -321,7 +325,7 @@ function Machines({ pool, byNode }: { pool: RunnerPool; byNode: Record<string, n
               return (
                 <div key={n} className={`quiet-surface rounded-xl border border-border p-4 ${allowed ? "" : "opacity-60"}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-sm">{n}</span>
+                    <span className="font-medium text-sm">{nodeLabel(n)}</span>
                     {!allowed && <span className="text-xs text-muted-foreground">No longer chosen</span>}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
@@ -396,9 +400,9 @@ function Elapsed({ since, className }: { since?: string; className?: string }) {
 
 // openJobText says where an open job is: on its machine once running, its
 // runner starting, or why it waits.
-function openJobText(j: RunnerJob, p: RunnerPool) {
-  const on = j.node_name || "a machine"
+function openJobText(j: RunnerJob, p: RunnerPool, nodeLabel: (node: string) => string) {
+  const on = j.node_name ? nodeLabel(j.node_name) : "a machine"
   if (j.started_at || j.runner_state === "running") return `on ${on}`
-  if (j.runner_state === "starting") return j.node_name ? `runner starting on ${j.node_name}` : "runner starting"
+  if (j.runner_state === "starting") return j.node_name ? `runner starting on ${on}` : "runner starting"
   return p.runners >= p.max_concurrent ? "waiting, the pool is full" : "waiting for a runner"
 }

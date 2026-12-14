@@ -16,6 +16,7 @@ import { HelpButton } from "@/help/help-button"
 import { allowedMachines, ApiError, placementText, poolState, runners, startCreateApp, startInstall, type RunnerSizeName, runsOnSnippet, type RunnerPool, type RunnersApp } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useIsAdmin, useOrgStore } from "@/store/org-store"
+import { useNodeLabel } from "@/components/nodes/use-node-label"
 
 export const Route = createFileRoute("/_app/runners/")({
   component: RunnersPage,
@@ -188,6 +189,7 @@ function Connections({ connected, pending, isAdmin, orgId, token }: { connected:
 
 function PoolsTable({ pools, onCreate }: { pools: RunnerPool[]; onCreate?: () => void }) {
   const navigate = useNavigate()
+  const nodeLabel = useNodeLabel()
   if (pools.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border/60 py-14 flex flex-col items-center gap-3">
@@ -232,8 +234,8 @@ function PoolsTable({ pools, onCreate }: { pools: RunnerPool[]; onCreate?: () =>
                 </TableCell>
                 <TableCell className="text-sm tabular-nums">{Math.max(0, p.assigned - p.running)}</TableCell>
                 <TableCell className="text-sm">
-                  <div>{allowedMachines(p)}</div>
-                  {placementText(p) && <div className="text-xs text-muted-foreground">{placementText(p)}</div>}
+                  <div>{allowedMachines(p, nodeLabel)}</div>
+                  {placementText(p, nodeLabel) && <div className="text-xs text-muted-foreground">{placementText(p, nodeLabel)}</div>}
                 </TableCell>
                 <TableCell>
                   {state.warn

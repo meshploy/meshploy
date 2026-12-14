@@ -20,6 +20,7 @@ import {
 } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
+import { nodeLabel } from "@/lib/api/nodes"
 
 // Who reaches what, from one place: every grant and every network rule as
 // Source -> Destination -> Ports, what each machine reaches, and the policy the
@@ -312,7 +313,7 @@ function AddRule({ orgId, token, open, editing, onOpenChange, onAdded }: {
     // every machine already, so a rule from one would add nothing.
     ...(dest === "machine" ? [
       { value: "all", label: "Every connected machine" },
-      ...(machines.data ?? []).filter((n) => n.mesh_role === "mesh").map((n) => ({ value: `machine:${n.id}`, label: `${n.name} (connected machine)` })),
+      ...(machines.data ?? []).filter((n) => n.mesh_role === "mesh").map((n) => ({ value: `machine:${n.id}`, label: `${nodeLabel(n)} (connected machine)` })),
     ] : []),
   ]
   const [fromKind, fromId] = from.includes(":") ? from.split(":") : [from, ""]
@@ -400,7 +401,7 @@ function AddRule({ orgId, token, open, editing, onOpenChange, onAdded }: {
               <>
                 <Field label="Destination">
                   <OptionSelect label="Destination" value={machine} onChange={setMachine} className="w-full"
-                    options={[{ value: "", label: "Choose a machine" }, ...(machines.data ?? []).map((n) => ({ value: n.id, label: `${n.name} (${n.tailscale_ip})` }))]} />
+                    options={[{ value: "", label: "Choose a machine" }, ...(machines.data ?? []).map((n) => ({ value: n.id, label: `${nodeLabel(n)} (${n.tailscale_ip})` }))]} />
                 </Field>
                 <Field label="Ports">
                   <input className={inputCls} placeholder="All ports, or for example 22, 445" value={ports} onChange={(e) => setPorts(e.target.value)} />

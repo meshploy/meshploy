@@ -48,9 +48,41 @@ var nodeListCmd = &cobra.Command{
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(w, "ID\tNAME\tSTATUS\tROLE\tIP")
 		for _, n := range nodes {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", n.ID, n.Name, n.Status, n.K3sRole, n.TailscaleIP)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", n.ID, n.Label(), n.Status, n.K3sRole, n.TailscaleIP)
 		}
 		return w.Flush()
+	},
+}
+
+// ── node rename ───────────────────────────────────────────────────────────────
+
+var nodeRenameCmd = &cobra.Command{
+	Use:   "rename <node-id|name> <new-name>",
+	Short: "Give a node a new name, in Meshploy and on the mesh",
+	Long:  "Renames the node in Meshploy and its MagicDNS name. Its hostname, also its name in the cluster, does not change.",
+	Args:  cobra.ExactArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		c := apiClient()
+		nodes, err := c.ListNodes(orgID())
+		if err != nil {
+			return err
+		}
+		var id string
+		for _, n := range nodes {
+			if n.ID == args[0] || n.Name == args[0] || n.DisplayName == args[0] {
+				id = n.ID
+				break
+			}
+		}
+		if id == "" {
+			return fmt.Errorf("no node %q in this organisation", args[0])
+		}
+		n, err := c.RenameNode(orgID(), id, args[1])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("✔  Node %s renamed to %s.\n", id, n.Label())
+		return nil
 	},
 }
 
@@ -194,7 +226,7 @@ Examples:
 		} else if !res.Removed {
 			fmt.Printf("  (waiting for Headscale to drop the peer; Meshploy retries every minute: %s)\n", res.Error)
 		}
-		fmt.Printf("✔  Node %q removed.\n", found.Name)
+		fmt.Printf("✔  Node %q removed.\n", found.Label())
 		return nil
 	},
 }
@@ -825,7 +857,7 @@ func init() {
 	nodeInstallCmd.Flags().StringVar(&nodeInstallAPI, "api", "", "The platform's address the provisioning token is for, e.g. https://api.example.com")
 	nodeInstallCmd.Flags().StringVar(&nodeInstallDNSMode, "dns-mode", "", "DNS strategy: 'delegation' (NS record, wildcard DNS-01) or 'ondemand' (wildcard A record, cert per hostname)")
 
-	nodeCmd.AddCommand(nodeListCmd, nodeDeleteCmd, nodeRemoveCmd, nodeStatusCmd, nodeInstallCmd, nodeUninstallCmd, nodeTokenCmd, nodeInitCmd, nodeAddCmd)
+	nodeCmd.AddCommand(nodeListCmd, nodeRenameCmd, nodeDeleteCmd, nodeRemoveCmd, nodeStatusCmd, nodeInstallCmd, nodeUninstallCmd, nodeTokenCmd, nodeInitCmd, nodeAddCmd)
 	rootCmd.AddCommand(nodeCmd)
 }
 

@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button"
 import { MetricsHistory, formatBytes, type HistorySeries, type LiveTail } from "@/components/metrics/metrics-history"
 import { useMetricsStore, type TailPoint } from "@/store/metrics-store"
 import { metrics as metricsApi, type ApiServiceMetricSample } from "@/lib/api"
+import { useNodeLabel } from "@/components/nodes/use-node-label"
 
 export const Route = createFileRoute(
   "/_app/projects/$id/services/$serviceId/overview"
@@ -174,6 +175,7 @@ function ServiceOverviewTab() {
   const { data: history, isError: historyError } = useQuery({ queryKey: ["deployments", orgId, projectId, serviceId], queryFn: () => deployments.list(orgId!, projectId, serviceId, token), enabled: !!orgId, refetchInterval: livePoll(list => list.some(d => ["pending", "building", "deploying"].includes(d.status))) })
   const { data: groups = [] } = useQuery({ queryKey: ["service-variable-groups", orgId, projectId, serviceId], queryFn: () => variableGroups.listForService(orgId!, projectId, serviceId, token), enabled: !!orgId })
   const { data: stack } = useQuery({ queryKey: ["stack", orgId, projectId, service?.stack_id], queryFn: () => stacks.get(orgId!, projectId, service!.stack_id!, token), enabled: !!orgId && !!service?.stack_id, retry: false })
+  const nodeLabel = useNodeLabel()
   // Each reading of the pods carries the charts on past the last stored
   // minute, in SERVICE_HISTORY's order: CPU, memory, running pods, restarts.
   const tailKey = `service:${serviceId}`
@@ -272,7 +274,7 @@ function ServiceOverviewTab() {
             <ResourceFact label="Stack">{stack ? <Link className="text-primary" to="/projects/$id/stacks/$stackId" params={{ id: projectId, stackId: stack.id }}>{stack.name}</Link> : service.stack_id ? (service.stack_name || "A stack") : "Standalone service"}</ResourceFact>
           </ResourcePanel>
           <ResourcePanel title="Placement" action={<StatusPill status={service.status} />}>
-            {observedNodeNames.length ? observedNodeNames.map(name => <div key={name} className="placement-node"><Server className="size-5 text-muted-foreground" /><div><p className="text-sm font-medium">{name}</p><p className="mt-1 text-xs text-muted-foreground">{(pods || []).filter(p => p.node_name === name).length} pods assigned</p></div></div>) : <p className="text-sm text-muted-foreground">No pod placement has been reported.</p>}
+            {observedNodeNames.length ? observedNodeNames.map(name => <div key={name} className="placement-node"><Server className="size-5 text-muted-foreground" /><div><p className="text-sm font-medium">{nodeLabel(name)}</p><p className="mt-1 text-xs text-muted-foreground">{(pods || []).filter(p => p.node_name === name).length} pods assigned</p></div></div>) : <p className="text-sm text-muted-foreground">No pod placement has been reported.</p>}
             <ResourceFact label="Scheduling">{service.node_id ? "Pinned to a node" : "Automatic"}</ResourceFact>
             {!!pods?.length && <ResourceFact label="Runtime"><PodRuntime pods={pods} /></ResourceFact>}
             {node && <ResourceFact label="Node"><Link className="text-primary" to="/nodes/$id" params={{ id: node.id }}>{node.name} · {node.tailscaleIP}</Link></ResourceFact>}

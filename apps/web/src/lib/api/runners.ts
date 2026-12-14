@@ -198,13 +198,13 @@ export function poolState(p: RunnerPool): { text: string; warn: boolean } {
 }
 
 /** Where a pool's runners may go, in words. */
-export function allowedMachines(p: Pick<RunnerPool, "nodes">) {
-  return p.nodes.length ? p.nodes.join(", ") : "Every machine that builds"
+export function allowedMachines(p: Pick<RunnerPool, "nodes">, label = (node: string) => node) {
+  return p.nodes.length ? p.nodes.map(label).join(", ") : "Every machine that builds"
 }
 
 /** Where its runners are now, as "2 on gateway · 1 on worker-1", or "". */
-export function placementText(p: Pick<RunnerPool, "placement">) {
-  return Object.entries(p.placement ?? {}).sort((a, b) => b[1] - a[1]).map(([n, c]) => `${c} on ${n}`).join(" · ")
+export function placementText(p: Pick<RunnerPool, "placement">, label = (node: string) => node) {
+  return Object.entries(p.placement ?? {}).sort((a, b) => b[1] - a[1]).map(([n, c]) => `${c} on ${label(n)}`).join(" · ")
 }
 
 /** The size's label and what it reserves, as "Standard, 2 CPU, 4 GB". */

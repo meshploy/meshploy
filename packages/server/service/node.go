@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"github.com/meshploy/packages/hostagent"
 	"log"
+	"regexp"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -154,7 +157,7 @@ func (s *NodeService) checkNodeOnlineStatus(ctx context.Context, offlineNotified
 		if !isOnline && !wasOffline {
 			offlineNotified[node.ID] = true
 			s.notif.Dispatch(ctx, node.OrganizationID, "node.offline", NotificationData{
-				NodeName: node.Name,
+				NodeName: node.Label(),
 				Link:     "/nodes/" + node.ID.String(),
 			})
 		} else if isOnline && wasOffline {
@@ -162,7 +165,7 @@ func (s *NodeService) checkNodeOnlineStatus(ctx context.Context, offlineNotified
 			// Only after an offline was reported: a node that was never
 			// announced as down has nothing to come back from.
 			s.notif.Dispatch(ctx, node.OrganizationID, "node.online", NotificationData{
-				NodeName: node.Name,
+				NodeName: node.Label(),
 				Link:     "/nodes/" + node.ID.String(),
 			})
 		}
@@ -234,15 +237,86 @@ func (s *NodeService) Register(ctx context.Context, orgID uuid.UUID, name, tails
 }
 
 type UpdateNodeInput struct {
-	Name     string      // empty = no change
-	K3sRole  db.K3sRole  // empty = no change
-	MeshRole db.MeshRole // empty = no change
+	DisplayName string      // empty = no change; the hostname in Name is never changed
+	K3sRole     db.K3sRole  // empty = no change
+	MeshRole    db.MeshRole // empty = no change
 }
 
 // ErrMeshRoleSwitch refuses moving a node into or out of the mesh-only role:
 // that means installing or removing K3s on the machine, which the API cannot do.
 var ErrMeshRoleSwitch = errors.New("a node moves into or out of the cluster on the machine itself: " +
 	"a mesh-only node joins by installing K3s there, and a cluster node becomes mesh only by removing it")
+
+var (
+	ErrNodeNameInvalid = errors.New("a node name is lowercase letters, digits and hyphens, at most 63, starting and ending with a letter or digit")
+	ErrNodeNameTaken   = errors.New("another node in this organisation already has that name")
+	ErrMeshRename      = errors.New("the mesh refused the new name")
+	ErrNodeNameOnMesh  = errors.New("another machine on the mesh already has that name")
+	ErrMeshPeerClaimed = errors.New("another node claims this machine's mesh address, so its mesh name is not changed from here")
+)
+
+// nodeName is a DNS label, which is what MagicDNS makes of it.
+var nodeName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// checkDisplayName refuses a name MagicDNS cannot carry, or one another node
+// of the organisation is called by.
+func (s *NodeService) checkDisplayName(ctx context.Context, node *db.Node, name string) error {
+	if !nodeName.MatchString(name) {
+		return ErrNodeNameInvalid
+	}
+	var n int64
+	if err := s.db.WithContext(ctx).Model(&db.Node{}).
+		Where("organization_id = ? AND id <> ? AND (display_name = ? OR (display_name = '' AND name = ?))", node.OrganizationID, node.ID, name, name).
+		Count(&n).Error; err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrNodeNameTaken
+	}
+	return nil
+}
+
+// meshPeer is the node's Headscale peer, found as the node monitor finds it:
+// by its stored ID, else by its mesh address, since a machine that joined
+// again has a new ID. Nil when there is no Headscale or no such peer.
+func (s *NodeService) meshPeer(ctx context.Context, node *db.Node) (*HeadscaleNode, error) {
+	if s.headscale == nil {
+		return nil, nil
+	}
+	peers, err := s.headscale.ListNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var peer *HeadscaleNode
+	for i := range peers {
+		if node.HeadscaleID != "" && peers[i].ID == node.HeadscaleID {
+			peer = &peers[i]
+			break
+		}
+		if node.TailscaleIP != "" && slices.Contains(peers[i].IPAddresses, node.TailscaleIP) {
+			peer = &peers[i]
+		}
+	}
+	if peer == nil {
+		return nil, nil
+	}
+	// A node row says what mesh address it has, and an admin may write any:
+	// never touch a peer another node, in any organisation, claims too.
+	var claimed int64
+	q := s.db.WithContext(ctx).Model(&db.Node{}).Where("id <> ?", node.ID)
+	if len(peer.IPAddresses) > 0 {
+		q = q.Where("headscale_id = ? OR tailscale_ip IN ?", peer.ID, peer.IPAddresses)
+	} else {
+		q = q.Where("headscale_id = ?", peer.ID)
+	}
+	if err := q.Count(&claimed).Error; err != nil {
+		return nil, err
+	}
+	if claimed > 0 {
+		return nil, ErrMeshPeerClaimed
+	}
+	return peer, nil
+}
 
 func (s *NodeService) Update(ctx context.Context, nodeID uuid.UUID, in UpdateNodeInput) (*db.Node, error) {
 	var node db.Node
@@ -254,8 +328,33 @@ func (s *NodeService) Update(ctx context.Context, nodeID uuid.UUID, in UpdateNod
 		return nil, ErrMeshRoleSwitch
 	}
 	updates := map[string]any{}
-	if in.Name != "" {
-		updates["name"] = in.Name
+	meshUndo := func() {}
+	if in.DisplayName != "" && in.DisplayName != node.Label() {
+		if err := s.checkDisplayName(ctx, &node, in.DisplayName); err != nil {
+			return nil, err
+		}
+		// Headscale first: a name it refuses changes nothing here either.
+		peer, err := s.meshPeer(ctx, &node)
+		if errors.Is(err, ErrMeshPeerClaimed) {
+			return nil, err
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrMeshRename, err)
+		}
+		if peer != nil && peer.GivenName != in.DisplayName { // already given: a retry after a failed save
+			if err := s.headscale.RenameNode(ctx, peer.ID, in.DisplayName); err != nil {
+				// Headscale's names are unique across the install, other organisations' machines included.
+				if strings.Contains(err.Error(), "not unique") {
+					return nil, ErrNodeNameOnMesh
+				}
+				return nil, fmt.Errorf("%w: %v", ErrMeshRename, err)
+			}
+			meshUndo = func() { _ = s.headscale.RenameNode(context.WithoutCancel(ctx), peer.ID, peer.GivenName) }
+		}
+		if peer != nil && peer.ID != node.HeadscaleID {
+			updates["headscale_id"] = peer.ID
+		}
+		updates["display_name"] = in.DisplayName
 	}
 	if in.K3sRole != "" {
 		updates["k3s_role"] = in.K3sRole
@@ -265,6 +364,7 @@ func (s *NodeService) Update(ctx context.Context, nodeID uuid.UUID, in UpdateNod
 	}
 	if len(updates) > 0 {
 		if err := s.db.WithContext(ctx).Model(&node).Updates(updates).Error; err != nil {
+			meshUndo() // so the mesh does not keep a name Meshploy never took
 			return nil, err
 		}
 		// Re-fetch so the returned struct reflects the persisted values.
@@ -382,7 +482,7 @@ func (s *NodeService) announceJoin(ctx context.Context, node *db.Node) {
 	if s.notif == nil {
 		return
 	}
-	detail := fmt.Sprintf("%s joined as %s", node.Name, joinedAs(node))
+	detail := fmt.Sprintf("%s joined as %s", node.Label(), joinedAs(node))
 	if node.OwnerID != nil {
 		var owner db.User
 		if err := s.db.WithContext(ctx).Select("username").First(&owner, "id = ?", *node.OwnerID).Error; err == nil && owner.Username != "" {
@@ -390,7 +490,7 @@ func (s *NodeService) announceJoin(ctx context.Context, node *db.Node) {
 		}
 	}
 	s.notif.Dispatch(ctx, node.OrganizationID, "node.joined", NotificationData{
-		NodeName: node.Name, Detail: detail, Link: "/nodes/" + node.ID.String(),
+		NodeName: node.Label(), Detail: detail, Link: "/nodes/" + node.ID.String(),
 	})
 }
 

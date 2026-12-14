@@ -323,7 +323,7 @@ func (s *ShareService) callersMachine(ctx context.Context, orgID, caller uuid.UU
 	if id, err := uuid.Parse(ref); err == nil {
 		q = q.Where("id = ?", id)
 	} else {
-		q = q.Where("name = ?", ref)
+		q = q.Where("(name = ? OR display_name = ?)", ref, ref)
 	}
 	var nodes []db.Node
 	if err := q.Find(&nodes).Error; err != nil {
@@ -495,7 +495,7 @@ func (s *ShareService) view(ctx context.Context, r *db.Route) (*PortShare, error
 		sh.NodeID, sh.Port = *r.Targets[0].NodeID, r.Targets[0].TargetPort
 		var n db.Node
 		if err := s.db.WithContext(ctx).Select("name", "status").First(&n, "id = ?", sh.NodeID).Error; err == nil {
-			sh.NodeName, sh.NodeOnline = n.Name, n.Status == db.NodeOnline
+			sh.NodeName, sh.NodeOnline = n.Label(), n.Status == db.NodeOnline
 		}
 	}
 	var owner db.User

@@ -131,7 +131,7 @@ func (s *srv) handleListResources(_ context.Context, req mcp.CallToolRequest) (*
 		}
 		out := make([]MCPNode, 0, len(items))
 		for _, n := range items {
-			out = append(out, MCPNode{ID: n.ID, Name: n.Name, IP: n.TailscaleIP, Status: n.Status, Role: n.K3sRole})
+			out = append(out, MCPNode{ID: n.ID, Name: n.Label(), IP: n.TailscaleIP, Status: n.Status, Role: n.K3sRole})
 		}
 		return jsonResult(out)
 
@@ -408,7 +408,7 @@ func (s *srv) handleGetResource(_ context.Context, req mcp.CallToolRequest) (*mc
 		}
 		for _, n := range nodes {
 			if n.ID == id || n.Name == id {
-				return jsonResult(MCPNode{ID: n.ID, Name: n.Name, IP: n.TailscaleIP, Status: n.Status, Role: n.K3sRole})
+				return jsonResult(MCPNode{ID: n.ID, Name: n.Label(), IP: n.TailscaleIP, Status: n.Status, Role: n.K3sRole})
 			}
 		}
 		return mcp.NewToolResultError("node " + id + " not found"), nil

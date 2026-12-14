@@ -1,5 +1,6 @@
 import type { ApiAttentionItem, ApiNode, ApiNodeDownForecast, ApiPlacedService, ApiProject, EnvironmentLevel } from "@/lib/api"
 import type { Health, MapEdge, MapItem, Problem, ProjectGraph } from "./graph"
+import { nodeLabel } from "@/lib/api/nodes"
 
 // The workspace around its machines: the cluster's nodes, and each project
 // level as a small chip joined to the nodes its pods are on. What only this
@@ -94,7 +95,7 @@ export function buildWorkspaceGraph(input: {
       runs.set(p.level_id, r)
     }
     items.push({
-      id: n.id, kind: "node", label: n.name, sub: [role, size].filter(Boolean).join(" · "),
+      id: n.id, kind: "node", label: nodeLabel(n), sub: [role, size].filter(Boolean).join(" · "),
       health: taken ? "bad" : worst(problems, n.status === "online" ? "ok" : "bad"), problems, node: n, runs: [...runs.values()],
       parent: cluster.includes(n) ? CLUSTER : undefined, to: `/nodes/${n.id}`,
       load: load[n.id] && load[n.id].memTotal > 0
@@ -138,7 +139,8 @@ export function buildWorkspaceGraph(input: {
       const downOn = [...onNodes].filter((name) => nodeByName.get(name)?.status !== "online")
       if (downOn.length > 0) {
         const all = downOn.length === onNodes.size
-        it.problems.unshift({ severity: all ? "bad" : "warn", title: `${all ? "Waiting on" : "Partly on"} ${downOn.join(", ")}`, detail: `${downOn.join(", ")} is offline${all ? ", and everything of this level ran there" : ""}.` })
+        const names = downOn.map((name) => { const n = nodeByName.get(name); return n ? nodeLabel(n) : name }).join(", ")
+        it.problems.unshift({ severity: all ? "bad" : "warn", title: `${all ? "Waiting on" : "Partly on"} ${names}`, detail: `${names} is offline${all ? ", and everything of this level ran there" : ""}.` })
         it.health = all ? "waiting" : it.health === "bad" ? "bad" : "warn"
       }
     }

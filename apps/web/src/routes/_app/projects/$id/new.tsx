@@ -68,7 +68,7 @@ import {
   type ApiDbRoute,
 } from "@/lib/api"
 import { projectRootOf, usableForNewRoutes } from "@/lib/api/domains"
-import { nodeCapacity, nodeCardSub, schedulableNodes } from "@/lib/api/nodes"
+import { nodeCapacity, nodeCardSub, schedulableNodes, nodeLabel } from "@/lib/api/nodes"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { inputCls, Section, Field, NodeCard } from "@/components/services/form-primitives"
@@ -723,7 +723,7 @@ function ServiceForm({
               {builderNodes.map((node) => (
                 <NodeCard
                   key={node.k8s_node_name}
-                  label={node.name}
+                  label={nodeLabel(node)}
                   sub={node.tailscale_ip}
                   selected={form.builderNodeName === node.k8s_node_name}
                   onClick={() => patch({ builderNodeName: node.k8s_node_name })}
@@ -780,7 +780,7 @@ function ServiceForm({
             {workerNodes.map((node) => (
               <NodeCard
                 key={node.id}
-                label={node.name}
+                label={nodeLabel(node)}
                 sub={nodeCardSub(node)}
                 selected={form.nodeId === node.id}
                 onClick={() => patch({ nodeId: node.id })}
@@ -1208,7 +1208,7 @@ function DatabaseForm({ projectId }: { projectId: string }) {
           {workerNodes.map((node) => (
             <NodeCard
               key={node.id}
-              label={node.name}
+              label={nodeLabel(node)}
               sub={nodeCardSub(node)}
               selected={dbf.nodeId === node.id}
               onClick={() => patchDbf({ nodeId: node.id })}
@@ -1954,7 +1954,7 @@ function TCPRouteFields({ projectId }: { projectId: string }) {
               <SelectContent>
                 {onlineNodes.map((n) => (
                   <SelectItem key={n.id} value={n.id}>
-                    {n.name}
+                    {nodeLabel(n)}
                     <span className="ml-2 text-muted-foreground text-xs">{n.tailscale_ip}</span>
                   </SelectItem>
                 ))}
@@ -2211,13 +2211,13 @@ function TargetRowField({
           <Select value={row.nodeId} onValueChange={(v) => onChange({ nodeId: v ?? "" })}>
             <SelectTrigger className="w-full! h-9 text-sm bg-background border-border/60">
               <SelectValue placeholder={nodeList.length === 0 ? "No online nodes" : "Select a node…"}>
-                {nodeList.find((n) => n.id === row.nodeId)?.name}
+                {nodeLabel(nodeList.find((n) => n.id === row.nodeId) ?? { name: "" }) || undefined}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {nodeList.map((n) => (
                 <SelectItem key={n.id} value={n.id}>
-                  {n.name}
+                  {nodeLabel(n)}
                   <span className="ml-2 text-muted-foreground text-xs">{n.tailscale_ip}</span>
                 </SelectItem>
               ))}
@@ -2411,7 +2411,7 @@ function JobForm({ projectId }: { projectId: string }) {
           {workerNodes.map((node) => (
             <NodeCard
               key={node.id}
-              label={node.name}
+              label={nodeLabel(node)}
               sub={nodeCardSub(node)}
               selected={jf.nodeId === node.id}
               onClick={() => patch({ nodeId: node.id })}
@@ -2988,7 +2988,7 @@ function VolumeForm({ projectId }: { projectId: string }) {
             {workerNodes.map((node) => (
               <NodeCard
                 key={node.id}
-                label={node.name}
+                label={nodeLabel(node)}
                 sub={nodeCardSub(node)}
                 selected={nodeId === node.id}
                 onClick={() => setNodeId(node.id)}

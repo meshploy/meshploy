@@ -13,6 +13,8 @@ import { useMeshLoad } from "@/components/system/use-mesh-load"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore, useIsAdmin } from "@/store/org-store"
 import { cn } from "@/lib/utils"
+import { nodeLabel } from "@/lib/api/nodes"
+import { useNodeLabel } from "@/components/nodes/use-node-label"
 
 // The workspace around its machines: each node, and the project levels whose
 // pods are on it. It answers what depends on a machine, and, taken out as a
@@ -105,6 +107,7 @@ export function WorkspaceMap() {
 }
 
 function WhatIfBanner({ forecast, onClear }: { forecast: ApiNodeDownForecast; onClear: () => void }) {
+  const labelOf = useNodeLabel()
   const down = forecast.services.filter((f) => f.outcome === "down").length
   const moves = forecast.services.filter((f) => f.outcome === "moves").length
   const keeps = forecast.services.filter((f) => f.outcome === "keeps").length
@@ -112,7 +115,7 @@ function WhatIfBanner({ forecast, onClear }: { forecast: ApiNodeDownForecast; on
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-2.5 text-xs" data-testid="what-if-banner">
       <p className="flex items-center gap-2">
         <FlaskConical className="h-3.5 w-3.5 text-amber-300" />
-        <span className="font-medium text-amber-200">What if {forecast.node} went down</span>
+        <span className="font-medium text-amber-200">What if {labelOf(forecast.node)} went down</span>
         <span className="text-muted-foreground">
           {down} would stay down · {moves} would move · {keeps} keep running on other nodes
           {forecast.control_plane ? " · the control plane and the edge go with it: nothing is reachable from outside" : ""}
@@ -143,7 +146,7 @@ function NodeSide({ item, forecast, canWhatIf, loading, onWhatIf, onClear }: {
 
       {forecast ? <Forecast forecast={forecast} onClear={onClear} /> : canWhatIf && (
         <Button size="sm" variant="outline" className="h-7 w-full gap-1.5 text-xs" onClick={onWhatIf} disabled={runs.length === 0 || loading}>
-          <FlaskConical className="h-3 w-3" />{loading ? "Working it out…" : `What if ${n.name} went down?`}
+          <FlaskConical className="h-3 w-3" />{loading ? "Working it out…" : `What if ${nodeLabel(n)} went down?`}
         </Button>
       )}
 
@@ -168,6 +171,7 @@ function NodeSide({ item, forecast, canWhatIf, loading, onWhatIf, onClear }: {
 // What would happen to each service on the node, level by level, with the
 // way into that level's map with what would stay down taken out.
 function Forecast({ forecast, onClear }: { forecast: ApiNodeDownForecast; onClear: () => void }) {
+  const labelOf = useNodeLabel()
   const byLevel = new Map<string, typeof forecast.services>()
   for (const f of forecast.services) byLevel.set(f.service.level_id, [...(byLevel.get(f.service.level_id) ?? []), f])
   return (
@@ -193,8 +197,8 @@ function Forecast({ forecast, onClear }: { forecast: ApiNodeDownForecast; onClea
                   <span>{f.service.name}</span>
                   <span className={cn("text-right", f.outcome === "down" ? "text-red-300" : f.outcome === "moves" ? "text-amber-300" : "text-emerald-300")}>
                     {f.outcome === "down" ? `stays down: ${f.reason}`
-                      : f.outcome === "moves" ? `moves to ${f.to}`
-                      : `keeps running on ${(f.on ?? []).join(", ")}`}
+                      : f.outcome === "moves" ? `moves to ${labelOf(f.to ?? "")}`
+                      : `keeps running on ${(f.on ?? []).map(labelOf).join(", ")}`}
                   </span>
                 </li>
               ))}

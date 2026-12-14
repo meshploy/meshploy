@@ -120,7 +120,7 @@ Use a raw mesh IP directly:
 			}
 			var nodeID string
 			for _, n := range nodes {
-				if n.ID == nodeRef || n.Name == nodeRef || n.TailscaleIP == nodeRef {
+				if n.ID == nodeRef || n.Name == nodeRef || n.DisplayName == nodeRef || n.TailscaleIP == nodeRef {
 					nodeID = n.ID
 					break
 				}

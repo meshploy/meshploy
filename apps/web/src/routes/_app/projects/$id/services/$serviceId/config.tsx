@@ -38,7 +38,7 @@ import {
   type ApiVariableGroup,
   type UpdateServiceBody,
 } from "@/lib/api"
-import { nodeCapacity, nodeCardSub, schedulableNodes } from "@/lib/api/nodes"
+import { nodeCapacity, nodeCardSub, schedulableNodes, nodeLabel } from "@/lib/api/nodes"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { inputCls, Section, Field, NodeCard } from "@/components/services/form-primitives"
@@ -692,7 +692,7 @@ function SourceDeploySection({ projectId, serviceId }: { projectId: string; serv
             <div className="flex flex-wrap gap-2">
               <NodeCard label="Auto-schedule" sub="Any builder node" selected={form.builderNodeName === ""} onClick={() => patch({ builderNodeName: "" })} />
               {builderNodes.map((node) => (
-                <NodeCard key={node.k8s_node_name} label={node.name} sub={node.tailscale_ip}
+                <NodeCard key={node.k8s_node_name} label={nodeLabel(node)} sub={node.tailscale_ip}
                   selected={form.builderNodeName === node.k8s_node_name}
                   onClick={() => patch({ builderNodeName: node.k8s_node_name })} online />
               ))}
@@ -752,7 +752,7 @@ function SourceDeploySection({ projectId, serviceId }: { projectId: string; serv
           <div className="flex flex-wrap gap-2">
             <NodeCard label="Auto-schedule" sub="Let K3s decide" selected={form.nodeId === ""} onClick={() => patch({ nodeId: "" })} />
             {workerNodes.map((node) => (
-              <NodeCard key={node.id} label={node.name} sub={nodeCardSub(node)}
+              <NodeCard key={node.id} label={nodeLabel(node)} sub={nodeCardSub(node)}
                 selected={form.nodeId === node.id}
                 onClick={() => patch({ nodeId: node.id })} online />
             ))}

@@ -87,7 +87,7 @@ func (s *DomainService) NodesOnDomain(ctx context.Context, orgID uuid.UUID, doma
 			host = "headscale." + s.installDomain
 		}
 		if host == want {
-			out = append(out, ControlNode{ID: n.ID, Name: n.Name, TailscaleIP: n.TailscaleIP,
+			out = append(out, ControlNode{ID: n.ID, Name: n.Label(), TailscaleIP: n.TailscaleIP,
 				Status: string(n.Status), ControlURL: "https://" + host})
 		}
 	}

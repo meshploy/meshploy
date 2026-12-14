@@ -121,7 +121,7 @@ func (s *MeshAccessService) inputs(ctx context.Context) (MeshInputs, error) {
 		case n.MeshRole == db.MeshRoleMesh:
 			kind = MeshConnected
 		}
-		in.Nodes = append(in.Nodes, MeshNode{ID: n.ID, OrgID: n.OrganizationID, Name: n.Name, IP: n.TailscaleIP, IP6: v6[n.TailscaleIP], Kind: kind, OwnerID: n.OwnerID, Shared: shared[n.ID]})
+		in.Nodes = append(in.Nodes, MeshNode{ID: n.ID, OrgID: n.OrganizationID, Name: n.Label(), IP: n.TailscaleIP, IP6: v6[n.TailscaleIP], Kind: kind, OwnerID: n.OwnerID, Shared: shared[n.ID]})
 	}
 
 	var members []struct {

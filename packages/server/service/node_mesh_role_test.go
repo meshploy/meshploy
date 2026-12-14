@@ -33,9 +33,10 @@ func TestMeshRoleCannotBeSwitchedFromTheAPI(t *testing.T) {
 	_, err = svcs.Nodes.Update(ctx, worker.ID, service.UpdateNodeInput{MeshRole: meshdb.MeshRoleMesh})
 	assert.ErrorIs(t, err, service.ErrMeshRoleSwitch, "cluster node to mesh only")
 
-	updated, err := svcs.Nodes.Update(ctx, mesh.ID, service.UpdateNodeInput{MeshRole: meshdb.MeshRoleMesh, Name: "edge-box"})
+	updated, err := svcs.Nodes.Update(ctx, mesh.ID, service.UpdateNodeInput{MeshRole: meshdb.MeshRoleMesh, DisplayName: "edge-box"})
 	require.NoError(t, err, "keeping mesh while renaming is not a switch")
-	assert.Equal(t, "edge-box", updated.Name)
+	assert.Equal(t, "edge-box", updated.DisplayName)
+	assert.Equal(t, "10", updated.Name, "its hostname stays")
 
 	updated, err = svcs.Nodes.Update(ctx, worker.ID, service.UpdateNodeInput{MeshRole: meshdb.MeshRoleBuilder})
 	require.NoError(t, err, "cluster roles still switch")

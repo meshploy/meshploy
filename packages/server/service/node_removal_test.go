@@ -26,6 +26,8 @@ type fakeHeadscale struct {
 	peers         map[string]string // peer ID to mesh IP
 	online        map[string]bool   // peer ID to connected
 	deleted       []string
+	renamed       map[string]string // peer ID to its given name; unique across the install, as Headscale's are
+	renames       int               // rename calls received
 }
 
 func (f *fakeHeadscale) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -39,9 +41,24 @@ func (f *fakeHeadscale) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/node":
 		nodes := []map[string]any{}
 		for id, ip := range f.peers {
-			nodes = append(nodes, map[string]any{"id": id, "ipAddresses": []string{ip}, "online": f.online[id]})
+			nodes = append(nodes, map[string]any{"id": id, "ipAddresses": []string{ip}, "online": f.online[id], "givenName": f.renamed[id]})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"nodes": nodes})
+	case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/rename/"):
+		id, name, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/v1/node/"), "/rename/")
+		f.renames++
+		for other, given := range f.renamed {
+			if other != id && given == name {
+				w.WriteHeader(http.StatusInternalServerError) // as Headscale answers a name it already gave out
+				_, _ = w.Write([]byte(`{"code":2, "message":"node name is not unique: ` + name + `", "details":[]}`))
+				return
+			}
+		}
+		if f.renamed == nil {
+			f.renamed = map[string]string{}
+		}
+		f.renamed[id] = name
+		_, _ = w.Write([]byte("{}"))
 	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/node/"):
 		id := strings.TrimPrefix(r.URL.Path, "/api/v1/node/")
 		if _, ok := f.peers[id]; !ok {

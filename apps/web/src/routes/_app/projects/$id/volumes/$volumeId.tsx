@@ -29,6 +29,8 @@ import { Section, Field, inputCls, NodeCard } from "@/components/services/form-p
 import { DetailPageHeader } from "@/components/layout/detail-page-header"
 import { cn, formatRelativeTime } from "@/lib/utils"
 import { livePoll } from "@/lib/live-poll"
+import { nodeLabel } from "@/lib/api/nodes"
+import { useNodeLabel } from "@/components/nodes/use-node-label"
 
 // ─── Placement ────────────────────────────────────────────────────────────────
 
@@ -84,6 +86,7 @@ function PlacementSection({
   const boundNodeMissing =
     bound && boundNode !== "" && rawNodes.length > 0 &&
     !rawNodes.some((n) => n.k8s_node_name === boundNode || n.name === boundNode)
+  const labelOf = useNodeLabel()
 
   return (
     <Section
@@ -107,7 +110,7 @@ function PlacementSection({
           {boundNode && (
             <>
               <span className="text-muted-foreground">on</span>
-              <span className="font-mono text-foreground">{boundNode}</span>
+              <span className="font-mono text-foreground">{labelOf(boundNode)}</span>
             </>
           )}
         </div>
@@ -142,7 +145,7 @@ function PlacementSection({
           {workerNodes.map((node) => (
             <NodeCard
               key={node.id}
-              label={node.name}
+              label={nodeLabel(node)}
               sub={node.tailscale_ip}
               selected={selected === node.id}
               onClick={() => !bound && setSelected(node.id)}
@@ -153,7 +156,7 @@ function PlacementSection({
 
         {bound ? (
           <p className="text-[11px] text-muted-foreground">
-            Already provisioned{boundNode ? ` on ${boundNode}` : ""} — the location is
+            Already provisioned{boundNode ? ` on ${labelOf(boundNode)}` : ""} — the location is
             fixed. Delete and recreate the volume to move it.
           </p>
         ) : (
