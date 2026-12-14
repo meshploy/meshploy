@@ -152,24 +152,26 @@ func fromAPI(client *edge.Client, keep *saved.Dir, tcpBind string) (*Handler, *e
 
 	follower := &edge.Follower{Client: client, Parts: edge.Parts{
 		Serve: func(s *edge.Snapshot) {
+			// The pages before the routes: a host answered from the new routes
+			// already has the brand its error pages carry.
+			pages.Set(s.Pages)
 			routeCache.Serve(s.Routes)
 			forwarder.Serve(s.TCP)
 			if s.Mesh != nil {
 				mesh.Serve(s.Mesh)
 			}
-			pages.Set(s.Pages)
 			if err := keep.Save(savedPages, s.Pages); err != nil {
 				log.Printf("edge: saving the pages: %v", err)
 			}
 		},
 		Restore: func() {
-			routeCache.Restore()
-			forwarder.Restore()
-			mesh.Restore()
 			var p edge.Pages
 			if _, err := keep.Load(savedPages, &p); err == nil {
 				pages.Set(&p)
 			}
+			routeCache.Restore()
+			forwarder.Restore()
+			mesh.Restore()
 		},
 		Close: forwarder.Stop,
 	}}
