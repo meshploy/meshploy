@@ -976,7 +976,7 @@ type Node struct {
 func (n *Node) HasClusterAgent() bool { return n.ClusterAgentCert != "" }
 
 // Label is what to call the node in something a person reads.
-func (n Node) Label() string {
+func (n *Node) Label() string {
 	if n.DisplayName != "" {
 		return n.DisplayName
 	}
