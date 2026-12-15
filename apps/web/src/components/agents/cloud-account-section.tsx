@@ -2,7 +2,8 @@ import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertCircle, ArrowUpRight, Loader2 } from "lucide-react"
 import { system as systemApi } from "@/lib/api/system"
-import { ApiError, auth as authApi } from "@/lib/api"
+import { ApiError } from "@/lib/api"
+import { useMe } from "@/components/auth/use-me"
 import { useAuthStore } from "@/store/auth-store"
 import { Button } from "@/components/ui/button"
 import { Section } from "@/components/services/form-primitives"
@@ -53,8 +54,7 @@ function ManageLink({ appURL }: { appURL?: string }) {
 }
 
 function Managed({ appURL }: { appURL?: string }) {
-  const token = useAuthStore((s) => s.token)!
-  const me = useQuery({ queryKey: ["me"], queryFn: () => authApi.getMe(token), staleTime: 5 * 60 * 1000 })
+  const me = useMe()
   const email = me.data?.email
   return (
     <div className="space-y-4">

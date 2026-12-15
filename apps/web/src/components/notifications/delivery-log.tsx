@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react"
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Check, ChevronRight, Loader2, RotateCw, Send } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { SegmentedControl } from "@/components/ui/segmented-control"
+import { useMe } from "@/components/auth/use-me"
 import { useNotificationEvents } from "@/components/notifications/event-picker"
 import {
   notifications as notificationsApi,
   emailConfig as emailConfigApi,
-  auth as authApi,
   DELIVERY_PAGE,
   type ApiNotificationChannel,
   type ApiNotificationDelivery,
@@ -206,7 +206,7 @@ export function TestEmailProviderButton() {
   const orgId = useOrgStore((s) => s.currentOrg?.id)!
   const [open, setOpen] = useState(false)
   const [to, setTo] = useState("")
-  const { data: me } = useQuery({ queryKey: ["me"], queryFn: () => authApi.getMe(token), staleTime: 5 * 60 * 1000, enabled: open })
+  const { data: me } = useMe()
 
   useEffect(() => { if (open && !to && me?.email) setTo(me.email) }, [open, me?.email, to])
 
