@@ -1,0 +1,27 @@
+name: Dependency review
+
+# Vulnerable dependencies a PR adds (Go, npm, Actions), said in a comment on
+# the PR. warn-only: it never fails, so a vulnerability never holds a PR up.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-24.04
+    steps:
+      # Fails with Forbidden until the repository's dependency graph is on;
+      # that must not turn a PR red.
+      - uses: actions/dependency-review-action@v5.0.1
+        continue-on-error: true
+        with:
+          warn-only: true
+          license-check: false
+          # A fork's PR gets a read-only token and cannot comment; the job's
+          # summary still says it.
+          comment-summary-in-pr: on-failure
