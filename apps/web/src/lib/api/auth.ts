@@ -87,9 +87,10 @@ export const auth = {
       body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
     }, token),
 
-  setupTOTP: (token: string) =>
+  /** Takes the password, so a session alone cannot enrol an authenticator. */
+  setupTOTP: (password: string, token: string) =>
     apiFetch<{ otp_url: string; secret: string }>(
-      "/api/v1/me/totp/setup", { method: "POST" }, token
+      "/api/v1/me/totp/setup", { method: "POST", body: JSON.stringify({ password }) }, token
     ),
 
   enableTOTP: (code: string, token: string) =>
@@ -98,11 +99,16 @@ export const auth = {
       body: JSON.stringify({ code }),
     }, token),
 
+  /** `code` is the authenticator's, or a recovery code. */
   disableTOTP: (code: string, token: string) =>
     apiFetch<void>("/api/v1/me/totp", {
       method: "DELETE",
       body: JSON.stringify({ code }),
     }, token),
+
+  /** Every device trusted to skip the code asks for it again. */
+  forgetTrustedDevices: (token: string) =>
+    apiFetch<void>("/api/v1/me/trusted-devices", { method: "DELETE" }, token),
 
   completeRecoveryLogin: (mfaToken: string, recoveryCode: string) =>
     apiFetch<{ token: string }>("/api/v1/auth/recovery", {

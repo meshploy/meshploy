@@ -140,9 +140,10 @@ curl -H "Authorization: Bearer <token>" https://api.<your-domain>/openapi.json
 | GET | `/me` | ✓ | Get current user |
 | PATCH | `/me/password` | ✓ | Change current user password |
 | POST | `/me/recovery-codes/regenerate` | ✓ | Regenerate 2FA recovery codes (requires current TOTP code) |
-| DELETE | `/me/totp` | ✓ | Disable 2FA (requires current TOTP code) |
+| DELETE | `/me/totp` | ✓ | Disable 2FA (requires current TOTP code or a recovery code) |
+| DELETE | `/me/trusted-devices` | ✓ | Forget every device trusted to skip the 2FA code |
 | POST | `/me/totp/enable` | ✓ | Verify TOTP code and enable 2FA |
-| POST | `/me/totp/setup` | ✓ | Generate a new TOTP secret (not yet enabled) |
+| POST | `/me/totp/setup` | ✓ | Generate a new TOTP secret, not yet enabled (requires the password) |
 | GET | `/me/cli-sessions` | ✓ | Your logged-in CLIs, the most recently used first; `current` marks the one asking |
 | DELETE | `/me/cli-sessions/{id}` | ✓ | Log one of your CLIs out |
 | GET | `/me/sessions` | ✓ | Where you are signed in to the console: browser, address, last seen; `current` marks the one asking |

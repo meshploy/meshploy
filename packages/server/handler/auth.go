@@ -101,6 +101,9 @@ type ChangePasswordInput struct {
 
 type SetupTOTPInput struct {
 	hostInput
+	Body struct {
+		Password string `json:"password" minLength:"1"`
+	}
 }
 
 type SetupTOTPOutput struct {
@@ -124,7 +127,7 @@ type EnableTOTPOutput struct {
 
 type DisableTOTPInput struct {
 	Body struct {
-		Code string `json:"code" minLength:"6" maxLength:"6"`
+		Code string `json:"code" minLength:"6" maxLength:"32" doc:"The current TOTP code, or a recovery code"`
 	}
 }
 
@@ -185,11 +188,8 @@ func (h *Handler) registerAuthRoutes(api huma.API) {
 		Tags:        []string{tag},
 	}, func(ctx context.Context, in *CompleteTOTPLoginInput) (*CompleteTOTPLoginOutput, error) {
 		result, err := h.svc.Auth.CompleteTOTPLogin(ctx, in.Body.MFAToken, in.Body.Code, h.cfg.JWTSecret, in.Body.TrustDevice, in.client())
-		if errors.Is(err, svc.ErrTooManyAttempts) {
-			return nil, huma.Error429TooManyRequests(err.Error())
-		}
 		if err != nil {
-			return nil, huma.Error401Unauthorized(err.Error())
+			return nil, tooManyOr(err, huma.Error401Unauthorized)
 		}
 		out := &CompleteTOTPLoginOutput{}
 		out.Body.Token = result.Token
@@ -207,11 +207,8 @@ func (h *Handler) registerAuthRoutes(api huma.API) {
 		Tags:        []string{tag},
 	}, func(ctx context.Context, in *CompleteRecoveryLoginInput) (*CompleteTOTPLoginOutput, error) {
 		result, err := h.svc.Auth.CompleteRecoveryLogin(ctx, in.Body.MFAToken, in.Body.RecoveryCode, h.cfg.JWTSecret, in.client())
-		if errors.Is(err, svc.ErrTooManyAttempts) {
-			return nil, huma.Error429TooManyRequests(err.Error())
-		}
 		if err != nil {
-			return nil, huma.Error401Unauthorized(err.Error())
+			return nil, tooManyOr(err, huma.Error401Unauthorized)
 		}
 		out := &CompleteTOTPLoginOutput{}
 		out.Body.Token = result.Token
@@ -250,7 +247,7 @@ func (h *Handler) registerAuthRoutes(api huma.API) {
 			return nil, err
 		}
 		if err := h.svc.Auth.ChangePassword(ctx, userID, in.Body.CurrentPassword, in.Body.NewPassword, middleware.SessionFromContext(ctx)); err != nil {
-			return nil, huma.Error422UnprocessableEntity(err.Error())
+			return nil, tooManyOr(err, huma.Error422UnprocessableEntity)
 		}
 		return nil, nil
 	})
@@ -269,9 +266,9 @@ func (h *Handler) registerAuthRoutes(api huma.API) {
 			return nil, err
 		}
 		// Listed under the brand of the console it was set up in.
-		otpURL, secret, err := h.svc.Auth.SetupTOTP(ctx, userID, h.svc.Brands.ForHost(ctx, in.host).Name)
+		otpURL, secret, err := h.svc.Auth.SetupTOTP(ctx, userID, in.Body.Password, h.svc.Brands.ForHost(ctx, in.host).Name)
 		if err != nil {
-			return nil, err
+			return nil, tooManyOr(err, huma.Error422UnprocessableEntity)
 		}
 		out := &SetupTOTPOutput{}
 		out.Body.OTPURL = otpURL
@@ -293,7 +290,7 @@ func (h *Handler) registerAuthRoutes(api huma.API) {
 		}
 		codes, err := h.svc.Auth.VerifyAndEnableTOTP(ctx, userID, in.Body.Code)
 		if err != nil {
-			return nil, huma.Error400BadRequest(err.Error())
+			return nil, tooManyOr(err, huma.Error400BadRequest)
 		}
 		out := &EnableTOTPOutput{}
 		out.Body.RecoveryCodes = codes
@@ -314,7 +311,7 @@ func (h *Handler) registerAuthRoutes(api huma.API) {
 		}
 		codes, err := h.svc.Auth.RegenerateRecoveryCodes(ctx, userID, in.Body.Code)
 		if err != nil {
-			return nil, huma.Error400BadRequest(err.Error())
+			return nil, tooManyOr(err, huma.Error400BadRequest)
 		}
 		out := &RegenerateRecoveryCodesOutput{}
 		out.Body.RecoveryCodes = codes
@@ -325,7 +322,7 @@ func (h *Handler) registerAuthRoutes(api huma.API) {
 		OperationID:   "disable-totp",
 		Method:        http.MethodDelete,
 		Path:          "/api/v1/me/totp",
-		Summary:       "Disable 2FA (requires current TOTP code)",
+		Summary:       "Disable 2FA (requires current TOTP code or a recovery code)",
 		Tags:          []string{tag},
 		Security:      []map[string][]string{{"bearer": {}}},
 		DefaultStatus: http.StatusNoContent,
@@ -335,10 +332,34 @@ func (h *Handler) registerAuthRoutes(api huma.API) {
 			return nil, err
 		}
 		if err := h.svc.Auth.DisableTOTP(ctx, userID, in.Body.Code, middleware.SessionFromContext(ctx)); err != nil {
-			return nil, huma.Error400BadRequest(err.Error())
+			return nil, tooManyOr(err, huma.Error400BadRequest)
 		}
 		return &struct{}{}, nil
 	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "forget-trusted-devices",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/me/trusted-devices",
+		Summary:       "Forget every device trusted to skip the 2FA code",
+		Tags:          []string{tag},
+		Security:      []map[string][]string{{"bearer": {}}},
+		DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+		userID, err := requireUser(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return nil, h.svc.Auth.ForgetTrustedDevices(ctx, userID)
+	})
+}
+
+// tooManyOr answers 429 for one try too many, and otherwise as the route does.
+func tooManyOr(err error, otherwise func(string, ...error) huma.StatusError) error {
+	if errors.Is(err, svc.ErrTooManyAttempts) {
+		return huma.Error429TooManyRequests(err.Error())
+	}
+	return otherwise(err.Error())
 }
 
 // --- Handlers ---

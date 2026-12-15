@@ -298,6 +298,9 @@ type User struct {
 	Password    string          `json:"-"`
 	TOTPSecret  EncryptedString `gorm:"type:text"              json:"-"`
 	TOTPEnabled bool            `gorm:"not null;default:false" json:"totp_enabled"`
+	// TOTPLastStep is the 30-second step of the last authenticator code used:
+	// that code and those before it are refused.
+	TOTPLastStep int64 `gorm:"not null;default:0" json:"-"`
 	// Kind discriminates human users from agent (machine) principals.
 	Kind UserType `gorm:"type:varchar(10);not null;default:'human'" json:"kind"`
 }
