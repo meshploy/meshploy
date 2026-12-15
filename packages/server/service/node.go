@@ -134,6 +134,9 @@ func (s *NodeService) checkNodeOnlineStatus(ctx context.Context, offlineNotified
 				}
 			}
 		}
+		if known {
+			s.keepGivenName(ctx, &node, peer)
+		}
 		if !known && node.HeadscaleID == "" {
 			// Never linked to a mesh peer at all - a row registered out of band
 			// that never joined. There is no online -> offline transition here,
@@ -300,8 +303,15 @@ func (s *NodeService) meshPeer(ctx context.Context, node *db.Node) (*HeadscaleNo
 	if peer == nil {
 		return nil, nil
 	}
-	// A node row says what mesh address it has, and an admin may write any:
-	// never touch a peer another node, in any organisation, claims too.
+	if err := s.peerClaimed(ctx, node, peer); err != nil {
+		return nil, err
+	}
+	return peer, nil
+}
+
+// peerClaimed refuses a peer another node, in any organisation, claims too:
+// a node row says what mesh address it has, and an admin may write any.
+func (s *NodeService) peerClaimed(ctx context.Context, node *db.Node, peer *HeadscaleNode) error {
 	var claimed int64
 	q := s.db.WithContext(ctx).Model(&db.Node{}).Where("id <> ?", node.ID)
 	if len(peer.IPAddresses) > 0 {
@@ -310,12 +320,40 @@ func (s *NodeService) meshPeer(ctx context.Context, node *db.Node) (*HeadscaleNo
 		q = q.Where("headscale_id = ?", peer.ID)
 	}
 	if err := q.Count(&claimed).Error; err != nil {
-		return nil, err
+		return err
 	}
 	if claimed > 0 {
-		return nil, ErrMeshPeerClaimed
+		return ErrMeshPeerClaimed
 	}
-	return peer, nil
+	return nil
+}
+
+// keepGivenName gives the node's peer the name given in the console whenever
+// it carries another: a machine that joined or registered again comes back
+// under its hostname, and a rename Headscale refused is tried again next pass.
+func (s *NodeService) keepGivenName(ctx context.Context, node *db.Node, peer HeadscaleNode) {
+	if node.DisplayName == "" || peer.GivenName == node.DisplayName {
+		return
+	}
+	// The pass read the node at its start: name the peer as the node is now,
+	// so a rename made in the console meanwhile is not undone.
+	var now db.Node
+	if err := s.db.WithContext(ctx).Select("display_name").First(&now, "id = ?", node.ID).Error; err != nil ||
+		now.DisplayName == "" || now.DisplayName == peer.GivenName {
+		return
+	}
+	// A peer found by mesh address may be another machine's.
+	if !strings.EqualFold(peer.Name, node.Name) {
+		log.Printf("warning: monitor leaves peer %s named %q: its machine %q is not node %s (%q)", peer.ID, peer.GivenName, peer.Name, node.ID, node.Name)
+		return
+	}
+	if err := s.peerClaimed(ctx, node, &peer); err != nil {
+		log.Printf("warning: monitor leaves peer %s named %q: %v", peer.ID, peer.GivenName, err)
+		return
+	}
+	if err := s.headscale.RenameNode(ctx, peer.ID, now.DisplayName); err != nil {
+		log.Printf("warning: monitor rename peer %s to %q: %v", peer.ID, now.DisplayName, err)
+	}
 }
 
 func (s *NodeService) Update(ctx context.Context, nodeID uuid.UUID, in UpdateNodeInput) (*db.Node, error) {
