@@ -1,5 +1,4 @@
 import { useNavigate } from "@tanstack/react-router"
-import { useQuery } from "@tanstack/react-query"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,6 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { BookOpen, ExternalLink, LogOut, User } from "lucide-react"
+import { useMe } from "@/components/auth/use-me"
 import { auth } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
@@ -31,11 +31,7 @@ export function UserMenu() {
   const clearAuth = useAuthStore((s) => s.clearAuth)
   const resetOrg = useOrgStore((s) => s.reset)
 
-  const { data: me } = useQuery({
-    queryKey: ["me"],
-    queryFn: () => auth.getMe(token),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data: me } = useMe()
 
   function signOut() {
     // Ended on the server too, so the token stops working wherever it is;

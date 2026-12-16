@@ -113,7 +113,8 @@ func (s *ConsoleSessionService) forget(ids ...uuid.UUID) {
 	s.mu.Unlock()
 }
 
-// end revokes the sessions q selects and forgets their checks.
+// end revokes the sessions q selects, on q's own connection so that it can be
+// part of a transaction, and forgets their checks.
 func (s *ConsoleSessionService) end(ctx context.Context, q *gorm.DB) (int64, error) {
 	var ids []uuid.UUID
 	if err := liveConsoleSessions(q.WithContext(ctx).Model(&db.ConsoleSession{})).Pluck("console_sessions.id", &ids).Error; err != nil {
@@ -122,7 +123,7 @@ func (s *ConsoleSessionService) end(ctx context.Context, q *gorm.DB) (int64, err
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	res := s.db.WithContext(ctx).Model(&db.ConsoleSession{}).Where("id IN ?", ids).Update("revoked_at", time.Now())
+	res := q.Session(&gorm.Session{NewDB: true, Context: ctx}).Model(&db.ConsoleSession{}).Where("id IN ?", ids).Update("revoked_at", time.Now())
 	s.forget(ids...)
 	return res.RowsAffected, res.Error
 }
@@ -146,7 +147,12 @@ func (s *ConsoleSessionService) Revoke(ctx context.Context, userID, sid uuid.UUI
 // to end them all. Changing the password and turning two-factor sign-in off
 // call it, so a session someone else holds does not outlive either.
 func (s *ConsoleSessionService) RevokeOthers(ctx context.Context, userID, keep uuid.UUID) (int64, error) {
-	return s.end(ctx, s.db.Where("user_id = ? AND id <> ?", userID, keep))
+	return s.revokeOthers(ctx, s.db, userID, keep)
+}
+
+// revokeOthers is RevokeOthers on q, for a caller's transaction.
+func (s *ConsoleSessionService) revokeOthers(ctx context.Context, q *gorm.DB, userID, keep uuid.UUID) (int64, error) {
+	return s.end(ctx, q.Where("user_id = ? AND id <> ?", userID, keep))
 }
 
 // ConsoleSessionView is one sign-in as its owner sees it.

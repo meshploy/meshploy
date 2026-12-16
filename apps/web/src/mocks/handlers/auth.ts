@@ -18,9 +18,14 @@ export const authHandlers = [
     HttpResponse.json({ registration_open: false })
   ),
 
-  http.post("/api/v1/auth/login", () =>
-    HttpResponse.json({ token: DEMO_TOKEN, totp_required: false })
-  ),
+  // 2fa@meshploy.com is asked for a code, so that step can be seen.
+  http.post("/api/v1/auth/login", async ({ request }) => {
+    const { email } = (await request.json()) as { email: string }
+    return email === "2fa@meshploy.com"
+      ? HttpResponse.json({ totp_required: true, mfa_token: "demo-mfa" })
+      : HttpResponse.json({ token: DEMO_TOKEN, totp_required: false })
+  }),
+  http.post("/api/v1/auth/totp", () => HttpResponse.json({ token: DEMO_TOKEN })),
 
   http.get("/api/v1/me", () => HttpResponse.json(demoUser)),
 
@@ -45,6 +50,8 @@ export const authHandlers = [
   http.post("/api/v1/me/totp/enable", () =>
     HttpResponse.json({ recovery_codes: ["aaaaa-bbbbb", "ccccc-ddddd"] })
   ),
+
+  http.delete("/api/v1/me/trusted-devices", () => new HttpResponse(null, { status: 204 })),
 
   // A CLI login waiting on any code, so the approval page can be seen.
   http.get("/api/v1/cli/logins/:code", ({ params }) =>

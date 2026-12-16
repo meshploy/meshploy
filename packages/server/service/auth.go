@@ -14,6 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
+	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -179,6 +180,7 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput, jwtSecret string
 		mfaTok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 			"uid":         user.ID.String(),
 			"mfa_pending": true,
+			"pwd":         passwordMark(&user),
 			"exp":         time.Now().Add(5 * time.Minute).Unix(),
 		})
 		mfaStr, err := mfaTok.SignedString([]byte(jwtSecret))
@@ -193,6 +195,17 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput, jwtSecret string
 		return LoginResult{}, err
 	}
 	return LoginResult{Token: token}, nil
+}
+
+// errPasswordChanged is a sign-in whose password was right when it began and
+// has been changed since.
+var errPasswordChanged = errors.New("the password was changed since this sign-in began: sign in again")
+
+// passwordMark ties an MFA token to the password it was given for. The token
+// can be read by its holder, so it carries a hash of the salted hash, which
+// tells them nothing.
+func passwordMark(user *db.User) string {
+	return hashToken(user.Password)
 }
 
 // CompleteTOTPLogin validates the MFA token + TOTP code and returns a full JWT.
@@ -224,11 +237,14 @@ func (s *AuthService) CompleteTOTPLogin(ctx context.Context, mfaToken, code, jwt
 	if err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
 		return CompleteTOTPLoginResult{}, errors.New("user not found")
 	}
+	if claims["pwd"] != passwordMark(&user) {
+		return CompleteTOTPLoginResult{}, errPasswordChanged
+	}
 	if !user.TOTPEnabled || string(user.TOTPSecret) == "" {
 		return CompleteTOTPLoginResult{}, errors.New("2FA not enabled")
 	}
-	if !totp.Validate(code, string(user.TOTPSecret)) {
-		return CompleteTOTPLoginResult{}, errors.New("invalid code")
+	if err := s.useTOTPCode(ctx, &user, code); err != nil {
+		return CompleteTOTPLoginResult{}, err
 	}
 
 	fullToken, err := s.signIn(ctx, userID, client, jwtSecret)
@@ -281,24 +297,99 @@ func hashToken(raw string) string {
 
 // ChangePassword verifies the current password and updates it to the new one,
 // and ends every other console session of the person: whoever else signed in
-// with the old password is signed out. keep is the session making the change.
+// with the old password is signed out, and no device skips the second factor
+// any more. keep is the session making the change.
 func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, currentPassword, newPassword string, keep uuid.UUID) error {
 	var user db.User
 	if err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
 		return err
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(currentPassword)); err != nil {
-		return errors.New("current password is incorrect")
+	if err := checkPassword(&user, currentPassword); err != nil {
+		return err
 	}
 	hashed, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
-	if err := s.db.WithContext(ctx).Model(&user).Update("password", string(hashed)).Error; err != nil {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&user).Update("password", string(hashed)).Error; err != nil {
+			return err
+		}
+		if err := forgetTrustedDevices(tx, userID); err != nil {
+			return err
+		}
+		_, err := s.sessions.revokeOthers(ctx, tx, userID, keep)
 		return err
+	})
+}
+
+// checkPassword asks a signed-in person for their password again.
+func checkPassword(user *db.User, password string) error {
+	if user.Password == "" {
+		return ErrNoPassword
 	}
-	_, err = s.sessions.RevokeOthers(ctx, userID, keep)
-	return err
+	if !sessionPasswordAttempts.Allow(user.ID.String()) {
+		return ErrTooManyAttempts
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password)); err != nil {
+		return errors.New("current password is incorrect")
+	}
+	return nil
+}
+
+// ForgetTrustedDevices makes every device of the person ask for the second
+// factor again at its next sign-in.
+func (s *AuthService) ForgetTrustedDevices(ctx context.Context, userID uuid.UUID) error {
+	return forgetTrustedDevices(s.db.WithContext(ctx), userID)
+}
+
+func forgetTrustedDevices(q *gorm.DB, userID uuid.UUID) error {
+	return q.Where("user_id = ?", userID).Delete(&db.TrustedDevice{}).Error
+}
+
+// useTOTPCode accepts an authenticator code once: one already used, or older
+// than the last used, is refused, though its time has not run out. Of two
+// attempts at once, one wins.
+func (s *AuthService) useTOTPCode(ctx context.Context, user *db.User, code string) error {
+	const period = 30
+	step := time.Now().Unix() / period
+	// One step either side, for a clock a little off.
+	for _, at := range []int64{step - 1, step, step + 1} {
+		ok, err := totp.ValidateCustom(code, string(user.TOTPSecret), time.Unix(at*period, 0), totp.ValidateOpts{
+			Period: period, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1,
+		})
+		if err != nil || !ok {
+			continue
+		}
+		res := s.db.WithContext(ctx).Model(&db.User{}).
+			Where("id = ? AND totp_last_step < ?", user.ID, at).
+			Update("totp_last_step", at)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrCodeUsed
+		}
+		return nil
+	}
+	return errors.New("invalid code")
+}
+
+// useRecoveryCode spends one of the person's recovery codes. Of two attempts
+// at once, one wins.
+func (s *AuthService) useRecoveryCode(ctx context.Context, userID uuid.UUID, rawCode string) error {
+	// Normalize: strip dashes, lowercase - matches how they were hashed at generation.
+	normalized := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(rawCode)), "-", "")
+	res := s.db.WithContext(ctx).Model(&db.RecoveryCode{}).
+		Where("user_id = ? AND code_hash = ? AND used_at IS NULL", userID, hashToken(normalized)).
+		Update("used_at", time.Now())
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errors.New("invalid or already used recovery code")
+	}
+	return nil
 }
 
 // GetMe returns the current user by ID.
@@ -314,13 +405,19 @@ func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID) (*db.User, er
 // returns the otpauth:// URL (for QR code) and the raw base32 secret.
 // issuer is the name the authenticator app lists it under, which it keeps.
 // Returns an error if 2FA is already enabled - user must disable first.
-func (s *AuthService) SetupTOTP(ctx context.Context, userID uuid.UUID, issuer string) (otpURL, secret string, err error) {
+// It takes the password: with a session alone, someone else could enrol their
+// own authenticator and lock the person out.
+func (s *AuthService) SetupTOTP(ctx context.Context, userID uuid.UUID, password, issuer string) (otpURL, secret string, err error) {
 	var user db.User
 	if err = s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
 		return
 	}
 	if user.TOTPEnabled {
 		err = errors.New("2FA is already enabled — disable it first before re-enrolling")
+		return
+	}
+
+	if err = checkPassword(&user, password); err != nil {
 		return
 	}
 
@@ -333,7 +430,10 @@ func (s *AuthService) SetupTOTP(ctx context.Context, userID uuid.UUID, issuer st
 	}
 
 	secret = key.Secret()
-	if err = s.db.WithContext(ctx).Model(&user).Update("totp_secret", db.EncryptedString(secret)).Error; err != nil {
+	if err = s.db.WithContext(ctx).Model(&user).Updates(map[string]any{
+		"totp_secret":    db.EncryptedString(secret),
+		"totp_last_step": 0,
+	}).Error; err != nil {
 		return
 	}
 
@@ -348,11 +448,17 @@ func (s *AuthService) VerifyAndEnableTOTP(ctx context.Context, userID uuid.UUID,
 	if err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
 		return nil, err
 	}
+	if user.TOTPEnabled {
+		return nil, errors.New("2FA is already enabled")
+	}
 	if string(user.TOTPSecret) == "" {
 		return nil, errors.New("run /me/totp/setup first")
 	}
-	if !totp.Validate(code, string(user.TOTPSecret)) {
-		return nil, errors.New("invalid code")
+	if !sessionCodeAttempts.Allow(userID.String()) {
+		return nil, ErrTooManyAttempts
+	}
+	if err := s.useTOTPCode(ctx, &user, code); err != nil {
+		return nil, err
 	}
 
 	raw, hashes, err := generateRecoveryCodes(8)
@@ -362,6 +468,10 @@ func (s *AuthService) VerifyAndEnableTOTP(ctx context.Context, userID uuid.UUID,
 
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&user).Update("totp_enabled", true).Error; err != nil {
+			return err
+		}
+		// Those an earlier version kept when two-factor was turned off.
+		if err := forgetTrustedDevices(tx, userID); err != nil {
 			return err
 		}
 		if err := tx.Where("user_id = ?", userID).Delete(&db.RecoveryCode{}).Error; err != nil {
@@ -380,7 +490,9 @@ func (s *AuthService) VerifyAndEnableTOTP(ctx context.Context, userID uuid.UUID,
 	return raw, nil
 }
 
-// DisableTOTP verifies the current TOTP code and clears all 2FA data including recovery codes.
+// DisableTOTP clears all 2FA data, recovery codes and trusted devices included.
+// code is the current TOTP code, or a recovery code for someone whose
+// authenticator is gone.
 //
 // Every other console session of the person ends with it: a second factor
 // taken away should not leave sessions it was meant to guard. keep is the
@@ -393,22 +505,34 @@ func (s *AuthService) DisableTOTP(ctx context.Context, userID uuid.UUID, code st
 	if !user.TOTPEnabled {
 		return errors.New("2FA is not enabled")
 	}
-	if !totp.Validate(code, string(user.TOTPSecret)) {
-		return errors.New("invalid code")
+	if !sessionCodeAttempts.Allow(userID.String()) {
+		return ErrTooManyAttempts
 	}
-	if err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var err error
+	if len(code) == 6 {
+		err = s.useTOTPCode(ctx, &user, code)
+	} else {
+		err = s.useRecoveryCode(ctx, userID, code)
+	}
+	if err != nil {
+		return err
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&user).Updates(map[string]any{
 			"totp_enabled": false,
 			"totp_secret":  "",
 		}).Error; err != nil {
 			return err
 		}
-		return tx.Where("user_id = ?", userID).Delete(&db.RecoveryCode{}).Error
-	}); err != nil {
+		if err := forgetTrustedDevices(tx, userID); err != nil {
+			return err
+		}
+		if err := tx.Where("user_id = ?", userID).Delete(&db.RecoveryCode{}).Error; err != nil {
+			return err
+		}
+		_, err := s.sessions.revokeOthers(ctx, tx, userID, keep)
 		return err
-	}
-	_, err := s.sessions.RevokeOthers(ctx, userID, keep)
-	return err
+	})
 }
 
 // CompleteRecoveryLogin validates an MFA token + recovery code and returns a full JWT.
@@ -436,20 +560,14 @@ func (s *AuthService) CompleteRecoveryLogin(ctx context.Context, mfaToken, rawCo
 		return CompleteTOTPLoginResult{}, ErrTooManyAttempts
 	}
 
-	// Normalize: strip dash, lowercase - matches how they were hashed at generation.
-	normalized := strings.ReplaceAll(strings.ToLower(rawCode), "-", "")
-	h := sha256.Sum256([]byte(normalized))
-	hash := hex.EncodeToString(h[:])
-
-	var rc db.RecoveryCode
-	if err := s.db.WithContext(ctx).Where(
-		"user_id = ? AND code_hash = ? AND used_at IS NULL", userID, hash,
-	).First(&rc).Error; err != nil {
-		return CompleteTOTPLoginResult{}, errors.New("invalid or already used recovery code")
+	var user db.User
+	if err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
+		return CompleteTOTPLoginResult{}, errors.New("user not found")
 	}
-
-	now := time.Now()
-	if err := s.db.WithContext(ctx).Model(&rc).Update("used_at", &now).Error; err != nil {
+	if claims["pwd"] != passwordMark(&user) {
+		return CompleteTOTPLoginResult{}, errPasswordChanged
+	}
+	if err := s.useRecoveryCode(ctx, userID, rawCode); err != nil {
 		return CompleteTOTPLoginResult{}, err
 	}
 
@@ -470,8 +588,11 @@ func (s *AuthService) RegenerateRecoveryCodes(ctx context.Context, userID uuid.U
 	if !user.TOTPEnabled {
 		return nil, errors.New("2FA is not enabled")
 	}
-	if !totp.Validate(totpCode, string(user.TOTPSecret)) {
-		return nil, errors.New("invalid code")
+	if !sessionCodeAttempts.Allow(userID.String()) {
+		return nil, ErrTooManyAttempts
+	}
+	if err := s.useTOTPCode(ctx, &user, totpCode); err != nil {
+		return nil, err
 	}
 
 	raw, hashes, err := generateRecoveryCodes(8)
@@ -497,17 +618,16 @@ func (s *AuthService) RegenerateRecoveryCodes(ctx context.Context, userID uuid.U
 }
 
 // generateRecoveryCodes generates n one-time recovery codes.
-// Returns raw codes (format: xxxxx-xxxxx) and their SHA-256 hashes for storage.
+// Returns raw codes (format: xxxxx-xxxxx-xxxxx-xxxxx) and their SHA-256 hashes for storage.
 func generateRecoveryCodes(n int) (raw []string, hashes []string, err error) {
 	for range n {
-		b := make([]byte, 5)
+		b := make([]byte, 10)
 		if _, err = rand.Read(b); err != nil {
 			return
 		}
 		code := hex.EncodeToString(b)
-		raw = append(raw, code[:5]+"-"+code[5:])
-		h := sha256.Sum256([]byte(code))
-		hashes = append(hashes, hex.EncodeToString(h[:]))
+		raw = append(raw, code[:5]+"-"+code[5:10]+"-"+code[10:15]+"-"+code[15:])
+		hashes = append(hashes, hashToken(code))
 	}
 	return
 }

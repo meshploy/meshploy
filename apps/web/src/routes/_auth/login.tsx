@@ -32,7 +32,7 @@ function LoginPage() {
   // TOTP step state
   const [mfaToken, setMfaToken] = useState<string | null>(null)
   const [totpCode, setTotpCode] = useState("")
-  const [trustDevice, setTrustDevice] = useState(true)
+  const [trustDevice, setTrustDevice] = useState(false)
   const [useRecovery, setUseRecovery] = useState(false)
   const [recoveryCode, setRecoveryCode] = useState("")
 
@@ -46,6 +46,8 @@ function LoginPage() {
     else navigate({ to: "/" })
   }
 
+  const showError = (err: Error) => setError(err instanceof ApiError ? err.detail : "Something went wrong")
+
   const loginMutation = useMutation({
     mutationFn: () => auth.login(email, password),
     onSuccess: async (result) => {
@@ -56,19 +58,19 @@ function LoginPage() {
       }
       await finalize(result.token!)
     },
-    onError: (err) => setError(err instanceof ApiError ? err.detail : "Something went wrong"),
+    onError: showError,
   })
 
   const totpMutation = useMutation({
     mutationFn: () => auth.completeTOTPLogin(mfaToken!, totpCode, trustDevice),
     onSuccess: async (result) => { await finalize(result.token) },
-    onError: () => setError("Invalid code — try again"),
+    onError: showError,
   })
 
   const recoveryMutation = useMutation({
     mutationFn: () => auth.completeRecoveryLogin(mfaToken!, recoveryCode),
     onSuccess: async (result) => { await finalize(result.token) },
-    onError: () => setError("Invalid or already used recovery code"),
+    onError: showError,
   })
 
   if (mfaToken) {
@@ -89,7 +91,7 @@ function LoginPage() {
             <input
               type="text"
               autoComplete="off"
-              placeholder="xxxxx-xxxxx"
+              placeholder="xxxxx-xxxxx-…"
               value={recoveryCode}
               onChange={(e) => setRecoveryCode(e.target.value.toLowerCase())}
               onKeyDown={(e) => { if (e.key === "Enter" && recoveryCode.length > 0) recoveryMutation.mutate() }}

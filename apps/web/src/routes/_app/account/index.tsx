@@ -1,14 +1,16 @@
 import { SettingsWorkspace } from "@/components/layout/settings-workspace"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Copy, Loader2, RefreshCw, ShieldCheck, ShieldOff, X } from "lucide-react"
 import QRCode from "qrcode"
 import { Button } from "@/components/ui/button"
 import { auth as authApi } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { Section, Field, inputCls } from "@/components/services/form-primitives"
+import { PasswordInput } from "@/components/forms/password-input"
 import { cn } from "@/lib/utils"
+import { useMe } from "@/components/auth/use-me"
 import { ConsoleSessions } from "@/components/auth/connected-sessions"
 
 export const Route = createFileRoute("/_app/account/")({
@@ -41,13 +43,7 @@ function AccountPage() {
 }
 
 function ProfileSection() {
-  const token = useAuthStore((s) => s.token)!
-
-  const { data: me, isLoading } = useQuery({
-    queryKey: ["me"],
-    queryFn: () => authApi.getMe(token),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data: me, isLoading } = useMe()
 
   return (
     <Section title="Profile" subtitle="Your identity on this platform">
@@ -74,6 +70,7 @@ function PasswordSection() {
   const [confirm, setConfirm] = useState("")
   const [success, setSuccess] = useState(false)
   const qc = useQueryClient()
+  const { data: me } = useMe()
 
   const changeMut = useMutation({
     mutationFn: () => authApi.changePassword(current, next, token),
@@ -126,6 +123,11 @@ function PasswordSection() {
             />
           </Field>
         </div>
+        {me?.totp_enabled && (
+          <p className="text-xs text-muted-foreground">
+            Your trusted devices will ask for a two-factor code again. Have your authenticator app or a recovery code at hand.
+          </p>
+        )}
         {mismatch && <p className="text-xs text-destructive">Passwords don't match</p>}
         {changeMut.isError && (
           <p className="text-xs text-destructive">{(changeMut.error as Error).message}</p>
@@ -144,29 +146,29 @@ function TwoFactorSection() {
   const token = useAuthStore((s) => s.token)!
   const qc = useQueryClient()
 
-  type Step = "idle" | "verify" | "codes" | "disable" | "regenerate"
+  type Step = "idle" | "password" | "verify" | "codes" | "disable" | "regenerate" | "forget"
   const [step, setStep] = useState<Step>("idle")
   const [qrDataUrl, setQrDataUrl] = useState("")
   const [secret, setSecret] = useState("")
   const [code, setCode] = useState("")
+  const [password, setPassword] = useState("")
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const { data: me, isLoading } = useQuery({
-    queryKey: ["me"],
-    queryFn: () => authApi.getMe(token),
-    staleTime: 5 * 60 * 1000,
-  })
+  const { data: me, isLoading } = useMe()
+
+  const showError = (err: Error) => setError(err.message)
 
   const setupMut = useMutation({
-    mutationFn: () => authApi.setupTOTP(token),
+    mutationFn: () => authApi.setupTOTP(password, token),
     onSuccess: async (data) => {
       const url = await QRCode.toDataURL(data.otp_url, { width: 180, margin: 1 })
       setQrDataUrl(url)
       setSecret(data.secret)
       setStep("verify")
     },
+    onError: showError,
   })
 
   const enableMut = useMutation({
@@ -176,7 +178,7 @@ function TwoFactorSection() {
       setRecoveryCodes(data.recovery_codes)
       setStep("codes")
     },
-    onError: () => setError("Invalid code — try again"),
+    onError: showError,
   })
 
   const disableMut = useMutation({
@@ -186,7 +188,7 @@ function TwoFactorSection() {
       qc.invalidateQueries({ queryKey: ["console-sessions"] })
       setStep("idle")
     },
-    onError: () => setError("Invalid code — try again"),
+    onError: showError,
   })
 
   const regenMut = useMutation({
@@ -195,10 +197,16 @@ function TwoFactorSection() {
       setRecoveryCodes(data.recovery_codes)
       setStep("codes")
     },
-    onError: () => setError("Invalid code — try again"),
+    onError: showError,
   })
 
-  useEffect(() => { setCode(""); setError(null) }, [step])
+  const forgetMut = useMutation({
+    mutationFn: () => authApi.forgetTrustedDevices(token),
+    onSuccess: () => setStep("idle"),
+    onError: showError,
+  })
+
+  useEffect(() => { setCode(""); setPassword(""); setError(null) }, [step])
 
   function copyAll() {
     navigator.clipboard.writeText(recoveryCodes.join("\n"))
@@ -235,20 +243,67 @@ function TwoFactorSection() {
                 <X className="h-3 w-3" /> Disable
               </Button>
             ) : (
-              <Button size="sm" variant="outline" className="gap-1.5 h-7 text-xs" onClick={() => setupMut.mutate()}>
-                {setupMut.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShieldCheck className="h-3 w-3" />}
+              <Button size="sm" variant="outline" className="gap-1.5 h-7 text-xs" onClick={() => setStep("password")}>
+                <ShieldCheck className="h-3 w-3" />
                 Enable 2FA
               </Button>
             )}
           </div>
           {enabled && (
-            <button
-              onClick={() => setStep("regenerate")}
-              className="text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors"
-            >
-              Regenerate recovery codes
-            </button>
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => setStep("regenerate")}
+                className="text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors"
+              >
+                Regenerate recovery codes
+              </button>
+              <button
+                onClick={() => setStep("forget")}
+                className="text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors"
+              >
+                Forget trusted devices
+              </button>
+            </div>
           )}
+        </div>
+      )}
+
+      {step === "password" && (
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setupMut.mutate() }}>
+          <Field label="Confirm your password" required>
+            <PasswordInput
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className={inputCls}
+              autoComplete="current-password"
+              aria-label="Confirm your password"
+              autoFocus
+            />
+          </Field>
+          {error && <p className="text-xs text-destructive">{error}</p>}
+          <div className="flex items-center gap-2">
+            <Button size="sm" type="submit" disabled={password.length === 0 || setupMut.isPending}>
+              {setupMut.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
+              Continue
+            </Button>
+            <Button size="sm" type="button" variant="ghost" onClick={() => setStep("idle")}>Cancel</Button>
+          </div>
+        </form>
+      )}
+
+      {step === "forget" && (
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Every device you trusted will ask for a two-factor code at its next sign-in. Have your authenticator app or a recovery code at hand.
+          </p>
+          {error && <p className="text-xs text-destructive">{error}</p>}
+          <div className="flex items-center gap-2">
+            <Button size="sm" onClick={() => forgetMut.mutate()} disabled={forgetMut.isPending}>
+              {forgetMut.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
+              Forget devices
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setStep("idle")}>Cancel</Button>
+          </div>
         </div>
       )}
 
@@ -299,7 +354,7 @@ function TwoFactorSection() {
               Store them somewhere safe. Each code can only be used once. These won't be shown again.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid sm:grid-cols-2 gap-1.5">
             {recoveryCodes.map((c) => (
               <code key={c} className="text-xs font-mono bg-muted/30 border border-border/40 rounded px-2.5 py-1.5 text-foreground/80 tracking-wider">
                 {c}
@@ -318,19 +373,21 @@ function TwoFactorSection() {
 
       {step === "disable" && (
         <div className="space-y-3">
-          <p className="text-xs text-muted-foreground">Enter your current authenticator code to confirm disabling 2FA.</p>
+          <p className="text-xs text-muted-foreground">Enter your current authenticator code, or a recovery code if you lost your authenticator, to confirm disabling 2FA.</p>
           <input
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))}
             placeholder="000000"
-            className={cn(inputCls, "font-mono tracking-widest text-center w-32")}
-            maxLength={6}
+            aria-label="Authenticator or recovery code"
+            autoComplete="one-time-code"
+            className={cn(inputCls, "font-mono text-center w-64")}
+            maxLength={32}
             autoFocus
-            onKeyDown={(e) => { if (e.key === "Enter" && code.length === 6) disableMut.mutate() }}
+            onKeyDown={(e) => { if (e.key === "Enter" && code.length >= 6) disableMut.mutate() }}
           />
           {error && <p className="text-xs text-destructive">{error}</p>}
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="destructive" onClick={() => disableMut.mutate()} disabled={code.length !== 6 || disableMut.isPending}>
+            <Button size="sm" variant="destructive" onClick={() => disableMut.mutate()} disabled={code.length < 6 || disableMut.isPending}>
               {disableMut.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
               Confirm Disable
             </Button>

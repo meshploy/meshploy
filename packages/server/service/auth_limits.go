@@ -15,6 +15,13 @@ import (
 // machines get past a limit by origin alone.
 var ErrTooManyAttempts = errors.New("too many attempts: wait a minute and try again")
 
+// ErrCodeUsed is a right authenticator code that was already used.
+var ErrCodeUsed = errors.New("this code was already used: wait for the next one")
+
+// ErrNoPassword is an account that only signs in some other way, such as by a
+// one-time link, asked for a password it does not have.
+var ErrNoPassword = errors.New("this account has no password: changing it, or turning two-factor on, needs one")
+
 // attempts allows a few tries at once per key, then one a minute.
 type attempts struct {
 	mu    sync.Mutex
@@ -62,4 +69,9 @@ var (
 	// code or a recovery code), then one a minute. A six-digit code is a
 	// million guesses; five a minute make it out of reach.
 	codeAttempts = newAttempts(time.Minute, 5)
+	// The same two, asked again of someone signed in. Counted apart from
+	// signing in, so a session in the wrong hands cannot use up the tries its
+	// person needs to sign in and end it.
+	sessionPasswordAttempts = newAttempts(time.Minute, 10)
+	sessionCodeAttempts     = newAttempts(time.Minute, 5)
 )
