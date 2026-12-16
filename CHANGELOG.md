@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.30.0](https://github.com/meshploy/meshploy/compare/v0.29.0...v0.30.0) (2026-12-16)
+
+
+### Features
+
+* **desktop:** join this computer to a space on shared servers ([530e4af](https://github.com/meshploy/meshploy/commit/530e4afdff4a2fe02aad3ba586b67369dd9d2609))
+* **mesh:** a pool keeps machines and pods apart ([833d546](https://github.com/meshploy/meshploy/commit/833d546e871755c10995cc84e14e65cd37b12f54))
+* **mesh:** the gateway's own relay, one setting ([5ffcccb](https://github.com/meshploy/meshploy/commit/5ffcccb759b3fd172fc2a151ad9b49152d3e37ce))
+* **nodes:** a member joins their own computer to a project ([44ae752](https://github.com/meshploy/meshploy/commit/44ae7528ef53fe6ce4da89c47b1a80e1d0289bce))
+* **nodes:** give a node a name, which MagicDNS follows ([fb0af02](https://github.com/meshploy/meshploy/commit/fb0af020d34cf88595194f029051e3f61ff1bd31))
+* **share:** a share from a space's computer belongs to that space ([714e948](https://github.com/meshploy/meshploy/commit/714e948512da95912c717cf7d7dc74aa0530acd9))
+
+
+### Bug Fixes
+
+* **api:** a schema link for a node's register response ([885589c](https://github.com/meshploy/meshploy/commit/885589c51ede6211ef11a9e386f6cbf7f2b7ae69))
+* **api:** schema links for runner pools and provisioning tokens ([a026fac](https://github.com/meshploy/meshploy/commit/a026fac0137c17d317b4bbfcfb5459e23d581826))
+* **auth:** close the gaps around two-factor sign-in ([d9c8e94](https://github.com/meshploy/meshploy/commit/d9c8e94be3e9c8e0b49e4a1d1a41d5e9103143ee))
+* **deps:** security updates for Go and its libraries ([965169b](https://github.com/meshploy/meshploy/commit/965169bc901e9eb64855169ef8f11509edeb084a))
+* **deps:** security updates for the console and docs packages ([d0ddc9c](https://github.com/meshploy/meshploy/commit/d0ddc9ceef3339f9e0482008837fee58066d7548))
+* **desktop:** build with the same Go version as the rest ([4235f47](https://github.com/meshploy/meshploy/commit/4235f473670fdefdcdccf32b307135786cfb06cb))
+* **nodes:** the monitor keeps a node's given name on the mesh ([3d5b4e3](https://github.com/meshploy/meshploy/commit/3d5b4e3b5ec75d1f9879537c7a4baa3765e8424f))
+* **org:** an admin could evict the owner or take over an account ([d9cda78](https://github.com/meshploy/meshploy/commit/d9cda7874de702b43b0d34e5ea5e9b3fdeac7288))
+* **org:** one membership per person, and the owner always stays ([cc784d8](https://github.com/meshploy/meshploy/commit/cc784d86052e69bbe9cdeee71c820c1e39b6eda6))
+* **proxy:** set an edge's error pages before its routes ([7773fa5](https://github.com/meshploy/meshploy/commit/7773fa5e16e092181dfe4f32b2f336777e3f7c1e))
+
 ## [0.29.0](https://github.com/meshploy/meshploy/compare/v0.28.0...v0.29.0) (2026-12-05)
 
 
