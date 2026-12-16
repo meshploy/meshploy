@@ -7,7 +7,7 @@
 #     sh -c 'build/linux/package.sh && build/linux/appimage.sh'
 FROM docker.io/library/ubuntu:22.04
 
-ARG GO_VERSION=1.26.0
+ARG GO_VERSION=1.26.12
 ARG NODE_MAJOR=22
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
