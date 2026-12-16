@@ -470,6 +470,9 @@ func (h *Handler) AddMember(ctx context.Context, input *AddMemberInput) (*AddMem
 	if errors.Is(err, svc.ErrLimitReached) {
 		return nil, huma.Error403Forbidden(err.Error())
 	}
+	if errors.Is(err, svc.ErrAlreadyMember) {
+		return nil, huma.Error409Conflict(err.Error())
+	}
 	if err != nil {
 		return nil, notFound(err)
 	}

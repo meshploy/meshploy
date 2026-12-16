@@ -212,7 +212,7 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | GET | `/orgs/{orgId}/invitations` | ✓ | List pending invitations |
 | POST | `/orgs/{orgId}/invitations` | ✓ | Create an invite link for a new member |
 | GET | `/orgs/{orgId}/members` | ✓ | List organization members |
-| POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization |
+| POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization. 409 for one who is already in it |
 | PATCH | `/orgs/{orgId}/members/{userId}` | ✓ | Update a member's role |
 | DELETE | `/orgs/{orgId}/members/{userId}` | ✓ | Remove a member from an organization |
 

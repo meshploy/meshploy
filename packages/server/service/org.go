@@ -20,6 +20,10 @@ import (
 // invitation.
 var ErrSingleOrganization = errors.New("this server already has its organization; Community runs one organization per server")
 
+// ErrAlreadyMember is adding someone who is here already: a second membership
+// would give them a second role, and which one counts would be chance.
+var ErrAlreadyMember = errors.New("this person is already a member of this organization")
+
 type OrgService struct {
 	db *gorm.DB
 	// limits is PEOPLE_LIMIT: how many people an org may have.
@@ -131,6 +135,13 @@ func (s *OrgService) AddMember(ctx context.Context, orgID uuid.UUID, in AddMembe
 	var user db.User
 	if err := s.db.WithContext(ctx).Where("email = ?", in.Email).First(&user).Error; err != nil {
 		return nil, err
+	}
+	var n int64
+	if err := s.db.WithContext(ctx).Model(&db.OrganizationMember{}).Where("organization_id = ? AND user_id = ?", orgID, user.ID).Count(&n).Error; err != nil {
+		return nil, err
+	}
+	if n > 0 {
+		return nil, ErrAlreadyMember
 	}
 	member := &db.OrganizationMember{
 		OrganizationID: orgID,
@@ -258,12 +269,17 @@ var ErrInvitationAccountExists = errors.New("an account with this email already 
 // sent to another address.
 var ErrInvitationNotYours = errors.New("this invitation was sent to another email address")
 
+// accountTaken is an account someone uses, which accepting an invitation must
+// never complete: it has a password, or it belongs to an organization, whose
+// member signs in some other way, such as by a one-time link.
+const accountTaken = "(password <> '' OR EXISTS (SELECT 1 FROM organization_members m WHERE m.user_id = users.id))"
+
 // InvitationAccountExists says whether the invited address has an account
-// that can sign in, so the invitation page offers signing in rather than a
-// new one. An account with no password cannot: accepting completes it.
+// someone uses, so the invitation page offers signing in rather than a new
+// one. Accepting completes any other.
 func (s *OrgService) InvitationAccountExists(ctx context.Context, email string) bool {
 	var n int64
-	s.db.WithContext(ctx).Model(&db.User{}).Where("LOWER(email) = LOWER(?) AND email <> '' AND password <> ''", email).Count(&n)
+	s.db.WithContext(ctx).Model(&db.User{}).Where("LOWER(email) = LOWER(?) AND email <> '' AND "+accountTaken, email).Count(&n)
 	return n > 0
 }
 
@@ -293,7 +309,13 @@ func (s *OrgService) AcceptInvitation(ctx context.Context, token, username, pass
 		if err := tx.Limit(1).Find(&existing, "LOWER(email) = LOWER(?) AND email <> ''", inv.Email).Error; err != nil {
 			return err
 		}
+		var taken int64
+		if err := tx.Model(&db.User{}).Where("id = ? AND "+accountTaken, existing.ID).Count(&taken).Error; err != nil {
+			return err
+		}
 		switch {
+		case taken > 0:
+			return ErrInvitationAccountExists
 		case existing.ID == uuid.Nil:
 			user = db.User{
 				Username: username,
@@ -303,7 +325,7 @@ func (s *OrgService) AcceptInvitation(ctx context.Context, token, username, pass
 			if err := tx.Create(&user).Error; err != nil {
 				return err
 			}
-		case existing.Password == "" && existing.Kind != db.UserAgent:
+		case existing.Kind != db.UserAgent:
 			if err := tx.Model(&existing).Updates(map[string]any{
 				"username": username, "password": string(hashed), "kind": db.UserHuman,
 			}).Error; err != nil {
