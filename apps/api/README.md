@@ -211,10 +211,11 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | DELETE | `/orgs/{orgId}` | ✓ | Delete an organization (owner only) |
 | GET | `/orgs/{orgId}/invitations` | ✓ | List pending invitations |
 | POST | `/orgs/{orgId}/invitations` | ✓ | Create an invite link for a new member |
-| GET | `/orgs/{orgId}/members` | ✓ | List organization members |
+| GET | `/orgs/{orgId}/members` | ✓ | List organization members. Owners and admins also get `totp_enabled`, except for someone who is in another organization too |
 | POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization. 409 for one who is already in it |
 | PATCH | `/orgs/{orgId}/members/{userId}` | ✓ | Update a member's role |
 | DELETE | `/orgs/{orgId}/members/{userId}` | ✓ | Remove a member from an organization |
+| POST | `/orgs/{orgId}/members/{userId}/reset-totp` | ✓ admin | Turn off the 2FA of a member who lost it, with the caller's own `password` and TOTP `code`, so the caller needs 2FA on (403 otherwise): the owner for anyone else, an admin for a plain member, never an agent. Signs them out of the console. Refused (409) while they also belong to another organisation |
 
 ### Permissions
 

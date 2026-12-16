@@ -159,7 +159,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		nodes.apiPort = c.APIPort
 	}
 	sessions := &ConsoleSessionService{db: db}
-	auth := &AuthService{db: db, sessions: sessions}
+	auth := &AuthService{db: db, sessions: sessions, notif: notif}
 	if c != nil {
 		auth.setupToken = c.SetupToken
 	}

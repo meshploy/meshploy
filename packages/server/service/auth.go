@@ -31,6 +31,7 @@ var (
 type AuthService struct {
 	db                  *gorm.DB
 	sessions            *ConsoleSessionService
+	notif               *NotificationService
 	onFirstRegistration func(ctx context.Context, orgID uuid.UUID)
 
 	// setupToken, when set, must be presented to claim a server that has no
@@ -517,8 +518,14 @@ func (s *AuthService) DisableTOTP(ctx context.Context, userID uuid.UUID, code st
 	if err != nil {
 		return err
 	}
+	return s.clearTOTP(ctx, userID, keep)
+}
+
+// clearTOTP turns two-factor off and drops all that went with it: recovery
+// codes, trusted devices, and every console session but keep.
+func (s *AuthService) clearTOTP(ctx context.Context, userID, keep uuid.UUID) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&user).Updates(map[string]any{
+		if err := tx.Model(&db.User{}).Where("id = ?", userID).Updates(map[string]any{
 			"totp_enabled": false,
 			"totp_secret":  "",
 		}).Error; err != nil {

@@ -514,6 +514,7 @@ var eventCatalogue = []EventDef{
 	{"restore_check.failed", "Backup", "Restore check failed", "A backup was restored into a scratch copy of its database to prove it, and it did not come back. It may not bring the data back when you need it.", ToneBad, true},
 
 	{"member.joined", "Organization", "Member joined", "Someone accepted an invitation and can now sign in to this organization.", ToneWarning, true},
+	{"member.two_factor_reset", "Organization", "Two-factor reset", "Someone's two-factor sign-in was turned off for them, by an owner or admin or on the gateway. Their password alone signs them in until they turn it on again.", ToneWarning, true},
 	{"agent.token_created", "Organization", "Agent token created", "A token was minted for an agent. It can act on this organization until revoked.", ToneWarning, true},
 
 	{"node.joined", "Node", "Machine joined", "A machine joined the network by itself: a server, a laptop or a desktop added with a token. Whether it was expected is yours to judge.", ToneWarning, true},
