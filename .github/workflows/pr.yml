@@ -190,6 +190,11 @@ jobs:
           cache-dependency-path: packages/db/go.sum
 
       - name: test
+        # Postgres from Google's mirror of Docker Hub, as the image builds do.
+        # Ryuk cleans up after a run, which the runner's own end does here.
+        env:
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: cd packages/db && go test ./... -v -timeout 120s
 
   # ── API service tests ─────────────────────────────────────────────────────────
@@ -205,6 +210,11 @@ jobs:
           cache-dependency-path: apps/api/go.sum
 
       - name: test
+        # Postgres from Google's mirror of Docker Hub, as the image builds do.
+        # Ryuk cleans up after a run, which the runner's own end does here.
+        env:
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/library
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: cd packages/server && go test ./... -v -timeout 600s
 
   # ── Builder smoke test ────────────────────────────────────────────────────────
@@ -227,6 +237,14 @@ jobs:
       - name: Set up Docker Buildx
         if: steps.filter.outputs.builder == 'true'
         uses: docker/setup-buildx-action@v3
+        with:
+          # Docker Hub's images come from Google's mirror of it, and from Docker Hub
+          # itself only for what the mirror lacks: GitHub's runners share one login
+          # there, and no image builds while it is refused.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build
         if: steps.filter.outputs.builder == 'true'

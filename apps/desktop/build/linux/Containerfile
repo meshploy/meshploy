@@ -5,7 +5,9 @@
 #   podman build -t meshploy-desktop-build -f build/linux/Containerfile build/linux
 #   podman run --rm -v "$PWD/../..:/src:Z" -w /src/apps/desktop meshploy-desktop-build \
 #     sh -c 'build/linux/package.sh && build/linux/appimage.sh'
-FROM docker.io/library/ubuntu:22.04
+# BASE is the same image from another registry, where Docker Hub is refused.
+ARG BASE=docker.io/library/ubuntu:22.04
+FROM ${BASE}
 
 ARG GO_VERSION=1.26.12
 ARG NODE_MAJOR=22

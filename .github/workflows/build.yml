@@ -172,6 +172,14 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          # Docker Hub's images come from Google's mirror of it, and from Docker Hub
+          # itself only for what the mirror lacks: GitHub's runners share one login
+          # there, and no image builds while it is refused.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       # A variable, not a secret: public keys are public. They must match the
       # keys meshploy-ee builds with, or a licence activated here stops
@@ -240,6 +248,14 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          # Docker Hub's images come from Google's mirror of it, and from Docker Hub
+          # itself only for what the mirror lacks: GitHub's runners share one login
+          # there, and no image builds while it is refused.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -288,6 +304,14 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          # Docker Hub's images come from Google's mirror of it, and from Docker Hub
+          # itself only for what the mirror lacks: GitHub's runners share one login
+          # there, and no image builds while it is refused.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -333,6 +357,14 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          # Docker Hub's images come from Google's mirror of it, and from Docker Hub
+          # itself only for what the mirror lacks: GitHub's runners share one login
+          # there, and no image builds while it is refused.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -378,6 +410,14 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+        with:
+          # Docker Hub's images come from Google's mirror of it, and from Docker Hub
+          # itself only for what the mirror lacks: GitHub's runners share one login
+          # there, and no image builds while it is refused.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       # The image builds on Alpine's packages, which change under it, and
       # its defaults are what broke builds before while every test passed.
