@@ -45,6 +45,37 @@ test.describe("Demo auth", () => {
     await expect(page.getByRole("button", { name: "Enable 2FA" })).toBeVisible()
   })
 
+  test("the owner resets a member's two-factor with their own password and code", async ({ page }) => {
+    await loginAsDemo(page)
+    await goto(page, "/users")
+    await page.getByRole("link", { name: "Permissions for ravi" }).click()
+    // Not before the owner uses two-factor too.
+    const reset = page.getByRole("button", { name: "Reset", exact: true })
+    await expect(reset).toBeDisabled()
+    await page.getByRole("link", { name: "your Account page" }).click()
+    await page.getByRole("button", { name: "Enable 2FA" }).click()
+    await page.getByLabel("Confirm your password").fill("demo")
+    await page.getByRole("button", { name: "Continue" }).click()
+    await page.getByPlaceholder("000000").fill("123456")
+    await page.getByRole("button", { name: "Verify & Enable" }).click()
+    await page.getByRole("button", { name: "Done" }).click()
+
+    // By links: a reload would forget it in the demo.
+    await page.getByRole("link", { name: "Users", exact: true }).click()
+    await page.getByRole("link", { name: "Permissions for ravi" }).click()
+    await reset.click()
+    const confirm = page.getByRole("button", { name: "Reset two-factor" })
+    await expect(confirm).toBeDisabled()
+    await page.getByLabel("Your own password").fill("demo")
+    await expect(confirm).toBeDisabled()
+    await page.getByLabel("Your own two-factor code").fill("123 456")
+    const sent = page.waitForRequest("**/reset-totp")
+    await confirm.click()
+    expect((await sent).postDataJSON()).toEqual({ password: "demo", code: "123456" })
+    await expect(page.getByRole("dialog")).toBeHidden()
+    await expect(reset).toBeHidden()
+  })
+
   for (const trust of [false, true]) {
     test(`signing in with a code ${trust ? "trusts the device when asked" : "does not trust the device by itself"}`, async ({ page }) => {
       await goto(page, "/login")

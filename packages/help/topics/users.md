@@ -36,6 +36,8 @@ Each person sees where they are signed in on their **Account** page, and can sig
 
 If you lose a device you trusted, use **Forget trusted devices** on your **Account** page: each of them asks for a two-factor code at its next sign-in. If you lose your phone, sign in with a **recovery code**, then use a second one to turn two-factor off and set it up again on the new phone. Turning it on takes your password.
 
+If someone lost both their phone and their recovery codes, open their page under **Users** and **Reset** their two-factor sign-in. The owner can do it for anyone else, an admin for a member, and it takes your own password and two-factor code, so your own account needs two-factor on. Check first that it is really them asking. Their password does not change: they sign in with it alone, then turn two-factor on again. They are signed out of the console everywhere, and channels that follow **Two-factor reset** are told. Someone who also belongs to another workspace, and the owner, are reset on the gateway: `sudo meshploy reset-2fa <email>`.
+
 ## Agents {#agents}
 
 An **agent**, such as an AI assistant or a CI job, is a member that signs in with a token instead of a password, and is granted access the same way. See [Agents & MCP](/concepts/agents).

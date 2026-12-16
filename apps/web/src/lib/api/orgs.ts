@@ -37,6 +37,8 @@ export interface ApiOrgMember {
   role: "owner" | "admin" | "member"
   user_name: string
   user_email: string
+  /** Whether two-factor sign-in is on. Told to owners and admins only; absent for someone who is in another workspace too. */
+  totp_enabled?: boolean
 }
 
 export interface ApiOrgInvitation {
@@ -92,6 +94,10 @@ export const orgs = {
 
   removeMember: (orgId: string, userId: string, token: string) =>
     apiFetch<void>(`/api/v1/orgs/${orgId}/members/${userId}`, { method: "DELETE" }, token),
+
+  /** Turn off the two-factor of a member who lost it; password and code (from the authenticator app) are the caller's own. */
+  resetMemberTOTP: (orgId: string, userId: string, password: string, code: string, token: string) =>
+    apiFetch<void>(`/api/v1/orgs/${orgId}/members/${userId}/reset-totp`, { method: "POST", body: JSON.stringify({ password, code }) }, token),
 
   createInvitation: (orgId: string, email: string, role: "admin" | "member", token: string) =>
     apiFetch<ApiOrgInvitation>(`/api/v1/orgs/${orgId}/invitations`, { method: "POST", body: JSON.stringify({ email, role }) }, token),
