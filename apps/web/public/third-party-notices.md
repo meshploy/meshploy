@@ -1015,11 +1015,11 @@ SOFTWARE.
 
 ## MIT
 
-- @tanstack/history 1.161.6
+- @tanstack/history 1.162.5
 - @tanstack/query-core 5.95.2
 - @tanstack/react-query 5.95.2
-- @tanstack/react-router 1.168.7
-- @tanstack/router-core 1.168.6
+- @tanstack/react-router 1.171.0
+- @tanstack/router-core 1.172.0
 
 ```
 MIT License
@@ -1047,8 +1047,8 @@ SOFTWARE.
 
 ## MIT
 
-- @tanstack/react-store 0.9.3
-- @tanstack/store 0.9.3
+- @tanstack/react-store 0.11.4
+- @tanstack/store 0.11.3
 
 ```
 MIT License
@@ -1644,7 +1644,7 @@ THE SOFTWARE.
 
 ## MIT
 
-- zod 4.3.6
+- zod 4.6.7
 
 ```
 MIT License
@@ -1700,7 +1700,7 @@ SOFTWARE.
 
 ## OFL-1.1
 
-- geist 1.7.0
+- Geist (font)
 
 ```
 Copyright (c) 2023 Vercel, in collaboration with basement.studio

@@ -149,9 +149,6 @@ def go_modules(binary, gomodcache):
     return found, missing
 
 
-# Packages whose files reach the browser as assets rather than as code, so no
-# sourcemap names them. Fonts are the whole list today.
-ASSET_PACKAGES = ["geist"]
 BUNDLED_FROM_NODE_MODULES = re.compile(r"node_modules/((?:@[^/]+/)?[^/]+)/")
 
 
@@ -172,9 +169,6 @@ def web_packages(app_dir):
                 m = BUNDLED_FROM_NODE_MODULES.search(source)
                 if m:
                     names.add(m.group(1))
-        fonts = any(Path(out).rglob(f"*{ext}") for ext in (".woff2", ".woff", ".ttf", ".otf"))
-        if fonts:
-            names.update(n for n in ASSET_PACKAGES if (app_dir / "node_modules" / n).is_dir())
 
     for name in sorted(names):
         path = app_dir / "node_modules" / name

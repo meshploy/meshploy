@@ -9,103 +9,103 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SetupRequiredRouteImport } from './routes/setup-required'
-import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as SetupRequiredRouteImport } from './routes/setup-required'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
-import { Route as AuthLoginRouteImport } from './routes/_auth/login'
-import { Route as AuthLinkRouteImport } from './routes/_auth/link'
 import { Route as AuthCliLoginRouteImport } from './routes/_auth/cli-login'
-import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
-import { Route as AppTemplatesIndexRouteImport } from './routes/_app/templates/index'
-import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
-import { Route as AppRunnersIndexRouteImport } from './routes/_app/runners/index'
-import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects/index'
-import { Route as AppNodesIndexRouteImport } from './routes/_app/nodes/index'
-import { Route as AppMigrationIndexRouteImport } from './routes/_app/migration/index'
-import { Route as AppIntegrationsIndexRouteImport } from './routes/_app/integrations/index'
-import { Route as AppDomainsIndexRouteImport } from './routes/_app/domains/index'
-import { Route as AppDiscoveryIndexRouteImport } from './routes/_app/discovery/index'
-import { Route as AppConnectorsIndexRouteImport } from './routes/_app/connectors/index'
-import { Route as AppClusterIndexRouteImport } from './routes/_app/cluster/index'
-import { Route as AppAgentsIndexRouteImport } from './routes/_app/agents/index'
-import { Route as AppAccountIndexRouteImport } from './routes/_app/account/index'
+import { Route as AuthLinkRouteImport } from './routes/_auth/link'
+import { Route as AuthLoginRouteImport } from './routes/_auth/login'
+import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
 import { Route as AppAccessIndexRouteImport } from './routes/_app/access/index'
-import { Route as AuthOauthAuthorizeRouteImport } from './routes/_auth/oauth/authorize'
-import { Route as AppUsersUserIdRouteImport } from './routes/_app/users/$userId'
-import { Route as AppTemplatesIdRouteImport } from './routes/_app/templates/$id'
-import { Route as AppRunnersPoolIdRouteImport } from './routes/_app/runners/$poolId'
-import { Route as AppProjectsNewRouteImport } from './routes/_app/projects/new'
-import { Route as AppNodesIdRouteImport } from './routes/_app/nodes/$id'
-import { Route as AppIntegrationsNewRouteImport } from './routes/_app/integrations/new'
-import { Route as AppIntegrationsTabsRouteImport } from './routes/_app/integrations/_tabs'
-import { Route as AppDomainsDomainIdRouteImport } from './routes/_app/domains/$domainId'
+import { Route as AppAccountIndexRouteImport } from './routes/_app/account/index'
+import { Route as AppAgentsIndexRouteImport } from './routes/_app/agents/index'
 import { Route as AppAgentsAgentIdRouteImport } from './routes/_app/agents/$agentId'
+import { Route as AppClusterIndexRouteImport } from './routes/_app/cluster/index'
+import { Route as AppConnectorsIndexRouteImport } from './routes/_app/connectors/index'
+import { Route as AppDiscoveryIndexRouteImport } from './routes/_app/discovery/index'
+import { Route as AppDomainsIndexRouteImport } from './routes/_app/domains/index'
+import { Route as AppDomainsDomainIdRouteImport } from './routes/_app/domains/$domainId'
+import { Route as AppIntegrationsIndexRouteImport } from './routes/_app/integrations/index'
+import { Route as AppIntegrationsTabsRouteImport } from './routes/_app/integrations/_tabs'
+import { Route as AppIntegrationsNewRouteImport } from './routes/_app/integrations/new'
+import { Route as AppMigrationIndexRouteImport } from './routes/_app/migration/index'
+import { Route as AppNodesIndexRouteImport } from './routes/_app/nodes/index'
+import { Route as AppNodesIdRouteImport } from './routes/_app/nodes/$id'
+import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects/index'
 import { Route as AppProjectsIdRouteRouteImport } from './routes/_app/projects/$id/route'
-import { Route as AppProjectsIdIndexRouteImport } from './routes/_app/projects/$id/index'
-import { Route as AppProjectsIdSettingsRouteImport } from './routes/_app/projects/$id/settings'
-import { Route as AppProjectsIdRoutesRouteImport } from './routes/_app/projects/$id/routes'
-import { Route as AppProjectsIdPipelinesRouteImport } from './routes/_app/projects/$id/pipelines'
-import { Route as AppProjectsIdNewRouteImport } from './routes/_app/projects/$id/new'
-import { Route as AppProjectsIdMapRouteImport } from './routes/_app/projects/$id/map'
-import { Route as AppProjectsIdDatabasesRouteImport } from './routes/_app/projects/$id/databases'
-import { Route as AppIntegrationsTabsStorageRouteImport } from './routes/_app/integrations/_tabs/storage'
-import { Route as AppIntegrationsTabsRunnersRouteImport } from './routes/_app/integrations/_tabs/runners'
-import { Route as AppIntegrationsTabsRegistriesRouteImport } from './routes/_app/integrations/_tabs/registries'
-import { Route as AppIntegrationsTabsNotificationsRouteImport } from './routes/_app/integrations/_tabs/notifications'
-import { Route as AppIntegrationsTabsGitRouteImport } from './routes/_app/integrations/_tabs/git'
-import { Route as AppIntegrationsTabsEmailRouteImport } from './routes/_app/integrations/_tabs/email'
+import { Route as AppProjectsNewRouteImport } from './routes/_app/projects/new'
+import { Route as AppRunnersIndexRouteImport } from './routes/_app/runners/index'
+import { Route as AppRunnersPoolIdRouteImport } from './routes/_app/runners/$poolId'
+import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
+import { Route as AppTemplatesIndexRouteImport } from './routes/_app/templates/index'
+import { Route as AppTemplatesIdRouteImport } from './routes/_app/templates/$id'
+import { Route as AppUsersIndexRouteImport } from './routes/_app/users/index'
+import { Route as AppUsersUserIdRouteImport } from './routes/_app/users/$userId'
+import { Route as AuthOauthAuthorizeRouteImport } from './routes/_auth/oauth/authorize'
 import { Route as AppIntegrationsTabsDnsRouteImport } from './routes/_app/integrations/_tabs/dns'
-import { Route as AppProjectsIdVolumesIndexRouteImport } from './routes/_app/projects/$id/volumes/index'
-import { Route as AppProjectsIdVariablesIndexRouteImport } from './routes/_app/projects/$id/variables/index'
-import { Route as AppProjectsIdStacksIndexRouteImport } from './routes/_app/projects/$id/stacks/index'
-import { Route as AppProjectsIdServicesIndexRouteImport } from './routes/_app/projects/$id/services/index'
-import { Route as AppProjectsIdRoutesIndexRouteImport } from './routes/_app/projects/$id/routes/index'
-import { Route as AppProjectsIdJobsIndexRouteImport } from './routes/_app/projects/$id/jobs/index'
+import { Route as AppIntegrationsTabsEmailRouteImport } from './routes/_app/integrations/_tabs/email'
+import { Route as AppIntegrationsTabsGitRouteImport } from './routes/_app/integrations/_tabs/git'
+import { Route as AppIntegrationsTabsNotificationsRouteImport } from './routes/_app/integrations/_tabs/notifications'
+import { Route as AppIntegrationsTabsRegistriesRouteImport } from './routes/_app/integrations/_tabs/registries'
+import { Route as AppIntegrationsTabsRunnersRouteImport } from './routes/_app/integrations/_tabs/runners'
+import { Route as AppIntegrationsTabsStorageRouteImport } from './routes/_app/integrations/_tabs/storage'
+import { Route as AppProjectsIdIndexRouteImport } from './routes/_app/projects/$id/index'
+import { Route as AppProjectsIdDatabasesRouteImport } from './routes/_app/projects/$id/databases'
+import { Route as AppProjectsIdMapRouteImport } from './routes/_app/projects/$id/map'
+import { Route as AppProjectsIdNewRouteImport } from './routes/_app/projects/$id/new'
+import { Route as AppProjectsIdPipelinesRouteImport } from './routes/_app/projects/$id/pipelines'
+import { Route as AppProjectsIdRoutesRouteImport } from './routes/_app/projects/$id/routes'
+import { Route as AppProjectsIdSettingsRouteImport } from './routes/_app/projects/$id/settings'
 import { Route as AppProjectsIdConfigFilesIndexRouteImport } from './routes/_app/projects/$id/config-files/index'
-import { Route as AppProjectsIdVolumesVolumeIdRouteImport } from './routes/_app/projects/$id/volumes/$volumeId'
-import { Route as AppProjectsIdVariablesGroupIdRouteImport } from './routes/_app/projects/$id/variables/$groupId'
-import { Route as AppProjectsIdRoutesRouteIdRouteImport } from './routes/_app/projects/$id/routes/$routeId'
 import { Route as AppProjectsIdConfigFilesFileIdRouteImport } from './routes/_app/projects/$id/config-files/$fileId'
-import { Route as AppProjectsIdStacksStackIdRouteRouteImport } from './routes/_app/projects/$id/stacks/$stackId/route'
-import { Route as AppProjectsIdServicesServiceIdRouteRouteImport } from './routes/_app/projects/$id/services/$serviceId/route'
+import { Route as AppProjectsIdJobsIndexRouteImport } from './routes/_app/projects/$id/jobs/index'
 import { Route as AppProjectsIdJobsJobIdRouteRouteImport } from './routes/_app/projects/$id/jobs/$jobId/route'
-import { Route as AppProjectsIdStacksStackIdIndexRouteImport } from './routes/_app/projects/$id/stacks/$stackId/index'
-import { Route as AppProjectsIdServicesServiceIdIndexRouteImport } from './routes/_app/projects/$id/services/$serviceId/index'
-import { Route as AppProjectsIdRoutesTcpIndexRouteImport } from './routes/_app/projects/$id/routes/tcp/index'
+import { Route as AppProjectsIdRoutesIndexRouteImport } from './routes/_app/projects/$id/routes/index'
+import { Route as AppProjectsIdRoutesRouteIdRouteImport } from './routes/_app/projects/$id/routes/$routeId'
+import { Route as AppProjectsIdServicesIndexRouteImport } from './routes/_app/projects/$id/services/index'
+import { Route as AppProjectsIdServicesServiceIdRouteRouteImport } from './routes/_app/projects/$id/services/$serviceId/route'
+import { Route as AppProjectsIdStacksIndexRouteImport } from './routes/_app/projects/$id/stacks/index'
+import { Route as AppProjectsIdStacksStackIdRouteRouteImport } from './routes/_app/projects/$id/stacks/$stackId/route'
+import { Route as AppProjectsIdVariablesIndexRouteImport } from './routes/_app/projects/$id/variables/index'
+import { Route as AppProjectsIdVariablesGroupIdRouteImport } from './routes/_app/projects/$id/variables/$groupId'
+import { Route as AppProjectsIdVolumesIndexRouteImport } from './routes/_app/projects/$id/volumes/index'
+import { Route as AppProjectsIdVolumesVolumeIdRouteImport } from './routes/_app/projects/$id/volumes/$volumeId'
 import { Route as AppProjectsIdJobsJobIdIndexRouteImport } from './routes/_app/projects/$id/jobs/$jobId/index'
-import { Route as AppProjectsIdStacksStackIdVariablesRouteImport } from './routes/_app/projects/$id/stacks/$stackId/variables'
-import { Route as AppProjectsIdStacksStackIdServicesRouteImport } from './routes/_app/projects/$id/stacks/$stackId/services'
-import { Route as AppProjectsIdStacksStackIdPermissionsRouteImport } from './routes/_app/projects/$id/stacks/$stackId/permissions'
-import { Route as AppProjectsIdStacksStackIdEditorRouteImport } from './routes/_app/projects/$id/stacks/$stackId/editor'
-import { Route as AppProjectsIdServicesServiceIdSettingsRouteImport } from './routes/_app/projects/$id/services/$serviceId/settings'
-import { Route as AppProjectsIdServicesServiceIdPodsRouteImport } from './routes/_app/projects/$id/services/$serviceId/pods'
-import { Route as AppProjectsIdServicesServiceIdPermissionsRouteImport } from './routes/_app/projects/$id/services/$serviceId/permissions'
-import { Route as AppProjectsIdServicesServiceIdOverviewRouteImport } from './routes/_app/projects/$id/services/$serviceId/overview'
-import { Route as AppProjectsIdServicesServiceIdLogsRouteImport } from './routes/_app/projects/$id/services/$serviceId/logs'
-import { Route as AppProjectsIdServicesServiceIdConfigRouteImport } from './routes/_app/projects/$id/services/$serviceId/config'
-import { Route as AppProjectsIdServicesServiceIdBackupsRouteImport } from './routes/_app/projects/$id/services/$serviceId/backups'
-import { Route as AppProjectsIdRoutesTcpRouteIdRouteImport } from './routes/_app/projects/$id/routes/tcp/$routeId'
-import { Route as AppProjectsIdJobsJobIdRunsRouteImport } from './routes/_app/projects/$id/jobs/$jobId/runs'
-import { Route as AppProjectsIdJobsJobIdPermissionsRouteImport } from './routes/_app/projects/$id/jobs/$jobId/permissions'
 import { Route as AppProjectsIdJobsJobIdConfigRouteImport } from './routes/_app/projects/$id/jobs/$jobId/config'
-import { Route as AppProjectsIdStacksStackIdRolloutsIndexRouteImport } from './routes/_app/projects/$id/stacks/$stackId/rollouts/index'
+import { Route as AppProjectsIdJobsJobIdPermissionsRouteImport } from './routes/_app/projects/$id/jobs/$jobId/permissions'
+import { Route as AppProjectsIdJobsJobIdRunsRouteImport } from './routes/_app/projects/$id/jobs/$jobId/runs'
+import { Route as AppProjectsIdRoutesTcpIndexRouteImport } from './routes/_app/projects/$id/routes/tcp/index'
+import { Route as AppProjectsIdRoutesTcpRouteIdRouteImport } from './routes/_app/projects/$id/routes/tcp/$routeId'
+import { Route as AppProjectsIdServicesServiceIdIndexRouteImport } from './routes/_app/projects/$id/services/$serviceId/index'
+import { Route as AppProjectsIdServicesServiceIdBackupsRouteImport } from './routes/_app/projects/$id/services/$serviceId/backups'
+import { Route as AppProjectsIdServicesServiceIdConfigRouteImport } from './routes/_app/projects/$id/services/$serviceId/config'
+import { Route as AppProjectsIdServicesServiceIdLogsRouteImport } from './routes/_app/projects/$id/services/$serviceId/logs'
+import { Route as AppProjectsIdServicesServiceIdOverviewRouteImport } from './routes/_app/projects/$id/services/$serviceId/overview'
+import { Route as AppProjectsIdServicesServiceIdPermissionsRouteImport } from './routes/_app/projects/$id/services/$serviceId/permissions'
+import { Route as AppProjectsIdServicesServiceIdPodsRouteImport } from './routes/_app/projects/$id/services/$serviceId/pods'
+import { Route as AppProjectsIdServicesServiceIdSettingsRouteImport } from './routes/_app/projects/$id/services/$serviceId/settings'
+import { Route as AppProjectsIdStacksStackIdIndexRouteImport } from './routes/_app/projects/$id/stacks/$stackId/index'
+import { Route as AppProjectsIdStacksStackIdEditorRouteImport } from './routes/_app/projects/$id/stacks/$stackId/editor'
+import { Route as AppProjectsIdStacksStackIdPermissionsRouteImport } from './routes/_app/projects/$id/stacks/$stackId/permissions'
+import { Route as AppProjectsIdStacksStackIdServicesRouteImport } from './routes/_app/projects/$id/stacks/$stackId/services'
+import { Route as AppProjectsIdStacksStackIdVariablesRouteImport } from './routes/_app/projects/$id/stacks/$stackId/variables'
 import { Route as AppProjectsIdServicesServiceIdDeploymentsIndexRouteImport } from './routes/_app/projects/$id/services/$serviceId/deployments/index'
-import { Route as AppProjectsIdStacksStackIdRolloutsRunIdRouteImport } from './routes/_app/projects/$id/stacks/$stackId/rollouts/$runId'
 import { Route as AppProjectsIdServicesServiceIdDeploymentsDeploymentIdRouteImport } from './routes/_app/projects/$id/services/$serviceId/deployments/$deploymentId'
+import { Route as AppProjectsIdStacksStackIdRolloutsIndexRouteImport } from './routes/_app/projects/$id/stacks/$stackId/rollouts/index'
+import { Route as AppProjectsIdStacksStackIdRolloutsRunIdRouteImport } from './routes/_app/projects/$id/stacks/$stackId/rollouts/$runId'
 
-const SetupRequiredRoute = SetupRequiredRouteImport.update({
-  id: '/setup-required',
-  path: '/setup-required',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppRoute = AppRouteImport.update({
-  id: '/_app',
+const SetupRequiredRoute = SetupRequiredRouteImport.update({
+  id: '/setup-required',
+  path: '/setup-required',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -113,14 +113,9 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
-const AuthRegisterRoute = AuthRegisterRouteImport.update({
-  id: '/register',
-  path: '/register',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthLoginRoute = AuthLoginRouteImport.update({
-  id: '/login',
-  path: '/login',
+const AuthCliLoginRoute = AuthCliLoginRouteImport.update({
+  id: '/cli-login',
+  path: '/cli-login',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthLinkRoute = AuthLinkRouteImport.update({
@@ -128,74 +123,19 @@ const AuthLinkRoute = AuthLinkRouteImport.update({
   path: '/link',
   getParentRoute: () => AuthRoute,
 } as any)
-const AuthCliLoginRoute = AuthCliLoginRouteImport.update({
-  id: '/cli-login',
-  path: '/cli-login',
+const AuthLoginRoute = AuthLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => AuthRoute,
 } as any)
-const AppUsersIndexRoute = AppUsersIndexRouteImport.update({
-  id: '/users/',
-  path: '/users/',
-  getParentRoute: () => AppRoute,
+const AuthRegisterRoute = AuthRegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => AuthRoute,
 } as any)
-const AppTemplatesIndexRoute = AppTemplatesIndexRouteImport.update({
-  id: '/templates/',
-  path: '/templates/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
-  id: '/settings/',
-  path: '/settings/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppRunnersIndexRoute = AppRunnersIndexRouteImport.update({
-  id: '/runners/',
-  path: '/runners/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
-  id: '/projects/',
-  path: '/projects/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppNodesIndexRoute = AppNodesIndexRouteImport.update({
-  id: '/nodes/',
-  path: '/nodes/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppMigrationIndexRoute = AppMigrationIndexRouteImport.update({
-  id: '/migration/',
-  path: '/migration/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppIntegrationsIndexRoute = AppIntegrationsIndexRouteImport.update({
-  id: '/integrations/',
-  path: '/integrations/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppDomainsIndexRoute = AppDomainsIndexRouteImport.update({
-  id: '/domains/',
-  path: '/domains/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppDiscoveryIndexRoute = AppDiscoveryIndexRouteImport.update({
-  id: '/discovery/',
-  path: '/discovery/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppConnectorsIndexRoute = AppConnectorsIndexRouteImport.update({
-  id: '/connectors/',
-  path: '/connectors/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppClusterIndexRoute = AppClusterIndexRouteImport.update({
-  id: '/cluster/',
-  path: '/cluster/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppAgentsIndexRoute = AppAgentsIndexRouteImport.update({
-  id: '/agents/',
-  path: '/agents/',
+const AppAccessIndexRoute = AppAccessIndexRouteImport.update({
+  id: '/access/',
+  path: '/access/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAccountIndexRoute = AppAccountIndexRouteImport.update({
@@ -203,54 +143,9 @@ const AppAccountIndexRoute = AppAccountIndexRouteImport.update({
   path: '/account/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppAccessIndexRoute = AppAccessIndexRouteImport.update({
-  id: '/access/',
-  path: '/access/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AuthOauthAuthorizeRoute = AuthOauthAuthorizeRouteImport.update({
-  id: '/oauth/authorize',
-  path: '/oauth/authorize',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AppUsersUserIdRoute = AppUsersUserIdRouteImport.update({
-  id: '/users/$userId',
-  path: '/users/$userId',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTemplatesIdRoute = AppTemplatesIdRouteImport.update({
-  id: '/templates/$id',
-  path: '/templates/$id',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppRunnersPoolIdRoute = AppRunnersPoolIdRouteImport.update({
-  id: '/runners/$poolId',
-  path: '/runners/$poolId',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppProjectsNewRoute = AppProjectsNewRouteImport.update({
-  id: '/projects/new',
-  path: '/projects/new',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppNodesIdRoute = AppNodesIdRouteImport.update({
-  id: '/nodes/$id',
-  path: '/nodes/$id',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppIntegrationsNewRoute = AppIntegrationsNewRouteImport.update({
-  id: '/integrations/new',
-  path: '/integrations/new',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppIntegrationsTabsRoute = AppIntegrationsTabsRouteImport.update({
-  id: '/integrations/_tabs',
-  path: '/integrations',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppDomainsDomainIdRoute = AppDomainsDomainIdRouteImport.update({
-  id: '/domains/$domainId',
-  path: '/domains/$domainId',
+const AppAgentsIndexRoute = AppAgentsIndexRouteImport.update({
+  id: '/agents/',
+  path: '/agents/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppAgentsAgentIdRoute = AppAgentsAgentIdRouteImport.update({
@@ -258,73 +153,119 @@ const AppAgentsAgentIdRoute = AppAgentsAgentIdRouteImport.update({
   path: '/agents/$agentId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppClusterIndexRoute = AppClusterIndexRouteImport.update({
+  id: '/cluster/',
+  path: '/cluster/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppConnectorsIndexRoute = AppConnectorsIndexRouteImport.update({
+  id: '/connectors/',
+  path: '/connectors/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDiscoveryIndexRoute = AppDiscoveryIndexRouteImport.update({
+  id: '/discovery/',
+  path: '/discovery/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDomainsIndexRoute = AppDomainsIndexRouteImport.update({
+  id: '/domains/',
+  path: '/domains/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDomainsDomainIdRoute = AppDomainsDomainIdRouteImport.update({
+  id: '/domains/$domainId',
+  path: '/domains/$domainId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIntegrationsIndexRoute = AppIntegrationsIndexRouteImport.update({
+  id: '/integrations/',
+  path: '/integrations/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIntegrationsTabsRoute = AppIntegrationsTabsRouteImport.update({
+  id: '/integrations/_tabs',
+  path: '/integrations',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIntegrationsNewRoute = AppIntegrationsNewRouteImport.update({
+  id: '/integrations/new',
+  path: '/integrations/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMigrationIndexRoute = AppMigrationIndexRouteImport.update({
+  id: '/migration/',
+  path: '/migration/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNodesIndexRoute = AppNodesIndexRouteImport.update({
+  id: '/nodes/',
+  path: '/nodes/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNodesIdRoute = AppNodesIdRouteImport.update({
+  id: '/nodes/$id',
+  path: '/nodes/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProjectsIdRouteRoute = AppProjectsIdRouteRouteImport.update({
   id: '/projects/$id',
   path: '/projects/$id',
   getParentRoute: () => AppRoute,
 } as any)
-const AppProjectsIdIndexRoute = AppProjectsIdIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AppProjectsIdRouteRoute,
+const AppProjectsNewRoute = AppProjectsNewRouteImport.update({
+  id: '/projects/new',
+  path: '/projects/new',
+  getParentRoute: () => AppRoute,
 } as any)
-const AppProjectsIdSettingsRoute = AppProjectsIdSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AppProjectsIdRouteRoute,
+const AppRunnersIndexRoute = AppRunnersIndexRouteImport.update({
+  id: '/runners/',
+  path: '/runners/',
+  getParentRoute: () => AppRoute,
 } as any)
-const AppProjectsIdRoutesRoute = AppProjectsIdRoutesRouteImport.update({
-  id: '/routes',
-  path: '/routes',
-  getParentRoute: () => AppProjectsIdRouteRoute,
+const AppRunnersPoolIdRoute = AppRunnersPoolIdRouteImport.update({
+  id: '/runners/$poolId',
+  path: '/runners/$poolId',
+  getParentRoute: () => AppRoute,
 } as any)
-const AppProjectsIdPipelinesRoute = AppProjectsIdPipelinesRouteImport.update({
-  id: '/pipelines',
-  path: '/pipelines',
-  getParentRoute: () => AppProjectsIdRouteRoute,
+const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => AppRoute,
 } as any)
-const AppProjectsIdNewRoute = AppProjectsIdNewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => AppProjectsIdRouteRoute,
+const AppTemplatesIndexRoute = AppTemplatesIndexRouteImport.update({
+  id: '/templates/',
+  path: '/templates/',
+  getParentRoute: () => AppRoute,
 } as any)
-const AppProjectsIdMapRoute = AppProjectsIdMapRouteImport.update({
-  id: '/map',
-  path: '/map',
-  getParentRoute: () => AppProjectsIdRouteRoute,
+const AppTemplatesIdRoute = AppTemplatesIdRouteImport.update({
+  id: '/templates/$id',
+  path: '/templates/$id',
+  getParentRoute: () => AppRoute,
 } as any)
-const AppProjectsIdDatabasesRoute = AppProjectsIdDatabasesRouteImport.update({
-  id: '/databases',
-  path: '/databases',
-  getParentRoute: () => AppProjectsIdRouteRoute,
+const AppUsersIndexRoute = AppUsersIndexRouteImport.update({
+  id: '/users/',
+  path: '/users/',
+  getParentRoute: () => AppRoute,
 } as any)
-const AppIntegrationsTabsStorageRoute =
-  AppIntegrationsTabsStorageRouteImport.update({
-    id: '/storage',
-    path: '/storage',
-    getParentRoute: () => AppIntegrationsTabsRoute,
-  } as any)
-const AppIntegrationsTabsRunnersRoute =
-  AppIntegrationsTabsRunnersRouteImport.update({
-    id: '/runners',
-    path: '/runners',
-    getParentRoute: () => AppIntegrationsTabsRoute,
-  } as any)
-const AppIntegrationsTabsRegistriesRoute =
-  AppIntegrationsTabsRegistriesRouteImport.update({
-    id: '/registries',
-    path: '/registries',
-    getParentRoute: () => AppIntegrationsTabsRoute,
-  } as any)
-const AppIntegrationsTabsNotificationsRoute =
-  AppIntegrationsTabsNotificationsRouteImport.update({
-    id: '/notifications',
-    path: '/notifications',
-    getParentRoute: () => AppIntegrationsTabsRoute,
-  } as any)
-const AppIntegrationsTabsGitRoute = AppIntegrationsTabsGitRouteImport.update({
-  id: '/git',
-  path: '/git',
+const AppUsersUserIdRoute = AppUsersUserIdRouteImport.update({
+  id: '/users/$userId',
+  path: '/users/$userId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AuthOauthAuthorizeRoute = AuthOauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AppIntegrationsTabsDnsRoute = AppIntegrationsTabsDnsRouteImport.update({
+  id: '/dns',
+  path: '/dns',
   getParentRoute: () => AppIntegrationsTabsRoute,
 } as any)
 const AppIntegrationsTabsEmailRoute =
@@ -333,44 +274,68 @@ const AppIntegrationsTabsEmailRoute =
     path: '/email',
     getParentRoute: () => AppIntegrationsTabsRoute,
   } as any)
-const AppIntegrationsTabsDnsRoute = AppIntegrationsTabsDnsRouteImport.update({
-  id: '/dns',
-  path: '/dns',
+const AppIntegrationsTabsGitRoute = AppIntegrationsTabsGitRouteImport.update({
+  id: '/git',
+  path: '/git',
   getParentRoute: () => AppIntegrationsTabsRoute,
 } as any)
-const AppProjectsIdVolumesIndexRoute =
-  AppProjectsIdVolumesIndexRouteImport.update({
-    id: '/volumes/',
-    path: '/volumes/',
-    getParentRoute: () => AppProjectsIdRouteRoute,
+const AppIntegrationsTabsNotificationsRoute =
+  AppIntegrationsTabsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AppIntegrationsTabsRoute,
   } as any)
-const AppProjectsIdVariablesIndexRoute =
-  AppProjectsIdVariablesIndexRouteImport.update({
-    id: '/variables/',
-    path: '/variables/',
-    getParentRoute: () => AppProjectsIdRouteRoute,
+const AppIntegrationsTabsRegistriesRoute =
+  AppIntegrationsTabsRegistriesRouteImport.update({
+    id: '/registries',
+    path: '/registries',
+    getParentRoute: () => AppIntegrationsTabsRoute,
   } as any)
-const AppProjectsIdStacksIndexRoute =
-  AppProjectsIdStacksIndexRouteImport.update({
-    id: '/stacks/',
-    path: '/stacks/',
-    getParentRoute: () => AppProjectsIdRouteRoute,
+const AppIntegrationsTabsRunnersRoute =
+  AppIntegrationsTabsRunnersRouteImport.update({
+    id: '/runners',
+    path: '/runners',
+    getParentRoute: () => AppIntegrationsTabsRoute,
   } as any)
-const AppProjectsIdServicesIndexRoute =
-  AppProjectsIdServicesIndexRouteImport.update({
-    id: '/services/',
-    path: '/services/',
-    getParentRoute: () => AppProjectsIdRouteRoute,
+const AppIntegrationsTabsStorageRoute =
+  AppIntegrationsTabsStorageRouteImport.update({
+    id: '/storage',
+    path: '/storage',
+    getParentRoute: () => AppIntegrationsTabsRoute,
   } as any)
-const AppProjectsIdRoutesIndexRoute =
-  AppProjectsIdRoutesIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AppProjectsIdRoutesRoute,
-  } as any)
-const AppProjectsIdJobsIndexRoute = AppProjectsIdJobsIndexRouteImport.update({
-  id: '/jobs/',
-  path: '/jobs/',
+const AppProjectsIdIndexRoute = AppProjectsIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppProjectsIdRouteRoute,
+} as any)
+const AppProjectsIdDatabasesRoute = AppProjectsIdDatabasesRouteImport.update({
+  id: '/databases',
+  path: '/databases',
+  getParentRoute: () => AppProjectsIdRouteRoute,
+} as any)
+const AppProjectsIdMapRoute = AppProjectsIdMapRouteImport.update({
+  id: '/map',
+  path: '/map',
+  getParentRoute: () => AppProjectsIdRouteRoute,
+} as any)
+const AppProjectsIdNewRoute = AppProjectsIdNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => AppProjectsIdRouteRoute,
+} as any)
+const AppProjectsIdPipelinesRoute = AppProjectsIdPipelinesRouteImport.update({
+  id: '/pipelines',
+  path: '/pipelines',
+  getParentRoute: () => AppProjectsIdRouteRoute,
+} as any)
+const AppProjectsIdRoutesRoute = AppProjectsIdRoutesRouteImport.update({
+  id: '/routes',
+  path: '/routes',
+  getParentRoute: () => AppProjectsIdRouteRoute,
+} as any)
+const AppProjectsIdSettingsRoute = AppProjectsIdSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AppProjectsIdRouteRoute,
 } as any)
 const AppProjectsIdConfigFilesIndexRoute =
@@ -379,17 +344,28 @@ const AppProjectsIdConfigFilesIndexRoute =
     path: '/config-files/',
     getParentRoute: () => AppProjectsIdRouteRoute,
   } as any)
-const AppProjectsIdVolumesVolumeIdRoute =
-  AppProjectsIdVolumesVolumeIdRouteImport.update({
-    id: '/volumes/$volumeId',
-    path: '/volumes/$volumeId',
+const AppProjectsIdConfigFilesFileIdRoute =
+  AppProjectsIdConfigFilesFileIdRouteImport.update({
+    id: '/config-files/$fileId',
+    path: '/config-files/$fileId',
     getParentRoute: () => AppProjectsIdRouteRoute,
   } as any)
-const AppProjectsIdVariablesGroupIdRoute =
-  AppProjectsIdVariablesGroupIdRouteImport.update({
-    id: '/variables/$groupId',
-    path: '/variables/$groupId',
+const AppProjectsIdJobsIndexRoute = AppProjectsIdJobsIndexRouteImport.update({
+  id: '/jobs/',
+  path: '/jobs/',
+  getParentRoute: () => AppProjectsIdRouteRoute,
+} as any)
+const AppProjectsIdJobsJobIdRouteRoute =
+  AppProjectsIdJobsJobIdRouteRouteImport.update({
+    id: '/jobs/$jobId',
+    path: '/jobs/$jobId',
     getParentRoute: () => AppProjectsIdRouteRoute,
+  } as any)
+const AppProjectsIdRoutesIndexRoute =
+  AppProjectsIdRoutesIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppProjectsIdRoutesRoute,
   } as any)
 const AppProjectsIdRoutesRouteIdRoute =
   AppProjectsIdRoutesRouteIdRouteImport.update({
@@ -397,16 +373,10 @@ const AppProjectsIdRoutesRouteIdRoute =
     path: '/$routeId',
     getParentRoute: () => AppProjectsIdRoutesRoute,
   } as any)
-const AppProjectsIdConfigFilesFileIdRoute =
-  AppProjectsIdConfigFilesFileIdRouteImport.update({
-    id: '/config-files/$fileId',
-    path: '/config-files/$fileId',
-    getParentRoute: () => AppProjectsIdRouteRoute,
-  } as any)
-const AppProjectsIdStacksStackIdRouteRoute =
-  AppProjectsIdStacksStackIdRouteRouteImport.update({
-    id: '/stacks/$stackId',
-    path: '/stacks/$stackId',
+const AppProjectsIdServicesIndexRoute =
+  AppProjectsIdServicesIndexRouteImport.update({
+    id: '/services/',
+    path: '/services/',
     getParentRoute: () => AppProjectsIdRouteRoute,
   } as any)
 const AppProjectsIdServicesServiceIdRouteRoute =
@@ -415,118 +385,46 @@ const AppProjectsIdServicesServiceIdRouteRoute =
     path: '/services/$serviceId',
     getParentRoute: () => AppProjectsIdRouteRoute,
   } as any)
-const AppProjectsIdJobsJobIdRouteRoute =
-  AppProjectsIdJobsJobIdRouteRouteImport.update({
-    id: '/jobs/$jobId',
-    path: '/jobs/$jobId',
+const AppProjectsIdStacksIndexRoute =
+  AppProjectsIdStacksIndexRouteImport.update({
+    id: '/stacks/',
+    path: '/stacks/',
     getParentRoute: () => AppProjectsIdRouteRoute,
   } as any)
-const AppProjectsIdStacksStackIdIndexRoute =
-  AppProjectsIdStacksStackIdIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
+const AppProjectsIdStacksStackIdRouteRoute =
+  AppProjectsIdStacksStackIdRouteRouteImport.update({
+    id: '/stacks/$stackId',
+    path: '/stacks/$stackId',
+    getParentRoute: () => AppProjectsIdRouteRoute,
   } as any)
-const AppProjectsIdServicesServiceIdIndexRoute =
-  AppProjectsIdServicesServiceIdIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+const AppProjectsIdVariablesIndexRoute =
+  AppProjectsIdVariablesIndexRouteImport.update({
+    id: '/variables/',
+    path: '/variables/',
+    getParentRoute: () => AppProjectsIdRouteRoute,
   } as any)
-const AppProjectsIdRoutesTcpIndexRoute =
-  AppProjectsIdRoutesTcpIndexRouteImport.update({
-    id: '/tcp/',
-    path: '/tcp/',
-    getParentRoute: () => AppProjectsIdRoutesRoute,
+const AppProjectsIdVariablesGroupIdRoute =
+  AppProjectsIdVariablesGroupIdRouteImport.update({
+    id: '/variables/$groupId',
+    path: '/variables/$groupId',
+    getParentRoute: () => AppProjectsIdRouteRoute,
+  } as any)
+const AppProjectsIdVolumesIndexRoute =
+  AppProjectsIdVolumesIndexRouteImport.update({
+    id: '/volumes/',
+    path: '/volumes/',
+    getParentRoute: () => AppProjectsIdRouteRoute,
+  } as any)
+const AppProjectsIdVolumesVolumeIdRoute =
+  AppProjectsIdVolumesVolumeIdRouteImport.update({
+    id: '/volumes/$volumeId',
+    path: '/volumes/$volumeId',
+    getParentRoute: () => AppProjectsIdRouteRoute,
   } as any)
 const AppProjectsIdJobsJobIdIndexRoute =
   AppProjectsIdJobsJobIdIndexRouteImport.update({
     id: '/',
     path: '/',
-    getParentRoute: () => AppProjectsIdJobsJobIdRouteRoute,
-  } as any)
-const AppProjectsIdStacksStackIdVariablesRoute =
-  AppProjectsIdStacksStackIdVariablesRouteImport.update({
-    id: '/variables',
-    path: '/variables',
-    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
-  } as any)
-const AppProjectsIdStacksStackIdServicesRoute =
-  AppProjectsIdStacksStackIdServicesRouteImport.update({
-    id: '/services',
-    path: '/services',
-    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
-  } as any)
-const AppProjectsIdStacksStackIdPermissionsRoute =
-  AppProjectsIdStacksStackIdPermissionsRouteImport.update({
-    id: '/permissions',
-    path: '/permissions',
-    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
-  } as any)
-const AppProjectsIdStacksStackIdEditorRoute =
-  AppProjectsIdStacksStackIdEditorRouteImport.update({
-    id: '/editor',
-    path: '/editor',
-    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
-  } as any)
-const AppProjectsIdServicesServiceIdSettingsRoute =
-  AppProjectsIdServicesServiceIdSettingsRouteImport.update({
-    id: '/settings',
-    path: '/settings',
-    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
-  } as any)
-const AppProjectsIdServicesServiceIdPodsRoute =
-  AppProjectsIdServicesServiceIdPodsRouteImport.update({
-    id: '/pods',
-    path: '/pods',
-    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
-  } as any)
-const AppProjectsIdServicesServiceIdPermissionsRoute =
-  AppProjectsIdServicesServiceIdPermissionsRouteImport.update({
-    id: '/permissions',
-    path: '/permissions',
-    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
-  } as any)
-const AppProjectsIdServicesServiceIdOverviewRoute =
-  AppProjectsIdServicesServiceIdOverviewRouteImport.update({
-    id: '/overview',
-    path: '/overview',
-    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
-  } as any)
-const AppProjectsIdServicesServiceIdLogsRoute =
-  AppProjectsIdServicesServiceIdLogsRouteImport.update({
-    id: '/logs',
-    path: '/logs',
-    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
-  } as any)
-const AppProjectsIdServicesServiceIdConfigRoute =
-  AppProjectsIdServicesServiceIdConfigRouteImport.update({
-    id: '/config',
-    path: '/config',
-    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
-  } as any)
-const AppProjectsIdServicesServiceIdBackupsRoute =
-  AppProjectsIdServicesServiceIdBackupsRouteImport.update({
-    id: '/backups',
-    path: '/backups',
-    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
-  } as any)
-const AppProjectsIdRoutesTcpRouteIdRoute =
-  AppProjectsIdRoutesTcpRouteIdRouteImport.update({
-    id: '/tcp/$routeId',
-    path: '/tcp/$routeId',
-    getParentRoute: () => AppProjectsIdRoutesRoute,
-  } as any)
-const AppProjectsIdJobsJobIdRunsRoute =
-  AppProjectsIdJobsJobIdRunsRouteImport.update({
-    id: '/runs',
-    path: '/runs',
-    getParentRoute: () => AppProjectsIdJobsJobIdRouteRoute,
-  } as any)
-const AppProjectsIdJobsJobIdPermissionsRoute =
-  AppProjectsIdJobsJobIdPermissionsRouteImport.update({
-    id: '/permissions',
-    path: '/permissions',
     getParentRoute: () => AppProjectsIdJobsJobIdRouteRoute,
   } as any)
 const AppProjectsIdJobsJobIdConfigRoute =
@@ -535,10 +433,106 @@ const AppProjectsIdJobsJobIdConfigRoute =
     path: '/config',
     getParentRoute: () => AppProjectsIdJobsJobIdRouteRoute,
   } as any)
-const AppProjectsIdStacksStackIdRolloutsIndexRoute =
-  AppProjectsIdStacksStackIdRolloutsIndexRouteImport.update({
-    id: '/rollouts/',
-    path: '/rollouts/',
+const AppProjectsIdJobsJobIdPermissionsRoute =
+  AppProjectsIdJobsJobIdPermissionsRouteImport.update({
+    id: '/permissions',
+    path: '/permissions',
+    getParentRoute: () => AppProjectsIdJobsJobIdRouteRoute,
+  } as any)
+const AppProjectsIdJobsJobIdRunsRoute =
+  AppProjectsIdJobsJobIdRunsRouteImport.update({
+    id: '/runs',
+    path: '/runs',
+    getParentRoute: () => AppProjectsIdJobsJobIdRouteRoute,
+  } as any)
+const AppProjectsIdRoutesTcpIndexRoute =
+  AppProjectsIdRoutesTcpIndexRouteImport.update({
+    id: '/tcp/',
+    path: '/tcp/',
+    getParentRoute: () => AppProjectsIdRoutesRoute,
+  } as any)
+const AppProjectsIdRoutesTcpRouteIdRoute =
+  AppProjectsIdRoutesTcpRouteIdRouteImport.update({
+    id: '/tcp/$routeId',
+    path: '/tcp/$routeId',
+    getParentRoute: () => AppProjectsIdRoutesRoute,
+  } as any)
+const AppProjectsIdServicesServiceIdIndexRoute =
+  AppProjectsIdServicesServiceIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+  } as any)
+const AppProjectsIdServicesServiceIdBackupsRoute =
+  AppProjectsIdServicesServiceIdBackupsRouteImport.update({
+    id: '/backups',
+    path: '/backups',
+    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+  } as any)
+const AppProjectsIdServicesServiceIdConfigRoute =
+  AppProjectsIdServicesServiceIdConfigRouteImport.update({
+    id: '/config',
+    path: '/config',
+    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+  } as any)
+const AppProjectsIdServicesServiceIdLogsRoute =
+  AppProjectsIdServicesServiceIdLogsRouteImport.update({
+    id: '/logs',
+    path: '/logs',
+    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+  } as any)
+const AppProjectsIdServicesServiceIdOverviewRoute =
+  AppProjectsIdServicesServiceIdOverviewRouteImport.update({
+    id: '/overview',
+    path: '/overview',
+    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+  } as any)
+const AppProjectsIdServicesServiceIdPermissionsRoute =
+  AppProjectsIdServicesServiceIdPermissionsRouteImport.update({
+    id: '/permissions',
+    path: '/permissions',
+    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+  } as any)
+const AppProjectsIdServicesServiceIdPodsRoute =
+  AppProjectsIdServicesServiceIdPodsRouteImport.update({
+    id: '/pods',
+    path: '/pods',
+    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+  } as any)
+const AppProjectsIdServicesServiceIdSettingsRoute =
+  AppProjectsIdServicesServiceIdSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+  } as any)
+const AppProjectsIdStacksStackIdIndexRoute =
+  AppProjectsIdStacksStackIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
+  } as any)
+const AppProjectsIdStacksStackIdEditorRoute =
+  AppProjectsIdStacksStackIdEditorRouteImport.update({
+    id: '/editor',
+    path: '/editor',
+    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
+  } as any)
+const AppProjectsIdStacksStackIdPermissionsRoute =
+  AppProjectsIdStacksStackIdPermissionsRouteImport.update({
+    id: '/permissions',
+    path: '/permissions',
+    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
+  } as any)
+const AppProjectsIdStacksStackIdServicesRoute =
+  AppProjectsIdStacksStackIdServicesRouteImport.update({
+    id: '/services',
+    path: '/services',
+    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
+  } as any)
+const AppProjectsIdStacksStackIdVariablesRoute =
+  AppProjectsIdStacksStackIdVariablesRouteImport.update({
+    id: '/variables',
+    path: '/variables',
     getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
   } as any)
 const AppProjectsIdServicesServiceIdDeploymentsIndexRoute =
@@ -547,17 +541,23 @@ const AppProjectsIdServicesServiceIdDeploymentsIndexRoute =
     path: '/deployments/',
     getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
   } as any)
-const AppProjectsIdStacksStackIdRolloutsRunIdRoute =
-  AppProjectsIdStacksStackIdRolloutsRunIdRouteImport.update({
-    id: '/rollouts/$runId',
-    path: '/rollouts/$runId',
-    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
-  } as any)
 const AppProjectsIdServicesServiceIdDeploymentsDeploymentIdRoute =
   AppProjectsIdServicesServiceIdDeploymentsDeploymentIdRouteImport.update({
     id: '/deployments/$deploymentId',
     path: '/deployments/$deploymentId',
     getParentRoute: () => AppProjectsIdServicesServiceIdRouteRoute,
+  } as any)
+const AppProjectsIdStacksStackIdRolloutsIndexRoute =
+  AppProjectsIdStacksStackIdRolloutsIndexRouteImport.update({
+    id: '/rollouts/',
+    path: '/rollouts/',
+    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
+  } as any)
+const AppProjectsIdStacksStackIdRolloutsRunIdRoute =
+  AppProjectsIdStacksStackIdRolloutsRunIdRouteImport.update({
+    id: '/rollouts/$runId',
+    path: '/rollouts/$runId',
+    getParentRoute: () => AppProjectsIdStacksStackIdRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -1074,11 +1074,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/setup-required': {
-      id: '/setup-required'
-      path: '/setup-required'
-      fullPath: '/setup-required'
-      preLoaderRoute: typeof SetupRequiredRouteImport
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth': {
@@ -1088,11 +1088,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app': {
-      id: '/_app'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AppRouteImport
+    '/setup-required': {
+      id: '/setup-required'
+      path: '/setup-required'
+      fullPath: '/setup-required'
+      preLoaderRoute: typeof SetupRequiredRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -1102,18 +1102,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_auth/register': {
-      id: '/_auth/register'
-      path: '/register'
-      fullPath: '/register'
-      preLoaderRoute: typeof AuthRegisterRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/login': {
-      id: '/_auth/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof AuthLoginRouteImport
+    '/_auth/cli-login': {
+      id: '/_auth/cli-login'
+      path: '/cli-login'
+      fullPath: '/cli-login'
+      preLoaderRoute: typeof AuthCliLoginRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/link': {
@@ -1123,102 +1116,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthLinkRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/cli-login': {
-      id: '/_auth/cli-login'
-      path: '/cli-login'
-      fullPath: '/cli-login'
-      preLoaderRoute: typeof AuthCliLoginRouteImport
+    '/_auth/login': {
+      id: '/_auth/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof AuthLoginRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_app/users/': {
-      id: '/_app/users/'
-      path: '/users'
-      fullPath: '/users/'
-      preLoaderRoute: typeof AppUsersIndexRouteImport
-      parentRoute: typeof AppRoute
+    '/_auth/register': {
+      id: '/_auth/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof AuthRegisterRouteImport
+      parentRoute: typeof AuthRoute
     }
-    '/_app/templates/': {
-      id: '/_app/templates/'
-      path: '/templates'
-      fullPath: '/templates/'
-      preLoaderRoute: typeof AppTemplatesIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/settings/': {
-      id: '/_app/settings/'
-      path: '/settings'
-      fullPath: '/settings/'
-      preLoaderRoute: typeof AppSettingsIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/runners/': {
-      id: '/_app/runners/'
-      path: '/runners'
-      fullPath: '/runners/'
-      preLoaderRoute: typeof AppRunnersIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/projects/': {
-      id: '/_app/projects/'
-      path: '/projects'
-      fullPath: '/projects/'
-      preLoaderRoute: typeof AppProjectsIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/nodes/': {
-      id: '/_app/nodes/'
-      path: '/nodes'
-      fullPath: '/nodes/'
-      preLoaderRoute: typeof AppNodesIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/migration/': {
-      id: '/_app/migration/'
-      path: '/migration'
-      fullPath: '/migration/'
-      preLoaderRoute: typeof AppMigrationIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/integrations/': {
-      id: '/_app/integrations/'
-      path: '/integrations'
-      fullPath: '/integrations/'
-      preLoaderRoute: typeof AppIntegrationsIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/domains/': {
-      id: '/_app/domains/'
-      path: '/domains'
-      fullPath: '/domains/'
-      preLoaderRoute: typeof AppDomainsIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/discovery/': {
-      id: '/_app/discovery/'
-      path: '/discovery'
-      fullPath: '/discovery/'
-      preLoaderRoute: typeof AppDiscoveryIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/connectors/': {
-      id: '/_app/connectors/'
-      path: '/connectors'
-      fullPath: '/connectors/'
-      preLoaderRoute: typeof AppConnectorsIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/cluster/': {
-      id: '/_app/cluster/'
-      path: '/cluster'
-      fullPath: '/cluster/'
-      preLoaderRoute: typeof AppClusterIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/agents/': {
-      id: '/_app/agents/'
-      path: '/agents'
-      fullPath: '/agents/'
-      preLoaderRoute: typeof AppAgentsIndexRouteImport
+    '/_app/access/': {
+      id: '/_app/access/'
+      path: '/access'
+      fullPath: '/access/'
+      preLoaderRoute: typeof AppAccessIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/account/': {
@@ -1228,74 +1144,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/access/': {
-      id: '/_app/access/'
-      path: '/access'
-      fullPath: '/access/'
-      preLoaderRoute: typeof AppAccessIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_auth/oauth/authorize': {
-      id: '/_auth/oauth/authorize'
-      path: '/oauth/authorize'
-      fullPath: '/oauth/authorize'
-      preLoaderRoute: typeof AuthOauthAuthorizeRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_app/users/$userId': {
-      id: '/_app/users/$userId'
-      path: '/users/$userId'
-      fullPath: '/users/$userId'
-      preLoaderRoute: typeof AppUsersUserIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/templates/$id': {
-      id: '/_app/templates/$id'
-      path: '/templates/$id'
-      fullPath: '/templates/$id'
-      preLoaderRoute: typeof AppTemplatesIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/runners/$poolId': {
-      id: '/_app/runners/$poolId'
-      path: '/runners/$poolId'
-      fullPath: '/runners/$poolId'
-      preLoaderRoute: typeof AppRunnersPoolIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/projects/new': {
-      id: '/_app/projects/new'
-      path: '/projects/new'
-      fullPath: '/projects/new'
-      preLoaderRoute: typeof AppProjectsNewRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/nodes/$id': {
-      id: '/_app/nodes/$id'
-      path: '/nodes/$id'
-      fullPath: '/nodes/$id'
-      preLoaderRoute: typeof AppNodesIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/integrations/new': {
-      id: '/_app/integrations/new'
-      path: '/integrations/new'
-      fullPath: '/integrations/new'
-      preLoaderRoute: typeof AppIntegrationsNewRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/integrations/_tabs': {
-      id: '/_app/integrations/_tabs'
-      path: '/integrations'
-      fullPath: '/integrations'
-      preLoaderRoute: typeof AppIntegrationsTabsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/domains/$domainId': {
-      id: '/_app/domains/$domainId'
-      path: '/domains/$domainId'
-      fullPath: '/domains/$domainId'
-      preLoaderRoute: typeof AppDomainsDomainIdRouteImport
+    '/_app/agents/': {
+      id: '/_app/agents/'
+      path: '/agents'
+      fullPath: '/agents/'
+      preLoaderRoute: typeof AppAgentsIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/agents/$agentId': {
@@ -1305,6 +1158,90 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAgentsAgentIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/cluster/': {
+      id: '/_app/cluster/'
+      path: '/cluster'
+      fullPath: '/cluster/'
+      preLoaderRoute: typeof AppClusterIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/connectors/': {
+      id: '/_app/connectors/'
+      path: '/connectors'
+      fullPath: '/connectors/'
+      preLoaderRoute: typeof AppConnectorsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/discovery/': {
+      id: '/_app/discovery/'
+      path: '/discovery'
+      fullPath: '/discovery/'
+      preLoaderRoute: typeof AppDiscoveryIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/domains/': {
+      id: '/_app/domains/'
+      path: '/domains'
+      fullPath: '/domains/'
+      preLoaderRoute: typeof AppDomainsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/domains/$domainId': {
+      id: '/_app/domains/$domainId'
+      path: '/domains/$domainId'
+      fullPath: '/domains/$domainId'
+      preLoaderRoute: typeof AppDomainsDomainIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/integrations/': {
+      id: '/_app/integrations/'
+      path: '/integrations'
+      fullPath: '/integrations/'
+      preLoaderRoute: typeof AppIntegrationsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/integrations/_tabs': {
+      id: '/_app/integrations/_tabs'
+      path: '/integrations'
+      fullPath: '/integrations'
+      preLoaderRoute: typeof AppIntegrationsTabsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/integrations/new': {
+      id: '/_app/integrations/new'
+      path: '/integrations/new'
+      fullPath: '/integrations/new'
+      preLoaderRoute: typeof AppIntegrationsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/migration/': {
+      id: '/_app/migration/'
+      path: '/migration'
+      fullPath: '/migration/'
+      preLoaderRoute: typeof AppMigrationIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/nodes/': {
+      id: '/_app/nodes/'
+      path: '/nodes'
+      fullPath: '/nodes/'
+      preLoaderRoute: typeof AppNodesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/nodes/$id': {
+      id: '/_app/nodes/$id'
+      path: '/nodes/$id'
+      fullPath: '/nodes/$id'
+      preLoaderRoute: typeof AppNodesIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/': {
+      id: '/_app/projects/'
+      path: '/projects'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof AppProjectsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/projects/$id': {
       id: '/_app/projects/$id'
       path: '/projects/$id'
@@ -1312,88 +1249,74 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsIdRouteRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/projects/$id/': {
-      id: '/_app/projects/$id/'
-      path: '/'
-      fullPath: '/projects/$id/'
-      preLoaderRoute: typeof AppProjectsIdIndexRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
+    '/_app/projects/new': {
+      id: '/_app/projects/new'
+      path: '/projects/new'
+      fullPath: '/projects/new'
+      preLoaderRoute: typeof AppProjectsNewRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/_app/projects/$id/settings': {
-      id: '/_app/projects/$id/settings'
-      path: '/settings'
-      fullPath: '/projects/$id/settings'
-      preLoaderRoute: typeof AppProjectsIdSettingsRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
-    }
-    '/_app/projects/$id/routes': {
-      id: '/_app/projects/$id/routes'
-      path: '/routes'
-      fullPath: '/projects/$id/routes'
-      preLoaderRoute: typeof AppProjectsIdRoutesRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
-    }
-    '/_app/projects/$id/pipelines': {
-      id: '/_app/projects/$id/pipelines'
-      path: '/pipelines'
-      fullPath: '/projects/$id/pipelines'
-      preLoaderRoute: typeof AppProjectsIdPipelinesRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
-    }
-    '/_app/projects/$id/new': {
-      id: '/_app/projects/$id/new'
-      path: '/new'
-      fullPath: '/projects/$id/new'
-      preLoaderRoute: typeof AppProjectsIdNewRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
-    }
-    '/_app/projects/$id/map': {
-      id: '/_app/projects/$id/map'
-      path: '/map'
-      fullPath: '/projects/$id/map'
-      preLoaderRoute: typeof AppProjectsIdMapRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
-    }
-    '/_app/projects/$id/databases': {
-      id: '/_app/projects/$id/databases'
-      path: '/databases'
-      fullPath: '/projects/$id/databases'
-      preLoaderRoute: typeof AppProjectsIdDatabasesRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
-    }
-    '/_app/integrations/_tabs/storage': {
-      id: '/_app/integrations/_tabs/storage'
-      path: '/storage'
-      fullPath: '/integrations/storage'
-      preLoaderRoute: typeof AppIntegrationsTabsStorageRouteImport
-      parentRoute: typeof AppIntegrationsTabsRoute
-    }
-    '/_app/integrations/_tabs/runners': {
-      id: '/_app/integrations/_tabs/runners'
+    '/_app/runners/': {
+      id: '/_app/runners/'
       path: '/runners'
-      fullPath: '/integrations/runners'
-      preLoaderRoute: typeof AppIntegrationsTabsRunnersRouteImport
-      parentRoute: typeof AppIntegrationsTabsRoute
+      fullPath: '/runners/'
+      preLoaderRoute: typeof AppRunnersIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/_app/integrations/_tabs/registries': {
-      id: '/_app/integrations/_tabs/registries'
-      path: '/registries'
-      fullPath: '/integrations/registries'
-      preLoaderRoute: typeof AppIntegrationsTabsRegistriesRouteImport
-      parentRoute: typeof AppIntegrationsTabsRoute
+    '/_app/runners/$poolId': {
+      id: '/_app/runners/$poolId'
+      path: '/runners/$poolId'
+      fullPath: '/runners/$poolId'
+      preLoaderRoute: typeof AppRunnersPoolIdRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/_app/integrations/_tabs/notifications': {
-      id: '/_app/integrations/_tabs/notifications'
-      path: '/notifications'
-      fullPath: '/integrations/notifications'
-      preLoaderRoute: typeof AppIntegrationsTabsNotificationsRouteImport
-      parentRoute: typeof AppIntegrationsTabsRoute
+    '/_app/settings/': {
+      id: '/_app/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/_app/integrations/_tabs/git': {
-      id: '/_app/integrations/_tabs/git'
-      path: '/git'
-      fullPath: '/integrations/git'
-      preLoaderRoute: typeof AppIntegrationsTabsGitRouteImport
+    '/_app/templates/': {
+      id: '/_app/templates/'
+      path: '/templates'
+      fullPath: '/templates/'
+      preLoaderRoute: typeof AppTemplatesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/templates/$id': {
+      id: '/_app/templates/$id'
+      path: '/templates/$id'
+      fullPath: '/templates/$id'
+      preLoaderRoute: typeof AppTemplatesIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/users/': {
+      id: '/_app/users/'
+      path: '/users'
+      fullPath: '/users/'
+      preLoaderRoute: typeof AppUsersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/users/$userId': {
+      id: '/_app/users/$userId'
+      path: '/users/$userId'
+      fullPath: '/users/$userId'
+      preLoaderRoute: typeof AppUsersUserIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_auth/oauth/authorize': {
+      id: '/_auth/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof AuthOauthAuthorizeRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_app/integrations/_tabs/dns': {
+      id: '/_app/integrations/_tabs/dns'
+      path: '/dns'
+      fullPath: '/integrations/dns'
+      preLoaderRoute: typeof AppIntegrationsTabsDnsRouteImport
       parentRoute: typeof AppIntegrationsTabsRoute
     }
     '/_app/integrations/_tabs/email': {
@@ -1403,53 +1326,88 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIntegrationsTabsEmailRouteImport
       parentRoute: typeof AppIntegrationsTabsRoute
     }
-    '/_app/integrations/_tabs/dns': {
-      id: '/_app/integrations/_tabs/dns'
-      path: '/dns'
-      fullPath: '/integrations/dns'
-      preLoaderRoute: typeof AppIntegrationsTabsDnsRouteImport
+    '/_app/integrations/_tabs/git': {
+      id: '/_app/integrations/_tabs/git'
+      path: '/git'
+      fullPath: '/integrations/git'
+      preLoaderRoute: typeof AppIntegrationsTabsGitRouteImport
       parentRoute: typeof AppIntegrationsTabsRoute
     }
-    '/_app/projects/$id/volumes/': {
-      id: '/_app/projects/$id/volumes/'
-      path: '/volumes'
-      fullPath: '/projects/$id/volumes/'
-      preLoaderRoute: typeof AppProjectsIdVolumesIndexRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
+    '/_app/integrations/_tabs/notifications': {
+      id: '/_app/integrations/_tabs/notifications'
+      path: '/notifications'
+      fullPath: '/integrations/notifications'
+      preLoaderRoute: typeof AppIntegrationsTabsNotificationsRouteImport
+      parentRoute: typeof AppIntegrationsTabsRoute
     }
-    '/_app/projects/$id/variables/': {
-      id: '/_app/projects/$id/variables/'
-      path: '/variables'
-      fullPath: '/projects/$id/variables/'
-      preLoaderRoute: typeof AppProjectsIdVariablesIndexRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
+    '/_app/integrations/_tabs/registries': {
+      id: '/_app/integrations/_tabs/registries'
+      path: '/registries'
+      fullPath: '/integrations/registries'
+      preLoaderRoute: typeof AppIntegrationsTabsRegistriesRouteImport
+      parentRoute: typeof AppIntegrationsTabsRoute
     }
-    '/_app/projects/$id/stacks/': {
-      id: '/_app/projects/$id/stacks/'
-      path: '/stacks'
-      fullPath: '/projects/$id/stacks/'
-      preLoaderRoute: typeof AppProjectsIdStacksIndexRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
+    '/_app/integrations/_tabs/runners': {
+      id: '/_app/integrations/_tabs/runners'
+      path: '/runners'
+      fullPath: '/integrations/runners'
+      preLoaderRoute: typeof AppIntegrationsTabsRunnersRouteImport
+      parentRoute: typeof AppIntegrationsTabsRoute
     }
-    '/_app/projects/$id/services/': {
-      id: '/_app/projects/$id/services/'
-      path: '/services'
-      fullPath: '/projects/$id/services/'
-      preLoaderRoute: typeof AppProjectsIdServicesIndexRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
+    '/_app/integrations/_tabs/storage': {
+      id: '/_app/integrations/_tabs/storage'
+      path: '/storage'
+      fullPath: '/integrations/storage'
+      preLoaderRoute: typeof AppIntegrationsTabsStorageRouteImport
+      parentRoute: typeof AppIntegrationsTabsRoute
     }
-    '/_app/projects/$id/routes/': {
-      id: '/_app/projects/$id/routes/'
+    '/_app/projects/$id/': {
+      id: '/_app/projects/$id/'
       path: '/'
-      fullPath: '/projects/$id/routes/'
-      preLoaderRoute: typeof AppProjectsIdRoutesIndexRouteImport
-      parentRoute: typeof AppProjectsIdRoutesRoute
+      fullPath: '/projects/$id/'
+      preLoaderRoute: typeof AppProjectsIdIndexRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
     }
-    '/_app/projects/$id/jobs/': {
-      id: '/_app/projects/$id/jobs/'
-      path: '/jobs'
-      fullPath: '/projects/$id/jobs/'
-      preLoaderRoute: typeof AppProjectsIdJobsIndexRouteImport
+    '/_app/projects/$id/databases': {
+      id: '/_app/projects/$id/databases'
+      path: '/databases'
+      fullPath: '/projects/$id/databases'
+      preLoaderRoute: typeof AppProjectsIdDatabasesRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/map': {
+      id: '/_app/projects/$id/map'
+      path: '/map'
+      fullPath: '/projects/$id/map'
+      preLoaderRoute: typeof AppProjectsIdMapRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/new': {
+      id: '/_app/projects/$id/new'
+      path: '/new'
+      fullPath: '/projects/$id/new'
+      preLoaderRoute: typeof AppProjectsIdNewRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/pipelines': {
+      id: '/_app/projects/$id/pipelines'
+      path: '/pipelines'
+      fullPath: '/projects/$id/pipelines'
+      preLoaderRoute: typeof AppProjectsIdPipelinesRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/routes': {
+      id: '/_app/projects/$id/routes'
+      path: '/routes'
+      fullPath: '/projects/$id/routes'
+      preLoaderRoute: typeof AppProjectsIdRoutesRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/settings': {
+      id: '/_app/projects/$id/settings'
+      path: '/settings'
+      fullPath: '/projects/$id/settings'
+      preLoaderRoute: typeof AppProjectsIdSettingsRouteImport
       parentRoute: typeof AppProjectsIdRouteRoute
     }
     '/_app/projects/$id/config-files/': {
@@ -1459,27 +1417,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsIdConfigFilesIndexRouteImport
       parentRoute: typeof AppProjectsIdRouteRoute
     }
-    '/_app/projects/$id/volumes/$volumeId': {
-      id: '/_app/projects/$id/volumes/$volumeId'
-      path: '/volumes/$volumeId'
-      fullPath: '/projects/$id/volumes/$volumeId'
-      preLoaderRoute: typeof AppProjectsIdVolumesVolumeIdRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
-    }
-    '/_app/projects/$id/variables/$groupId': {
-      id: '/_app/projects/$id/variables/$groupId'
-      path: '/variables/$groupId'
-      fullPath: '/projects/$id/variables/$groupId'
-      preLoaderRoute: typeof AppProjectsIdVariablesGroupIdRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
-    }
-    '/_app/projects/$id/routes/$routeId': {
-      id: '/_app/projects/$id/routes/$routeId'
-      path: '/$routeId'
-      fullPath: '/projects/$id/routes/$routeId'
-      preLoaderRoute: typeof AppProjectsIdRoutesRouteIdRouteImport
-      parentRoute: typeof AppProjectsIdRoutesRoute
-    }
     '/_app/projects/$id/config-files/$fileId': {
       id: '/_app/projects/$id/config-files/$fileId'
       path: '/config-files/$fileId'
@@ -1487,18 +1424,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsIdConfigFilesFileIdRouteImport
       parentRoute: typeof AppProjectsIdRouteRoute
     }
-    '/_app/projects/$id/stacks/$stackId': {
-      id: '/_app/projects/$id/stacks/$stackId'
-      path: '/stacks/$stackId'
-      fullPath: '/projects/$id/stacks/$stackId'
-      preLoaderRoute: typeof AppProjectsIdStacksStackIdRouteRouteImport
-      parentRoute: typeof AppProjectsIdRouteRoute
-    }
-    '/_app/projects/$id/services/$serviceId': {
-      id: '/_app/projects/$id/services/$serviceId'
-      path: '/services/$serviceId'
-      fullPath: '/projects/$id/services/$serviceId'
-      preLoaderRoute: typeof AppProjectsIdServicesServiceIdRouteRouteImport
+    '/_app/projects/$id/jobs/': {
+      id: '/_app/projects/$id/jobs/'
+      path: '/jobs'
+      fullPath: '/projects/$id/jobs/'
+      preLoaderRoute: typeof AppProjectsIdJobsIndexRouteImport
       parentRoute: typeof AppProjectsIdRouteRoute
     }
     '/_app/projects/$id/jobs/$jobId': {
@@ -1508,130 +1438,81 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsIdJobsJobIdRouteRouteImport
       parentRoute: typeof AppProjectsIdRouteRoute
     }
-    '/_app/projects/$id/stacks/$stackId/': {
-      id: '/_app/projects/$id/stacks/$stackId/'
+    '/_app/projects/$id/routes/': {
+      id: '/_app/projects/$id/routes/'
       path: '/'
-      fullPath: '/projects/$id/stacks/$stackId/'
-      preLoaderRoute: typeof AppProjectsIdStacksStackIdIndexRouteImport
-      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
-    }
-    '/_app/projects/$id/services/$serviceId/': {
-      id: '/_app/projects/$id/services/$serviceId/'
-      path: '/'
-      fullPath: '/projects/$id/services/$serviceId/'
-      preLoaderRoute: typeof AppProjectsIdServicesServiceIdIndexRouteImport
-      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
-    }
-    '/_app/projects/$id/routes/tcp/': {
-      id: '/_app/projects/$id/routes/tcp/'
-      path: '/tcp'
-      fullPath: '/projects/$id/routes/tcp/'
-      preLoaderRoute: typeof AppProjectsIdRoutesTcpIndexRouteImport
+      fullPath: '/projects/$id/routes/'
+      preLoaderRoute: typeof AppProjectsIdRoutesIndexRouteImport
       parentRoute: typeof AppProjectsIdRoutesRoute
+    }
+    '/_app/projects/$id/routes/$routeId': {
+      id: '/_app/projects/$id/routes/$routeId'
+      path: '/$routeId'
+      fullPath: '/projects/$id/routes/$routeId'
+      preLoaderRoute: typeof AppProjectsIdRoutesRouteIdRouteImport
+      parentRoute: typeof AppProjectsIdRoutesRoute
+    }
+    '/_app/projects/$id/services/': {
+      id: '/_app/projects/$id/services/'
+      path: '/services'
+      fullPath: '/projects/$id/services/'
+      preLoaderRoute: typeof AppProjectsIdServicesIndexRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/services/$serviceId': {
+      id: '/_app/projects/$id/services/$serviceId'
+      path: '/services/$serviceId'
+      fullPath: '/projects/$id/services/$serviceId'
+      preLoaderRoute: typeof AppProjectsIdServicesServiceIdRouteRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/stacks/': {
+      id: '/_app/projects/$id/stacks/'
+      path: '/stacks'
+      fullPath: '/projects/$id/stacks/'
+      preLoaderRoute: typeof AppProjectsIdStacksIndexRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/stacks/$stackId': {
+      id: '/_app/projects/$id/stacks/$stackId'
+      path: '/stacks/$stackId'
+      fullPath: '/projects/$id/stacks/$stackId'
+      preLoaderRoute: typeof AppProjectsIdStacksStackIdRouteRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/variables/': {
+      id: '/_app/projects/$id/variables/'
+      path: '/variables'
+      fullPath: '/projects/$id/variables/'
+      preLoaderRoute: typeof AppProjectsIdVariablesIndexRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/variables/$groupId': {
+      id: '/_app/projects/$id/variables/$groupId'
+      path: '/variables/$groupId'
+      fullPath: '/projects/$id/variables/$groupId'
+      preLoaderRoute: typeof AppProjectsIdVariablesGroupIdRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/volumes/': {
+      id: '/_app/projects/$id/volumes/'
+      path: '/volumes'
+      fullPath: '/projects/$id/volumes/'
+      preLoaderRoute: typeof AppProjectsIdVolumesIndexRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/volumes/$volumeId': {
+      id: '/_app/projects/$id/volumes/$volumeId'
+      path: '/volumes/$volumeId'
+      fullPath: '/projects/$id/volumes/$volumeId'
+      preLoaderRoute: typeof AppProjectsIdVolumesVolumeIdRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
     }
     '/_app/projects/$id/jobs/$jobId/': {
       id: '/_app/projects/$id/jobs/$jobId/'
       path: '/'
       fullPath: '/projects/$id/jobs/$jobId/'
       preLoaderRoute: typeof AppProjectsIdJobsJobIdIndexRouteImport
-      parentRoute: typeof AppProjectsIdJobsJobIdRouteRoute
-    }
-    '/_app/projects/$id/stacks/$stackId/variables': {
-      id: '/_app/projects/$id/stacks/$stackId/variables'
-      path: '/variables'
-      fullPath: '/projects/$id/stacks/$stackId/variables'
-      preLoaderRoute: typeof AppProjectsIdStacksStackIdVariablesRouteImport
-      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
-    }
-    '/_app/projects/$id/stacks/$stackId/services': {
-      id: '/_app/projects/$id/stacks/$stackId/services'
-      path: '/services'
-      fullPath: '/projects/$id/stacks/$stackId/services'
-      preLoaderRoute: typeof AppProjectsIdStacksStackIdServicesRouteImport
-      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
-    }
-    '/_app/projects/$id/stacks/$stackId/permissions': {
-      id: '/_app/projects/$id/stacks/$stackId/permissions'
-      path: '/permissions'
-      fullPath: '/projects/$id/stacks/$stackId/permissions'
-      preLoaderRoute: typeof AppProjectsIdStacksStackIdPermissionsRouteImport
-      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
-    }
-    '/_app/projects/$id/stacks/$stackId/editor': {
-      id: '/_app/projects/$id/stacks/$stackId/editor'
-      path: '/editor'
-      fullPath: '/projects/$id/stacks/$stackId/editor'
-      preLoaderRoute: typeof AppProjectsIdStacksStackIdEditorRouteImport
-      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
-    }
-    '/_app/projects/$id/services/$serviceId/settings': {
-      id: '/_app/projects/$id/services/$serviceId/settings'
-      path: '/settings'
-      fullPath: '/projects/$id/services/$serviceId/settings'
-      preLoaderRoute: typeof AppProjectsIdServicesServiceIdSettingsRouteImport
-      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
-    }
-    '/_app/projects/$id/services/$serviceId/pods': {
-      id: '/_app/projects/$id/services/$serviceId/pods'
-      path: '/pods'
-      fullPath: '/projects/$id/services/$serviceId/pods'
-      preLoaderRoute: typeof AppProjectsIdServicesServiceIdPodsRouteImport
-      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
-    }
-    '/_app/projects/$id/services/$serviceId/permissions': {
-      id: '/_app/projects/$id/services/$serviceId/permissions'
-      path: '/permissions'
-      fullPath: '/projects/$id/services/$serviceId/permissions'
-      preLoaderRoute: typeof AppProjectsIdServicesServiceIdPermissionsRouteImport
-      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
-    }
-    '/_app/projects/$id/services/$serviceId/overview': {
-      id: '/_app/projects/$id/services/$serviceId/overview'
-      path: '/overview'
-      fullPath: '/projects/$id/services/$serviceId/overview'
-      preLoaderRoute: typeof AppProjectsIdServicesServiceIdOverviewRouteImport
-      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
-    }
-    '/_app/projects/$id/services/$serviceId/logs': {
-      id: '/_app/projects/$id/services/$serviceId/logs'
-      path: '/logs'
-      fullPath: '/projects/$id/services/$serviceId/logs'
-      preLoaderRoute: typeof AppProjectsIdServicesServiceIdLogsRouteImport
-      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
-    }
-    '/_app/projects/$id/services/$serviceId/config': {
-      id: '/_app/projects/$id/services/$serviceId/config'
-      path: '/config'
-      fullPath: '/projects/$id/services/$serviceId/config'
-      preLoaderRoute: typeof AppProjectsIdServicesServiceIdConfigRouteImport
-      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
-    }
-    '/_app/projects/$id/services/$serviceId/backups': {
-      id: '/_app/projects/$id/services/$serviceId/backups'
-      path: '/backups'
-      fullPath: '/projects/$id/services/$serviceId/backups'
-      preLoaderRoute: typeof AppProjectsIdServicesServiceIdBackupsRouteImport
-      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
-    }
-    '/_app/projects/$id/routes/tcp/$routeId': {
-      id: '/_app/projects/$id/routes/tcp/$routeId'
-      path: '/tcp/$routeId'
-      fullPath: '/projects/$id/routes/tcp/$routeId'
-      preLoaderRoute: typeof AppProjectsIdRoutesTcpRouteIdRouteImport
-      parentRoute: typeof AppProjectsIdRoutesRoute
-    }
-    '/_app/projects/$id/jobs/$jobId/runs': {
-      id: '/_app/projects/$id/jobs/$jobId/runs'
-      path: '/runs'
-      fullPath: '/projects/$id/jobs/$jobId/runs'
-      preLoaderRoute: typeof AppProjectsIdJobsJobIdRunsRouteImport
-      parentRoute: typeof AppProjectsIdJobsJobIdRouteRoute
-    }
-    '/_app/projects/$id/jobs/$jobId/permissions': {
-      id: '/_app/projects/$id/jobs/$jobId/permissions'
-      path: '/permissions'
-      fullPath: '/projects/$id/jobs/$jobId/permissions'
-      preLoaderRoute: typeof AppProjectsIdJobsJobIdPermissionsRouteImport
       parentRoute: typeof AppProjectsIdJobsJobIdRouteRoute
     }
     '/_app/projects/$id/jobs/$jobId/config': {
@@ -1641,11 +1522,123 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsIdJobsJobIdConfigRouteImport
       parentRoute: typeof AppProjectsIdJobsJobIdRouteRoute
     }
-    '/_app/projects/$id/stacks/$stackId/rollouts/': {
-      id: '/_app/projects/$id/stacks/$stackId/rollouts/'
-      path: '/rollouts'
-      fullPath: '/projects/$id/stacks/$stackId/rollouts/'
-      preLoaderRoute: typeof AppProjectsIdStacksStackIdRolloutsIndexRouteImport
+    '/_app/projects/$id/jobs/$jobId/permissions': {
+      id: '/_app/projects/$id/jobs/$jobId/permissions'
+      path: '/permissions'
+      fullPath: '/projects/$id/jobs/$jobId/permissions'
+      preLoaderRoute: typeof AppProjectsIdJobsJobIdPermissionsRouteImport
+      parentRoute: typeof AppProjectsIdJobsJobIdRouteRoute
+    }
+    '/_app/projects/$id/jobs/$jobId/runs': {
+      id: '/_app/projects/$id/jobs/$jobId/runs'
+      path: '/runs'
+      fullPath: '/projects/$id/jobs/$jobId/runs'
+      preLoaderRoute: typeof AppProjectsIdJobsJobIdRunsRouteImport
+      parentRoute: typeof AppProjectsIdJobsJobIdRouteRoute
+    }
+    '/_app/projects/$id/routes/tcp/': {
+      id: '/_app/projects/$id/routes/tcp/'
+      path: '/tcp'
+      fullPath: '/projects/$id/routes/tcp/'
+      preLoaderRoute: typeof AppProjectsIdRoutesTcpIndexRouteImport
+      parentRoute: typeof AppProjectsIdRoutesRoute
+    }
+    '/_app/projects/$id/routes/tcp/$routeId': {
+      id: '/_app/projects/$id/routes/tcp/$routeId'
+      path: '/tcp/$routeId'
+      fullPath: '/projects/$id/routes/tcp/$routeId'
+      preLoaderRoute: typeof AppProjectsIdRoutesTcpRouteIdRouteImport
+      parentRoute: typeof AppProjectsIdRoutesRoute
+    }
+    '/_app/projects/$id/services/$serviceId/': {
+      id: '/_app/projects/$id/services/$serviceId/'
+      path: '/'
+      fullPath: '/projects/$id/services/$serviceId/'
+      preLoaderRoute: typeof AppProjectsIdServicesServiceIdIndexRouteImport
+      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
+    }
+    '/_app/projects/$id/services/$serviceId/backups': {
+      id: '/_app/projects/$id/services/$serviceId/backups'
+      path: '/backups'
+      fullPath: '/projects/$id/services/$serviceId/backups'
+      preLoaderRoute: typeof AppProjectsIdServicesServiceIdBackupsRouteImport
+      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
+    }
+    '/_app/projects/$id/services/$serviceId/config': {
+      id: '/_app/projects/$id/services/$serviceId/config'
+      path: '/config'
+      fullPath: '/projects/$id/services/$serviceId/config'
+      preLoaderRoute: typeof AppProjectsIdServicesServiceIdConfigRouteImport
+      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
+    }
+    '/_app/projects/$id/services/$serviceId/logs': {
+      id: '/_app/projects/$id/services/$serviceId/logs'
+      path: '/logs'
+      fullPath: '/projects/$id/services/$serviceId/logs'
+      preLoaderRoute: typeof AppProjectsIdServicesServiceIdLogsRouteImport
+      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
+    }
+    '/_app/projects/$id/services/$serviceId/overview': {
+      id: '/_app/projects/$id/services/$serviceId/overview'
+      path: '/overview'
+      fullPath: '/projects/$id/services/$serviceId/overview'
+      preLoaderRoute: typeof AppProjectsIdServicesServiceIdOverviewRouteImport
+      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
+    }
+    '/_app/projects/$id/services/$serviceId/permissions': {
+      id: '/_app/projects/$id/services/$serviceId/permissions'
+      path: '/permissions'
+      fullPath: '/projects/$id/services/$serviceId/permissions'
+      preLoaderRoute: typeof AppProjectsIdServicesServiceIdPermissionsRouteImport
+      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
+    }
+    '/_app/projects/$id/services/$serviceId/pods': {
+      id: '/_app/projects/$id/services/$serviceId/pods'
+      path: '/pods'
+      fullPath: '/projects/$id/services/$serviceId/pods'
+      preLoaderRoute: typeof AppProjectsIdServicesServiceIdPodsRouteImport
+      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
+    }
+    '/_app/projects/$id/services/$serviceId/settings': {
+      id: '/_app/projects/$id/services/$serviceId/settings'
+      path: '/settings'
+      fullPath: '/projects/$id/services/$serviceId/settings'
+      preLoaderRoute: typeof AppProjectsIdServicesServiceIdSettingsRouteImport
+      parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
+    }
+    '/_app/projects/$id/stacks/$stackId/': {
+      id: '/_app/projects/$id/stacks/$stackId/'
+      path: '/'
+      fullPath: '/projects/$id/stacks/$stackId/'
+      preLoaderRoute: typeof AppProjectsIdStacksStackIdIndexRouteImport
+      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
+    }
+    '/_app/projects/$id/stacks/$stackId/editor': {
+      id: '/_app/projects/$id/stacks/$stackId/editor'
+      path: '/editor'
+      fullPath: '/projects/$id/stacks/$stackId/editor'
+      preLoaderRoute: typeof AppProjectsIdStacksStackIdEditorRouteImport
+      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
+    }
+    '/_app/projects/$id/stacks/$stackId/permissions': {
+      id: '/_app/projects/$id/stacks/$stackId/permissions'
+      path: '/permissions'
+      fullPath: '/projects/$id/stacks/$stackId/permissions'
+      preLoaderRoute: typeof AppProjectsIdStacksStackIdPermissionsRouteImport
+      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
+    }
+    '/_app/projects/$id/stacks/$stackId/services': {
+      id: '/_app/projects/$id/stacks/$stackId/services'
+      path: '/services'
+      fullPath: '/projects/$id/stacks/$stackId/services'
+      preLoaderRoute: typeof AppProjectsIdStacksStackIdServicesRouteImport
+      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
+    }
+    '/_app/projects/$id/stacks/$stackId/variables': {
+      id: '/_app/projects/$id/stacks/$stackId/variables'
+      path: '/variables'
+      fullPath: '/projects/$id/stacks/$stackId/variables'
+      preLoaderRoute: typeof AppProjectsIdStacksStackIdVariablesRouteImport
       parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
     }
     '/_app/projects/$id/services/$serviceId/deployments/': {
@@ -1655,19 +1648,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsIdServicesServiceIdDeploymentsIndexRouteImport
       parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
     }
-    '/_app/projects/$id/stacks/$stackId/rollouts/$runId': {
-      id: '/_app/projects/$id/stacks/$stackId/rollouts/$runId'
-      path: '/rollouts/$runId'
-      fullPath: '/projects/$id/stacks/$stackId/rollouts/$runId'
-      preLoaderRoute: typeof AppProjectsIdStacksStackIdRolloutsRunIdRouteImport
-      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
-    }
     '/_app/projects/$id/services/$serviceId/deployments/$deploymentId': {
       id: '/_app/projects/$id/services/$serviceId/deployments/$deploymentId'
       path: '/deployments/$deploymentId'
       fullPath: '/projects/$id/services/$serviceId/deployments/$deploymentId'
       preLoaderRoute: typeof AppProjectsIdServicesServiceIdDeploymentsDeploymentIdRouteImport
       parentRoute: typeof AppProjectsIdServicesServiceIdRouteRoute
+    }
+    '/_app/projects/$id/stacks/$stackId/rollouts/': {
+      id: '/_app/projects/$id/stacks/$stackId/rollouts/'
+      path: '/rollouts'
+      fullPath: '/projects/$id/stacks/$stackId/rollouts/'
+      preLoaderRoute: typeof AppProjectsIdStacksStackIdRolloutsIndexRouteImport
+      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
+    }
+    '/_app/projects/$id/stacks/$stackId/rollouts/$runId': {
+      id: '/_app/projects/$id/stacks/$stackId/rollouts/$runId'
+      path: '/rollouts/$runId'
+      fullPath: '/projects/$id/stacks/$stackId/rollouts/$runId'
+      preLoaderRoute: typeof AppProjectsIdStacksStackIdRolloutsRunIdRouteImport
+      parentRoute: typeof AppProjectsIdStacksStackIdRouteRoute
     }
   }
 }
