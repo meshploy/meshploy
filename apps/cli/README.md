@@ -7,7 +7,7 @@ Commands are grouped by what they act on:
 | Group | Commands |
 |---|---|
 | [First-time setup](#first-time-setup) | `auth`, `link` |
-| [Server management](#server-management) | `node install`, `node uninstall`, `node status`, `server-upgrade`, `updater`, `domain apply`, `setup serve`, `setup-token`, `install node-exporter`, `install sandbox`, `install cluster-agent`, `license` |
+| [Server management](#server-management) | `node install`, `node uninstall`, `node status`, `server-upgrade`, `updater`, `domain apply`, `setup serve`, `setup-token`, `reset-2fa`, `install node-exporter`, `install sandbox`, `install cluster-agent`, `license` |
 | [Cluster and nodes](#cluster-and-nodes) | `node list`, `node add`, `node init`, `node remove`, `node delete`, `node token` |
 | [Projects and workloads](#projects-and-workloads) | `project`, `service`, `stack`, `apply`, `job`, `secret`, `volume`, `route` |
 | [Integrations](#integrations) | `integration git`, `integration registry`, `integration storage` |
@@ -269,6 +269,16 @@ The first account registered on a Meshploy server owns it, so until that account
 |---|---|
 | `show` | Prints the current token while the instance has no owner. Once an owner exists, registration is closed and the token is no longer accepted, so it says that instead of printing it. |
 | `rotate` | Issues a new token and invalidates the previous one, for when it may have been seen by someone else. Restart the API afterwards: `cd /opt/meshploy && docker compose up -d api`. |
+
+---
+
+### `meshploy reset-2fa`
+
+```bash
+sudo meshploy reset-2fa ada@example.com
+```
+
+Turns off two-factor sign-in for someone who lost both their phone and their recovery codes, the owner included. Run it as root on the server the API runs on; `--yes` skips the confirmation. Their password does not change and is still asked for. They are signed out of the console everywhere, and their organization's notification channels are told. The owner and admins can do the same for members from the console, on the person's page under Users.
 
 ---
 
