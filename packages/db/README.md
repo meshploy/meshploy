@@ -151,6 +151,7 @@ Shared GORM models and database utilities. Imported by `apps/api` and `apps/prox
 | Index | Constraint |
 |---|---|
 | `idx_one_owner_per_org` | Exactly one owner per organisation (partial: `WHERE role = 'owner'`) |
+| `idx_one_membership_per_person` | One membership per person per organisation; duplicates are removed first, the highest role kept |
 | `idx_users_email_unique` | Email unique among humans only (partial: `WHERE email <> ''`); agents carry an empty email |
 | `idx_variable_group_service` | At most one system-managed variable group per service (partial) |
 | `idx_variable_group_item_key` | Item keys unique within a variable group |

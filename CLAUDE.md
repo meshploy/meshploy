@@ -218,7 +218,7 @@ Full schema documented in `packages/db/README.md`. Key groups:
 - `idx_one_primary_domain_per_org` — `domains(organization_id) WHERE is_primary` — every base domain routes; primary only decides whose platform subdomains serve and what a new route defaults to
 - `idx_users_email_unique` — `users(email) WHERE email <> ''` — email unique among humans only; agents (`users.kind = 'agent'`) carry an empty email so many can coexist
 
-`applyConstraints` also creates plain unique indexes (variable group item keys, job names per project, route target paths, permission grants per source) and runs idempotent data migrations.
+`applyConstraints` also creates plain unique indexes (one membership per person per org, variable group item keys, job names per project, route target paths, permission grants per source) and runs idempotent data migrations.
 
 **Derived grants**: `resource_permissions.source` is empty for a direct grant, else `<kind>:<id>` for a grant an edition derives from something it manages and writes out, one row per person, so every reader (permission checks, project visibility, the mesh policy, the proxy's internal-route gate, MCP) treats it like any other grant with no change. The console's grant and revoke touch only direct rows; `service.RegisterGrantSource` names a kind for the console ("via …", where it is managed), and `RegisterResourceForgetHook` / `RegisterMemberForgetHook` run where grants are removed with their resource or person (`forgetResourceGrants`, `forgetMemberGrants`). Domain names are unique across all orgs through the `uniqueIndex` tag on `domains.base_domain`, so one org cannot claim another's domain.
 

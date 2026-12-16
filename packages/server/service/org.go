@@ -155,15 +155,42 @@ func (s *OrgService) AddMember(ctx context.Context, orgID uuid.UUID, in AddMembe
 	return member, nil
 }
 
+// ErrOwnerMembership refuses removing an organization's owner, or giving them
+// another role.
+var ErrOwnerMembership = errors.New("the owner cannot be removed or given another role")
+
+// refuseOwner is ErrOwnerMembership when userID owns the organization. It
+// asks for the owner's membership itself rather than reading one of the
+// person's, so nothing else they hold there can stand in for it.
+func refuseOwner(tx *gorm.DB, orgID, userID uuid.UUID) error {
+	var n int64
+	if err := tx.Model(&db.OrganizationMember{}).
+		Where("organization_id = ? AND user_id = ? AND role = ?", orgID, userID, db.RoleOwner).
+		Count(&n).Error; err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrOwnerMembership
+	}
+	return nil
+}
+
 func (s *OrgService) UpdateMemberRole(ctx context.Context, orgID, userID uuid.UUID, role db.MemberRole) error {
-	return s.db.WithContext(ctx).
-		Model(&db.OrganizationMember{}).
-		Where("organization_id = ? AND user_id = ?", orgID, userID).
-		Update("role", role).Error
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := refuseOwner(tx, orgID, userID); err != nil {
+			return err
+		}
+		return tx.Model(&db.OrganizationMember{}).
+			Where("organization_id = ? AND user_id = ?", orgID, userID).
+			Update("role", role).Error
+	})
 }
 
 func (s *OrgService) RemoveMember(ctx context.Context, orgID, userID uuid.UUID) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := refuseOwner(tx, orgID, userID); err != nil {
+			return err
+		}
 		if err := tx.Where("organization_id = ? AND user_id = ?", orgID, userID).
 			Delete(&db.OrganizationMember{}).Error; err != nil {
 			return err

@@ -209,6 +209,18 @@ func applyConstraints(db *gorm.DB) error {
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_one_owner_per_org
 		 ON organization_members (organization_id)
 		 WHERE role = 'owner'`,
+		// One membership per person per organization: a role is read from a
+		// person's one row. Where there are several, the highest role stays,
+		// the oldest of equals.
+		`DELETE FROM organization_members WHERE id IN (
+		   SELECT id FROM (
+		     SELECT id, ROW_NUMBER() OVER (
+		       PARTITION BY organization_id, user_id
+		       ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, created_at, id
+		     ) AS n FROM organization_members
+		   ) ranked WHERE n > 1)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_one_membership_per_person
+		 ON organization_members (organization_id, user_id)`,
 		// User email is unique among humans only. Agents carry an empty email and
 		// must not collide with each other, so the full unique index created by the
 		// old `uniqueIndex` struct tag is replaced with a partial one. AutoMigrate
