@@ -2,7 +2,7 @@
 #
 #   docker build -f apps/proxy/Dockerfile -t ghcr.io/meshploy/proxy:latest .
 #
-FROM golang:1.25.8-alpine AS builder
+FROM golang:1.26.12-alpine AS builder
 
 RUN apk add --no-cache git ca-certificates
 

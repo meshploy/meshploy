@@ -4,7 +4,7 @@
 #
 #   docker build -f apps/api/Dockerfile -t ghcr.io/meshploy/api:latest .
 #
-FROM golang:1.25.8-alpine AS builder
+FROM golang:1.26.12-alpine AS builder
 
 RUN apk add --no-cache git ca-certificates tzdata
 

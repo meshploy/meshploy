@@ -299,10 +299,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## BSD
 
-- golang.org/x/sys v0.43.0
-- golang.org/x/term v0.42.0
-- golang.org/x/text v0.34.0
-- The Go standard library go1.25.8
+- golang.org/x/sys v0.51.0
+- golang.org/x/term v0.49.0
+- golang.org/x/text v0.45.0
+- The Go standard library go1.26.12
 
 ```
 Copyright 2009 The Go Authors.

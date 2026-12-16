@@ -8,7 +8,7 @@ The Meshploy REST API. Built with Go, Chi router, and [Huma](https://huma.rocks/
 
 | | |
 |---|---|
-| Language | Go 1.25+ |
+| Language | Go 1.26+ |
 | Router | Chi |
 | OpenAPI | Huma v2 (OpenAPI 3.1, automatic schema + docs) |
 | Database | GORM + PostgreSQL (via `packages/db`) |

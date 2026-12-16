@@ -216,7 +216,7 @@ Apache License
 ## Apache-2.0
 
 - github.com/distribution/reference v0.6.0
-- github.com/go-logr/logr v1.4.3
+- github.com/go-logr/logr v1.4.4
 - gopkg.in/yaml.v2 v2.4.0
 - sigs.k8s.io/structured-merge-diff/v4 v4.4.1
 
@@ -830,7 +830,7 @@ third-party archives.
 - github.com/minio/crc64nvme v1.1.1
 - github.com/minio/md5-simd v1.1.2
 - github.com/minio/minio-go/v7 v7.1.0
-- github.com/moby/spdystream v0.4.0
+- github.com/moby/spdystream v0.5.1
 - github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd
 - github.com/modern-go/reflect2 v1.0.2
 - github.com/pquerna/otp v1.5.0
@@ -2076,9 +2076,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## BSD
 
-- filippo.io/edwards25519 v1.1.0
+- filippo.io/edwards25519 v1.2.0
 - github.com/xhit/go-str2duration/v2 v2.1.0
-- golang.org/x/oauth2 v0.21.0
 
 ```
 Copyright (c) 2009 The Go Authors. All rights reserved.
@@ -2319,7 +2318,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## BSD
 
-- github.com/klauspost/compress v1.18.5
+- github.com/klauspost/compress v1.21.0
 
 ```
 Copyright (c) 2012 The Go Authors. All rights reserved.
@@ -2872,14 +2871,15 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## BSD
 
-- golang.org/x/crypto v0.48.0
-- golang.org/x/net v0.50.0
-- golang.org/x/sync v0.19.0
-- golang.org/x/sys v0.43.0
-- golang.org/x/term v0.42.0
-- golang.org/x/text v0.34.0
+- golang.org/x/crypto v0.62.0
+- golang.org/x/net v0.65.0
+- golang.org/x/oauth2 v0.38.0
+- golang.org/x/sync v0.25.0
+- golang.org/x/sys v0.51.0
+- golang.org/x/term v0.49.0
+- golang.org/x/text v0.45.0
 - golang.org/x/time v0.11.0
-- The Go standard library go1.25.8
+- The Go standard library go1.26.12
 
 ```
 Copyright 2009 The Go Authors.
@@ -3501,7 +3501,7 @@ SOFTWARE.
 
 ## MIT
 
-- github.com/go-chi/chi/v5 v5.2.5
+- github.com/go-chi/chi/v5 v5.5.0
 
 ```
 Copyright (c) 2015-present Peter Kieltyka (https://github.com/pkieltyka), Google Inc.
@@ -3685,7 +3685,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## MIT
 
-- github.com/jackc/pgx/v5 v5.6.0
+- github.com/jackc/pgx/v5 v5.13.0
 
 ```
 Copyright (c) 2013-2021 Jack Christensen
@@ -3714,7 +3714,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## MIT
 
-- github.com/jackc/puddle/v2 v2.2.2
+- github.com/jackc/puddle/v2 v2.2.3
 
 ```
 Copyright (c) 2018 Jack Christensen
@@ -4176,7 +4176,7 @@ THE SOFTWARE.
 
 ## MIT
 
-- go.yaml.in/yaml/v3 v3.0.4
+- go.yaml.in/yaml/v3 v3.0.6
 - gopkg.in/yaml.v3 v3.0.1
 
 ```

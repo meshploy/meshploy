@@ -22,7 +22,7 @@ nothing is transferred beyond that licence. CI checks that the line is there.
 
 | Tool | Version |
 |---|---|
-| Go | 1.25+ |
+| Go | 1.26+ |
 | Node.js | 20+ |
 | PostgreSQL | 15+ |
 | Docker or Podman | any recent version |

@@ -78,7 +78,7 @@ build_go() {
     "$CONTAINER" run --rm -v "$ROOT:/src:z" -v meshploy-ship-gomod:/go/pkg/mod -v meshploy-ship-gocache:/root/.cache/go-build \
       -w "/src/$dir" -e CGO_ENABLED=0 -e GOOS=linux -e GOARCH="$ARCH" -e GOFLAGS=-buildvcs=false \
       -e LDFLAGS="$LDFLAGS" -e OUT="$out" \
-      docker.io/library/golang:1.25 sh -c 'go build -ldflags="$LDFLAGS" -o "/src/.ship-$OUT" .'
+      docker.io/library/golang:1.26 sh -c 'go build -ldflags="$LDFLAGS" -o "/src/.ship-$OUT" .'
     mv ".ship-$out" "$BUNDLE/$out"
   fi
 }
