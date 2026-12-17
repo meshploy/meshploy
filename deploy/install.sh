@@ -427,6 +427,13 @@ choose_local_port() {
   printf -v "$var" '%s' "$p"
 }
 
+# pods_fit_mesh - whether the pod network's packets fit in the mesh's. They do
+# not until flannel is bound to the mesh and the pods started before it replaced.
+pods_fit_mesh() {
+  local net="${1:-/sys/class/net}"
+  [[ "$(cat "$net/cni0/mtu" 2>/dev/null || echo 65535)" -lt "$(cat "$net/$MESH_IFACE/mtu")" ]]
+}
+
 # port_in_use <port> — returns 0 (true) if the port is bound on any non-loopback address.
 # Ignores 127.x.x.x (e.g. systemd-resolved on 127.0.0.53) since Docker can still
 # bind the same port on 0.0.0.0 without conflict.
@@ -1862,7 +1869,7 @@ NPEOF
   # exist. A drop-in rather than config.yaml so an operator's own config is
   # left intact.
   FLANNEL_DROPIN="/etc/rancher/k3s/config.yaml.d/10-flannel-iface.yaml"
-  if ! grep -qs "flannel-iface: ${MESH_IFACE}" "$FLANNEL_DROPIN" || [[ "$NODEPORT_CHANGED" -eq 1 ]] || [[ "$IMAGE_CLEANUP_CHANGED" -eq 1 ]]; then
+  if ! grep -qs "flannel-iface: ${MESH_IFACE}" "$FLANNEL_DROPIN" || [[ "$NODEPORT_CHANGED" -eq 1 ]] || [[ "$IMAGE_CLEANUP_CHANGED" -eq 1 ]] || ! pods_fit_mesh; then
     info "Binding flannel and published ports to the mesh interface…"
     mkdir -p "$(dirname "$FLANNEL_DROPIN")"
     printf 'flannel-iface: %s\n' "$MESH_IFACE" > "$FLANNEL_DROPIN"
