@@ -152,7 +152,7 @@ plain HTTP, because no certificate exists yet.`,
 			select {
 			case <-ctx.Done():
 				if setupSrv.Installing() {
-					fmt.Println("\n  Stopping the install. Run setup again to retry it.")
+					fmt.Println("\n  Stopping the install, which can take a minute. Run setup again to retry it.")
 				}
 			case <-setupSrv.Done():
 				fmt.Println("\n  Setup complete — the console is yours. Stopping the installer.")

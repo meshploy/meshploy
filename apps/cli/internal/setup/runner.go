@@ -35,8 +35,10 @@ var ansi = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 // stopped. It is worded for the setup page, which shows it beside the retry.
 var ErrInstallStopped = errors.New("setup was stopped before the install finished")
 
-// stopGrace is how long a stopped install has to end by itself.
-var stopGrace = 10 * time.Second
+// stopGrace is how long a stopped install has to end by itself. apt finishes
+// unpacking first, which is slow on a small server, and one killed there leaves
+// a package half installed. Under systemd's 90 seconds for stopping a service.
+var stopGrace = 60 * time.Second
 
 func (s ScriptRunner) Run(ctx context.Context, a Answers, out func(string)) error {
 	args := []string{s.Script, "--auto"}
