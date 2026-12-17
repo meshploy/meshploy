@@ -139,6 +139,14 @@ func (s *OrgService) MembersElsewhere(ctx context.Context, orgID uuid.UUID) ([]u
 	return ids, err
 }
 
+// belongsElsewhere is whether userID is in an organization other than orgID,
+// where an admin of orgID has no say over them.
+func belongsElsewhere(q *gorm.DB, userID, orgID uuid.UUID) (bool, error) {
+	var n int64
+	err := q.Model(&db.OrganizationMember{}).Where("user_id = ? AND organization_id <> ?", userID, orgID).Count(&n).Error
+	return n > 0, err
+}
+
 func (s *OrgService) AddMember(ctx context.Context, orgID uuid.UUID, in AddMemberInput) (*db.OrganizationMember, error) {
 	if err := checkPeopleLimit(ctx, s.db, s.limits, orgID, false); err != nil {
 		return nil, err

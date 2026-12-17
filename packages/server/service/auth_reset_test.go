@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -225,4 +226,27 @@ func TestResetTwoFactor(t *testing.T) {
 		_, err = host.ResetTOTPFromHost(ctx, owner.Email)
 		require.ErrorIs(t, err, service.ErrTwoFactorOff)
 	})
+}
+
+// Whether someone is in another organisation has to be known before an admin
+// acts on them: a failed read refuses.
+func TestAdminActsOnNoOneWhenMembershipsCannotBeRead(t *testing.T) {
+	ctx := context.Background()
+	gdb := newTestDB(t)
+	svcs := newServices(gdb)
+	org := meshdb.Organization{Name: "Home", Slug: "home"}
+	require.NoError(t, gdb.Create(&org).Error)
+	p := newTOTPPerson(t, gdb, svcs, "lea")
+	joinOrg(t, gdb, org.ID, p.ID, meshdb.RoleMember)
+	sid, err := svcs.Sessions.Start(ctx, p.ID, service.Client{})
+	require.NoError(t, err)
+	tok := meshdb.CLIToken{UserID: p.ID, Host: "laptop", TokenHash: "h", TokenPrefix: "mcli-x"}
+	require.NoError(t, gdb.Create(&tok).Error)
+
+	down := errors.New("database down")
+	onMembershipQuery[*int64](t, gdb, func(q *gorm.DB) { _ = q.AddError(down) })
+	require.ErrorIs(t, svcs.Sessions.RevokeInOrg(ctx, org.ID, sid), down)
+	require.ErrorIs(t, svcs.CLILogins.RevokeInOrg(ctx, org.ID, tok.ID), down)
+	require.True(t, svcs.Sessions.Resolve(ctx, sid, p.ID))
+	require.NoError(t, gdb.First(&tok, "id = ? AND revoked_at IS NULL", tok.ID).Error)
 }

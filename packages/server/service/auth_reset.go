@@ -60,11 +60,9 @@ func (s *AuthService) ResetMemberTOTP(ctx context.Context, orgID, callerID, targ
 		return ErrResetNotAllowed
 	}
 	// Before whether they use two-factor, which is not told of them here.
-	var elsewhere int64
-	if err := q.Model(&db.OrganizationMember{}).Where("user_id = ? AND organization_id <> ?", targetID, orgID).Count(&elsewhere).Error; err != nil {
+	if elsewhere, err := belongsElsewhere(q, targetID, orgID); err != nil {
 		return err
-	}
-	if elsewhere > 0 {
+	} else if elsewhere {
 		return ErrResetElsewhere
 	}
 	if !target.User.TOTPEnabled {

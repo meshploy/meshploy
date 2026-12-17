@@ -224,9 +224,9 @@ func (s *ConsoleSessionService) RevokeInOrg(ctx context.Context, orgID, sid uuid
 		Limit(1).Find(&row, "console_sessions.id = ?", sid).Error; err != nil || row.ID == uuid.Nil {
 		return ErrSessionNotFound
 	}
-	var other int64
-	s.db.WithContext(ctx).Model(&db.OrganizationMember{}).Where("user_id = ? AND organization_id <> ?", row.UserID, orgID).Count(&other)
-	if other > 0 {
+	if elsewhere, err := belongsElsewhere(s.db.WithContext(ctx), row.UserID, orgID); err != nil {
+		return err
+	} else if elsewhere {
 		return ErrSessionElsewhere
 	}
 	_, err := s.end(ctx, s.db.Where("id = ?", row.ID))

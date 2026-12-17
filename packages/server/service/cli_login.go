@@ -297,9 +297,9 @@ func (s *CLILoginService) RevokeInOrg(ctx context.Context, orgID, id uuid.UUID) 
 		First(&tok, "cli_tokens.id = ? AND cli_tokens.revoked_at IS NULL", id).Error; err != nil {
 		return ErrTokenNotFound
 	}
-	var other int64
-	q.Model(&db.OrganizationMember{}).Where("user_id = ? AND organization_id <> ?", tok.UserID, orgID).Count(&other)
-	if other > 0 {
+	if elsewhere, err := belongsElsewhere(q, tok.UserID, orgID); err != nil {
+		return err
+	} else if elsewhere {
 		return ErrCLIElsewhere
 	}
 	return q.Model(&db.CLIToken{}).Where("id = ?", tok.ID).Update("revoked_at", time.Now()).Error
