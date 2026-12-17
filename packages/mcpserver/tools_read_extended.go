@@ -273,7 +273,7 @@ func (s *srv) handleListInvitations(_ context.Context, _ mcp.CallToolRequest) (*
 	}
 	out := make([]MCPInvitation, 0, len(invs))
 	for _, inv := range invs {
-		out = append(out, MCPInvitation{ID: inv.ID, Email: inv.Email, Role: inv.Role, ExpiresAt: inv.ExpiresAt})
+		out = append(out, MCPInvitation{ID: inv.ID, Email: inv.Email, Role: inv.Role, ExpiresAt: inv.ExpiresAt, Emailed: inv.Emailed})
 	}
 	return jsonResult(out)
 }

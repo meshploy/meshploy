@@ -209,8 +209,9 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | GET | `/orgs/{orgId}/sandbox` | ✓ | The nodes prepared to run sandboxed pods (labelled `meshploy.com/sandbox=true` by `meshploy install sandbox`), the sandboxed projects and levels the caller can see, with `required` where a rule makes it so, and `new_projects`: whether a project created now starts sandboxed (`new_projects_required` and `new_projects_why` when a rule makes it so) |
 | PUT | `/orgs/{orgId}/sandbox` | ✓ admin | `{"new_projects": true}` starts the organization's new projects sandboxed when their creator does not say; existing projects keep their own. Refused (409) while no node can run sandboxed pods |
 | DELETE | `/orgs/{orgId}` | ✓ | Delete an organization (owner only) |
-| GET | `/orgs/{orgId}/invitations` | ✓ | List pending invitations |
-| POST | `/orgs/{orgId}/invitations` | ✓ | Create an invite link for a new member |
+| GET | `/orgs/{orgId}/invitations` | ✓ | List pending invitations. `emailed` says the link was emailed to the invited address, and then `token` is absent |
+| POST | `/orgs/{orgId}/invitations` | ✓ | Invite someone. Emailed to them when the organization has an email configuration (409 when that fails, and nothing is kept), else the answer's `token` makes the link to pass on |
+| POST | `/orgs/{orgId}/invitations/{invitationId}/send` | ✓ admin | Email a pending invitation again, for another seven days. 429 within a minute of the last |
 | GET | `/orgs/{orgId}/members` | ✓ | List organization members. Owners and admins also get `totp_enabled`, except for someone who is in another organization too |
 | POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization. 409 for one who is already in it |
 | PATCH | `/orgs/{orgId}/members/{userId}` | ✓ | Update a member's role. Another admin's: the owner only |

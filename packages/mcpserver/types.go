@@ -187,6 +187,8 @@ type MCPInvitation struct {
 	Email     string `json:"email"`
 	Role      string `json:"role"`
 	ExpiresAt string `json:"expires_at"`
+	// Emailed false is an invitation whose link someone has to pass on.
+	Emailed bool `json:"emailed"`
 }
 
 type MCPPermission struct {

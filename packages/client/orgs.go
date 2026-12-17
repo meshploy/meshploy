@@ -14,7 +14,9 @@ type Invitation struct {
 	Email     string `json:"email"`
 	Role      string `json:"role"`
 	ExpiresAt string `json:"expires_at"`
-	Token     string `json:"token,omitempty"`
+	// Token is the link's. Empty for one that was emailed.
+	Token   string `json:"token,omitempty"`
+	Emailed bool   `json:"emailed"`
 }
 
 func (c *Client) ListMembers(orgID string) ([]OrgMember, error) {

@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -30,6 +28,9 @@ type OrgService struct {
 	limits Limits
 	// notif reports who joined. Assigned after construction in service.New.
 	notif *NotificationService
+	// email sends invitations. Nil sends none, as does an org with no SMTP
+	// settings: the inviter passes the link on.
+	email *EmailConfigService
 }
 
 type CreateOrgInput struct {
@@ -268,24 +269,40 @@ type InvitationWithOrg struct {
 }
 
 // CreateInvitation generates a single-use invite token for an email address.
+// An org with SMTP settings has it emailed there, and it is not kept when that
+// fails.
 func (s *OrgService) CreateInvitation(ctx context.Context, orgID, inviterID uuid.UUID, email string, role db.MemberRole) (*db.OrgInvitation, error) {
 	if err := checkPeopleLimit(ctx, s.db, s.limits, orgID, false); err != nil {
 		return nil, err
 	}
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return nil, fmt.Errorf("generate token: %w", err)
+	emails, err := s.emailsInvitations(ctx, orgID)
+	if err != nil {
+		return nil, err
 	}
+	token, err := invitationToken()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
 	inv := &db.OrgInvitation{
 		OrgID:     orgID,
 		Email:     email,
 		Role:      role,
-		Token:     hex.EncodeToString(b),
+		Token:     token,
 		InvitedBy: inviterID,
-		ExpiresAt: time.Now().Add(7 * 24 * time.Hour),
+		ExpiresAt: now.Add(invitationTTL),
+	}
+	if emails {
+		inv.EmailedAt = &now
 	}
 	if err := s.db.WithContext(ctx).Create(inv).Error; err != nil {
 		return nil, err
+	}
+	if emails {
+		if err := s.emailInvitation(ctx, inv); err != nil {
+			s.db.WithContext(context.WithoutCancel(ctx)).Unscoped().Delete(inv)
+			return nil, err
+		}
 	}
 	return inv, nil
 }

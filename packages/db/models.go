@@ -2311,6 +2311,9 @@ type OrgInvitation struct {
 	InvitedBy  uuid.UUID  `gorm:"type:uuid;not null"                         json:"invited_by"`
 	ExpiresAt  time.Time  `json:"expires_at"`
 	AcceptedAt *time.Time `json:"accepted_at"`
+	// EmailedAt is when the link was last emailed to Email. The link of one
+	// that was is shown to nobody else.
+	EmailedAt *time.Time `json:"emailed_at"`
 
 	Organization Organization `gorm:"foreignKey:OrgID;constraint:OnDelete:CASCADE" json:"-"`
 }

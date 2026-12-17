@@ -2,7 +2,7 @@ import { OptionSelect } from "@/components/layout/option-select"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, Clock, Copy, Loader2, Plus } from "lucide-react"
+import { Check, Clock, Copy, Loader2, Mail, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -17,6 +17,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import {
+  emailConfig as emailConfigApi,
   oauth as oauthApi,
   orgs as orgsApi,
   type ApiOrgInvitation,
@@ -59,6 +60,14 @@ function UsersPage() {
     queryKey: ["org-invitations", orgId],
     queryFn: () => orgsApi.listInvitations(orgId, token),
     enabled: !!orgId,
+  })
+
+  // With email set up, invitations are emailed; without it, their link is
+  // copied and passed on.
+  const { data: email } = useQuery({
+    queryKey: ["email-config", orgId],
+    queryFn: () => emailConfigApi.get(orgId, token).catch(() => null),
+    enabled: !!orgId && isAdmin,
   })
 
   const callerRole = members.find((m) => m.user_id === userId)?.role ?? "member"
@@ -111,14 +120,14 @@ function UsersPage() {
             />
           ))}
           {invitations.filter(i => i.email.toLowerCase().includes(search.toLowerCase()) && (roleFilter === "all" || i.role === roleFilter)).map((inv) => (
-            <PendingInviteRow key={inv.id} invitation={inv} />
+            <PendingInviteRow key={inv.id} invitation={inv} emails={!!email} orgId={orgId} token={token} />
           ))}
         {!members.some(m => `${m.user_name} ${m.user_email}`.toLowerCase().includes(search.toLowerCase()) && (roleFilter === "all" || m.role === roleFilter)) && !invitations.some(i => i.email.toLowerCase().includes(search.toLowerCase()) && (roleFilter === "all" || i.role === roleFilter)) && <tr><td colSpan={5} className="p-8 text-center text-sm text-muted-foreground">No matching users or invitations.</td></tr>}</tbody></table></div>
       )}
 
       {isAdmin && EeUsersSection && <EeUsersSection orgId={orgId} />}
 
-      <InviteDialog open={showInvite} onOpenChange={setShowInvite} orgId={orgId} token={token} />
+      <InviteDialog open={showInvite} onOpenChange={setShowInvite} emails={!!email} orgId={orgId} token={token} />
     </div>
   )
 }
@@ -130,9 +139,11 @@ function UsersPage() {
  * fields, then the one thing the server hands back once. It was an inline strip
  * above the member list, which read as a different kind of action than it is.
  */
-function InviteDialog({ open, onOpenChange, orgId, token }: {
+function InviteDialog({ open, onOpenChange, emails, orgId, token }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Whether invitations are emailed, or made as a link to pass on. */
+  emails: boolean
   orgId: string
   token: string
 }) {
@@ -140,21 +151,23 @@ function InviteDialog({ open, onOpenChange, orgId, token }: {
   const [email, setEmail] = useState("")
   const [role, setRole] = useState<"admin" | "member">("member")
   const [link, setLink] = useState<string | null>(null)
+  const [sentTo, setSentTo] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
-  useEffect(() => {
-    if (open) {
-      setEmail(""); setRole("member"); setLink(null); setCopied(false)
-    }
-  }, [open])
-
-  const { mutate, isPending, error } = useMutation({
+  const { mutate, isPending, error, reset } = useMutation({
     mutationFn: () => orgsApi.createInvitation(orgId, email.trim(), role, token),
     onSuccess: (inv) => {
       qc.invalidateQueries({ queryKey: ["org-invitations", orgId] })
-      setLink(`${window.location.origin}/register?token=${inv.token}`)
+      if (inv.emailed) setSentTo(inv.email)
+      else setLink(`${window.location.origin}/register?token=${inv.token}`)
     },
   })
+
+  useEffect(() => {
+    if (open) {
+      setEmail(""); setRole("member"); setLink(null); setSentTo(null); setCopied(false); reset()
+    }
+  }, [open, reset])
 
   function copyLink() {
     if (!link) return
@@ -167,15 +180,19 @@ function InviteDialog({ open, onOpenChange, orgId, token }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{link ? "Invitation link" : "Invite a member"}</DialogTitle>
+          <DialogTitle>{sentTo ? "Invitation sent" : link ? "Invitation link" : "Invite a member"}</DialogTitle>
           <DialogDescription>
-            {link
-              ? "Share this link. It expires in 7 days and can be used once."
-              : "Generate a link for someone to join this organization."}
+            {sentTo
+              ? `We emailed ${sentTo} a link to join. It expires in 7 days and can be used once.`
+              : link
+                ? "Share this link. It expires in 7 days and can be used once."
+                : emails
+                  ? "We email them a link to join this organization."
+                  : "Generate a link for someone to join this organization."}
           </DialogDescription>
         </DialogHeader>
 
-        {link ? (
+        {sentTo ? null : link ? (
           <div className="flex items-center gap-2">
             <div className="flex-1 h-9 flex items-center px-3 rounded-md border border-border/60 bg-muted/20 font-mono text-xs text-muted-foreground overflow-hidden">
               <span className="truncate">{link}</span>
@@ -220,14 +237,14 @@ function InviteDialog({ open, onOpenChange, orgId, token }: {
         )}
 
         <DialogFooter>
-          {link ? (
+          {link || sentTo ? (
             <Button onClick={() => onOpenChange(false)}>Done</Button>
           ) : (
             <>
               <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
               <Button onClick={() => mutate()} disabled={isPending || !email.trim()} className="gap-1.5">
-                {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-                Generate link
+                {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : emails ? <Mail className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                {emails ? "Send invitation" : "Generate link"}
               </Button>
             </>
           )}
@@ -270,8 +287,13 @@ function MemberRow({ member, sessions }: {
     onClick={(e) => { if (!(e.target as HTMLElement).closest("a")) open() }}><td className="p-4"><Link to="/users/$userId" params={{userId:member.user_id}} className="flex items-center gap-3">{avatarAndName}</Link></td><td className="p-4 text-xs text-muted-foreground">Member</td><td className="p-4"><RoleBadge role={member.role as OrgRole} /></td><td className="p-4 text-xs text-muted-foreground">{sessions > 0 ? <Link to="/users/$userId" params={{userId:member.user_id}} className="text-foreground hover:underline">{sessions} signed in</Link> : "None"}</td><td className="p-4">{canManagePermissions ? <Link to="/users/$userId" params={{userId:member.user_id}} aria-label={`Permissions for ${member.user_name}`} className="text-xs text-primary">Manage access</Link> : <Link to="/users/$userId" params={{userId:member.user_id}} aria-label={`Details for ${member.user_name}`} className="text-xs text-muted-foreground hover:text-foreground">Organization-wide</Link>}</td></tr>
 }
 
-function PendingInviteRow({ invitation }: { invitation: ApiOrgInvitation }) {
+function PendingInviteRow({ invitation, emails, orgId, token }: { invitation: ApiOrgInvitation; emails: boolean; orgId: string; token: string }) {
+  const qc = useQueryClient()
   const [copied, setCopied] = useState(false)
+  const send = useMutation({
+    mutationFn: () => orgsApi.sendInvitation(orgId, invitation.id, token),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["org-invitations", orgId] }),
+  })
 
   function copyLink() {
     navigator.clipboard.writeText(`${window.location.origin}/register?token=${invitation.token}`)
@@ -279,5 +301,15 @@ function PendingInviteRow({ invitation }: { invitation: ApiOrgInvitation }) {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  return <tr className="border-b border-border last:border-0"><td className="p-4 text-sm">{invitation.email}</td><td className="p-4"><span className="text-xs text-muted-foreground inline-flex items-center gap-2"><Clock className="size-3"/>Invite pending</span></td><td className="p-4"><RoleBadge role={invitation.role as OrgRole}/></td><td className="p-4" /><td className="p-4"><Button size="sm" variant="ghost" onClick={copyLink} title="Copy invite link">{copied ? <Check className="size-3"/> : <Copy className="size-3"/>}{copied ? "Copied" : "Copy link"}</Button></td></tr>
+  return <tr className="border-b border-border last:border-0"><td className="p-4 text-sm">{invitation.email}</td><td className="p-4"><span className="text-xs text-muted-foreground inline-flex items-center gap-2"><Clock className="size-3"/>{invitation.emailed ? "Invited by email" : "Invite pending"}</span></td><td className="p-4"><RoleBadge role={invitation.role as OrgRole}/></td><td className="p-4" /><td className="p-4">
+    {emails ? (
+      <Button size="sm" variant="ghost" onClick={() => send.mutate()} disabled={send.isPending || send.isSuccess}>
+        {send.isPending ? <Loader2 className="size-3 animate-spin"/> : send.isSuccess ? <Check className="size-3"/> : <Mail className="size-3"/>}
+        {send.isSuccess ? "Sent" : invitation.emailed ? "Send again" : "Send by email"}
+      </Button>
+    ) : invitation.token && (
+      <Button size="sm" variant="ghost" onClick={copyLink} title="Copy invite link">{copied ? <Check className="size-3"/> : <Copy className="size-3"/>}{copied ? "Copied" : "Copy link"}</Button>
+    )}
+    {send.error && <p role="alert" className="mt-1 max-w-64 text-xs text-destructive">{send.error.message}</p>}
+  </td></tr>
 }

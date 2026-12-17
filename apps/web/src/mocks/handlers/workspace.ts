@@ -194,6 +194,9 @@ function crud(kind: string, base: string, scoped = false) {
             .replace(/\//g, "_")
         row.expires_at = new Date(Date.now() + 604800000).toISOString()
         row.org_id = params.orgId
+        // Emailed when the workspace has email set up; its link is then not shown.
+        row.emailed = !!settings[`/api/v1/orgs/${params.orgId}/email-config`]
+        if (row.emailed) delete row.token
       }
       if (kind === "members") {
         row.user_id = row.id
@@ -605,6 +608,13 @@ export const workspaceHandlers = [
     const channel = original && find("notification-channels", original.channel_id)
     if (!original || !channel) return missing()
     return json(sendDemo(channel, original.event, original.data, { test: original.test, retry_of: original.id }))
+  }),
+  http.post(`${O}/invitations/:invitationId/send`, ({ params }) => {
+    const row = find("invitations", params.invitationId)
+    if (!row) return missing()
+    row.emailed = true
+    delete row.token
+    return ok()
   }),
   http.post(`${O}/email-config/test`, async ({ params, request }) => {
     const { to } = await body(request)

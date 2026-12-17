@@ -47,7 +47,9 @@ export interface ApiOrgInvitation {
   email: string
   role: "admin" | "member"
   expires_at: string
+  /** The link's token. Absent when the link was emailed, which only the invited person gets. */
   token?: string
+  emailed?: boolean
 }
 
 export interface ApiInvitationInfo {
@@ -101,6 +103,10 @@ export const orgs = {
 
   createInvitation: (orgId: string, email: string, role: "admin" | "member", token: string) =>
     apiFetch<ApiOrgInvitation>(`/api/v1/orgs/${orgId}/invitations`, { method: "POST", body: JSON.stringify({ email, role }) }, token),
+
+  /** Emails a pending invitation to the invited address again. */
+  sendInvitation: (orgId: string, invitationId: string, token: string) =>
+    apiFetch<void>(`/api/v1/orgs/${orgId}/invitations/${invitationId}/send`, { method: "POST" }, token),
 
   listInvitations: (orgId: string, token: string) =>
     apiFetch<ApiOrgInvitation[]>(`/api/v1/orgs/${orgId}/invitations`, {}, token),

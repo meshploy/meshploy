@@ -42,7 +42,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("invite_member",
-			mcp.WithDescription("Send an invitation email to add a new user to the organization."),
+			mcp.WithDescription("Invite a person to the organization by email address. emailed in the answer says whether the invitation was emailed to them, which takes the organization's email settings (SMTP). When it is false, tell the user to copy the invitation's link from the console's Users page and send it themselves."),
 			mcp.WithString("email", mcp.Required(), mcp.Description("Email address of the person to invite")),
 			mcp.WithString("role", mcp.Required(), mcp.Description("Role to assign: admin or member"),
 				mcp.Enum("admin", "member")),
@@ -439,7 +439,7 @@ func (s *srv) handleInviteMember(_ context.Context, req mcp.CallToolRequest) (*m
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	return jsonResult(MCPInvitation{ID: inv.ID, Email: inv.Email, Role: inv.Role, ExpiresAt: inv.ExpiresAt})
+	return jsonResult(MCPInvitation{ID: inv.ID, Email: inv.Email, Role: inv.Role, ExpiresAt: inv.ExpiresAt, Emailed: inv.Emailed})
 }
 
 func (s *srv) handleUpdateMemberRole(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

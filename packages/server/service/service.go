@@ -159,6 +159,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		nodes.apiPort = c.APIPort
 	}
 	sessions := &ConsoleSessionService{db: db}
+	emailConfig := &EmailConfigService{db: db}
 	auth := &AuthService{db: db, sessions: sessions, notif: notif}
 	if c != nil {
 		auth.setupToken = c.SetupToken
@@ -337,7 +338,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		Sessions:        sessions,
 		OAuth:           &OAuthService{db: db},
 		MeshAccess:      &MeshAccessService{db: db, headscale: headscaleSvc, api: meshAPIOf(c)},
-		Orgs:            &OrgService{db: db, notif: notif},
+		Orgs:            &OrgService{db: db, notif: notif, email: emailConfig},
 		Permissions:     &PermissionService{db: db},
 		Projects:        projects,
 		Promotions:      &PromotionService{db: db, projects: projects, deployments: deployments, workloads: workloads, backups: backups},
@@ -363,7 +364,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		Backups:         backups,
 		System:          &SystemService{db: db, cfg: c, ent: entitlements, agents: agents, hostFolder: host},
 		Notifications:   notif,
-		EmailConfig:     &EmailConfigService{db: db},
+		EmailConfig:     emailConfig,
 		VariableGroups:  varGroups,
 		Jobs: func() *JobService {
 			j := &JobService{db: db, k8s: k8sClient, notif: notif, varGroups: varGroups, sandbox: sandbox}

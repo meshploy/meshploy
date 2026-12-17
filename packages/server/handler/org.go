@@ -120,7 +120,13 @@ type InvitationDTO struct {
 	Email     string        `json:"email"`
 	Role      db.MemberRole `json:"role"`
 	ExpiresAt string        `json:"expires_at"`
-	Token     string        `json:"token,omitempty"`
+	Token     string        `json:"token,omitempty" doc:"The invitation link's token. Absent for an invitation that was emailed, whose link only its recipient gets"`
+	Emailed   bool          `json:"emailed" doc:"Whether the link was emailed to the invited address"`
+}
+
+type SendInvitationInput struct {
+	OrgID        string `path:"orgId"`
+	InvitationID string `path:"invitationId"`
 }
 
 type CreateInvitationOutput struct {
@@ -280,6 +286,16 @@ func (h *Handler) registerOrgRoutes(api huma.API) {
 		DefaultStatus: 204,
 		Security:      []map[string][]string{{"bearer": {}}},
 	}, h.ResetMemberTOTP)
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "send-invitation",
+		Method:        "POST",
+		Path:          "/api/v1/orgs/{orgId}/invitations/{invitationId}/send",
+		Summary:       "Email a pending invitation to the invited address again",
+		Tags:          []string{"Organizations"},
+		DefaultStatus: 204,
+		Security:      []map[string][]string{{"bearer": {}}},
+	}, h.SendInvitation)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "create-invitation",
@@ -553,14 +569,18 @@ func (h *Handler) UpdateMember(ctx context.Context, input *UpdateMemberInput) (*
 }
 
 func toInvitationDTO(inv db.OrgInvitation) InvitationDTO {
-	return InvitationDTO{
+	dto := InvitationDTO{
 		ID:        inv.ID.String(),
 		OrgID:     inv.OrgID.String(),
 		Email:     inv.Email,
 		Role:      inv.Role,
 		ExpiresAt: inv.ExpiresAt.Format("2006-01-02T15:04:05Z07:00"),
-		Token:     inv.Token,
+		Emailed:   inv.EmailedAt != nil,
 	}
+	if !dto.Emailed {
+		dto.Token = inv.Token
+	}
+	return dto
 }
 
 func (h *Handler) CreateInvitation(ctx context.Context, input *CreateInvitationInput) (*CreateInvitationOutput, error) {
@@ -584,10 +604,37 @@ func (h *Handler) CreateInvitation(ctx context.Context, input *CreateInvitationI
 		return nil, huma.Error403Forbidden(err.Error())
 	}
 	if err != nil {
-		return nil, err
+		return nil, invitationError(err)
 	}
 	dto := toInvitationDTO(*inv)
 	return &CreateInvitationOutput{Body: &dto}, nil
+}
+
+func (h *Handler) SendInvitation(ctx context.Context, input *SendInvitationInput) (*struct{}, error) {
+	_, orgID, _, err := h.checkOrgAdminAccess(ctx, input.OrgID, "")
+	if err != nil {
+		return nil, err
+	}
+	id, err := parseUUID(input.InvitationID)
+	if err != nil {
+		return nil, err
+	}
+	return nil, invitationError(h.svc.Orgs.SendInvitation(ctx, orgID, id))
+}
+
+// invitationError gives what stopped an invitation's email its status.
+func invitationError(err error) error {
+	switch {
+	case errors.Is(err, svc.ErrInvitationNotFound):
+		return huma.Error404NotFound(err.Error())
+	case errors.Is(err, svc.ErrInvitationJustSent):
+		return huma.Error429TooManyRequests(err.Error())
+	case errors.Is(err, svc.ErrInvitationAddress):
+		return huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, svc.ErrInvitationNotSent), errors.Is(err, svc.ErrNoEmailConfig):
+		return huma.Error409Conflict(err.Error())
+	}
+	return err
 }
 
 func (h *Handler) ListInvitations(ctx context.Context, input *OrgPathInput) (*ListInvitationsOutput, error) {
