@@ -542,6 +542,9 @@ func (h *Handler) UpdateMember(ctx context.Context, input *UpdateMemberInput) (*
 	if callerRole == db.RoleMember {
 		return nil, huma.Error403Forbidden("insufficient permissions")
 	}
+	if callerRole == db.RoleAdmin && targetRole == db.RoleAdmin && targetID != userID {
+		return nil, huma.Error403Forbidden("only the owner can change another admin's role")
+	}
 	err = h.svc.Orgs.UpdateMemberRole(ctx, orgID, targetID, input.Body.Role)
 	if errors.Is(err, svc.ErrOwnerMembership) {
 		return nil, huma.Error403Forbidden("cannot change the owner's role")
@@ -685,6 +688,9 @@ func (h *Handler) RemoveMember(ctx context.Context, input *RemoveMemberInput) (*
 	}
 	if callerRole == db.RoleMember && targetID != userID {
 		return nil, huma.Error403Forbidden("insufficient permissions")
+	}
+	if callerRole == db.RoleAdmin && targetRole == db.RoleAdmin && targetID != userID {
+		return nil, huma.Error403Forbidden("only the owner can remove another admin")
 	}
 	err = h.svc.Orgs.RemoveMember(ctx, orgID, targetID)
 	if errors.Is(err, svc.ErrOwnerMembership) {
