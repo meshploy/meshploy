@@ -434,6 +434,12 @@ pods_fit_mesh() {
   [[ "$(cat "$net/cni0/mtu" 2>/dev/null || echo 65535)" -lt "$(cat "$net/$MESH_IFACE/mtu")" ]]
 }
 
+# own_edge_running - whether Meshploy's own Caddy and CoreDNS are up, and so are
+# what holds 80, 443 and 53.
+own_edge_running() {
+  [[ "$($CONTAINER_RUNTIME ps -q --filter "name=meshploy[-_](caddy|coredns)" --filter status=running | wc -l)" -eq 2 ]]
+}
+
 # port_in_use <port> — returns 0 (true) if the port is bound on any non-loopback address.
 # Ignores 127.x.x.x (e.g. systemd-resolved on 127.0.0.53) since Docker can still
 # bind the same port on 0.0.0.0 without conflict.
@@ -1112,7 +1118,7 @@ if [[ "$NODE_TYPE" == "master" ]]; then
 
   # ── Port availability ────────────────────────────────────────────────────────
   # On reinstall our own containers may already hold these ports — skip the check.
-  if ! $REINSTALL; then
+  if ! $REINSTALL && ! own_edge_running; then
     _PORT_OK=true
     _PORTS="80 443 53"
     # A local install answers DNS on the mesh only, so a resolver on 53 is no
