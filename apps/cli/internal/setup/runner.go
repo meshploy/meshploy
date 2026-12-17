@@ -130,7 +130,10 @@ func (s ScriptRunner) Run(ctx context.Context, a Answers, out func(string)) erro
 // stopGroup ends a process group: asked first, killed if it is still there
 // after stopGrace. It returns once nothing of it is left to write anything.
 func stopGroup(pgid int) {
-	_ = syscall.Kill(-pgid, syscall.SIGTERM)
+	// SIGINT, as from Ctrl+C: apt then lets dpkg finish, where SIGTERM leaves a
+	// package half installed. SIGTERM keeps bash from going on to the next command.
+	_ = syscall.Kill(-pgid, syscall.SIGINT)
+	_ = syscall.Kill(pgid, syscall.SIGTERM)
 	for deadline := time.Now().Add(stopGrace); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if errors.Is(syscall.Kill(-pgid, 0), syscall.ESRCH) {
 			return

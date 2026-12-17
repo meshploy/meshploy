@@ -427,6 +427,19 @@ choose_local_port() {
   printf -v "$var" '%s' "$p"
 }
 
+# pods_fit_mesh - whether the pod network's packets fit in the mesh's. They do
+# not until flannel is bound to the mesh and the pods started before it replaced.
+pods_fit_mesh() {
+  local net="${1:-/sys/class/net}"
+  [[ "$(cat "$net/cni0/mtu" 2>/dev/null || echo 65535)" -lt "$(cat "$net/$MESH_IFACE/mtu")" ]]
+}
+
+# own_edge_running - whether Meshploy's own Caddy and CoreDNS are up, and so are
+# what holds 80, 443 and 53.
+own_edge_running() {
+  [[ "$($CONTAINER_RUNTIME ps -q --filter "name=meshploy[-_](caddy|coredns)" --filter status=running | wc -l)" -eq 2 ]]
+}
+
 # port_in_use <port> — returns 0 (true) if the port is bound on any non-loopback address.
 # Ignores 127.x.x.x (e.g. systemd-resolved on 127.0.0.53) since Docker can still
 # bind the same port on 0.0.0.0 without conflict.
@@ -782,7 +795,12 @@ COMPOSE_CMD=""
 if command -v docker &>/dev/null && ! docker --version 2>/dev/null | grep -qi "podman"; then
   # Real Docker (not podman-docker shim)
   if ! docker compose version &>/dev/null 2>&1; then
-    die "Docker found but Compose v2 plugin missing. Install Docker Engine ≥ 24."
+    die "Docker found but Compose v2 plugin missing. Meshploy needs Docker Engine ≥ 24 with it.
+     If an earlier run was interrupted while installing Docker, finish that and re-run:
+       sudo dpkg --configure -a    # Debian and Ubuntu only
+       curl -fsSL https://get.docker.com | sudo sh
+       sudo systemctl enable --now docker
+     If Docker came from your distribution, add its Compose v2 package instead."
   fi
   CONTAINER_RUNTIME="docker"
   COMPOSE_CMD="docker compose"
@@ -854,7 +872,7 @@ elif [[ "$CONTAINER_RUNTIME" == "podman" ]]; then
 else
   die "Unsupported container runtime: '${CONTAINER_RUNTIME}'. Expected 'docker' or 'podman'."
 fi
-[[ -z "$HOST_GATEWAY_IP" ]] && die "Could not detect container bridge gateway IP. Start ${CONTAINER_RUNTIME} first, then retry."
+[[ -z "$HOST_GATEWAY_IP" ]] && die "Could not detect container bridge gateway IP. Start ${CONTAINER_RUNTIME} first, then retry. For Docker: sudo systemctl enable --now docker"
 success "Host gateway IP (${CONTAINER_RUNTIME} bridge): ${BOLD}${HOST_GATEWAY_IP}${RESET}"
 
 cd "$SCRIPT_DIR"
@@ -1100,7 +1118,7 @@ if [[ "$NODE_TYPE" == "master" ]]; then
 
   # ── Port availability ────────────────────────────────────────────────────────
   # On reinstall our own containers may already hold these ports — skip the check.
-  if ! $REINSTALL; then
+  if ! $REINSTALL && ! own_edge_running; then
     _PORT_OK=true
     _PORTS="80 443 53"
     # A local install answers DNS on the mesh only, so a resolver on 53 is no
@@ -1857,7 +1875,7 @@ NPEOF
   # exist. A drop-in rather than config.yaml so an operator's own config is
   # left intact.
   FLANNEL_DROPIN="/etc/rancher/k3s/config.yaml.d/10-flannel-iface.yaml"
-  if ! grep -qs "flannel-iface: ${MESH_IFACE}" "$FLANNEL_DROPIN" || [[ "$NODEPORT_CHANGED" -eq 1 ]] || [[ "$IMAGE_CLEANUP_CHANGED" -eq 1 ]]; then
+  if ! grep -qs "flannel-iface: ${MESH_IFACE}" "$FLANNEL_DROPIN" || [[ "$NODEPORT_CHANGED" -eq 1 ]] || [[ "$IMAGE_CLEANUP_CHANGED" -eq 1 ]] || ! pods_fit_mesh; then
     info "Binding flannel and published ports to the mesh interface…"
     mkdir -p "$(dirname "$FLANNEL_DROPIN")"
     printf 'flannel-iface: %s\n' "$MESH_IFACE" > "$FLANNEL_DROPIN"

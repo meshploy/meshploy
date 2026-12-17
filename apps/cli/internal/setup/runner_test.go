@@ -144,7 +144,7 @@ func TestCancellingTheContextStopsTheInstaller(t *testing.T) {
 		"a command in the foreground": `sleep 60 & echo $! > child; echo started; wait`,
 		// Holds none of the output, so the end of the output is not its end.
 		"a quiet command":               `sleep 60 >/dev/null 2>&1 & echo $! > child; echo started; wait`,
-		"one that ignores the ask":      `(trap "" TERM; echo $BASHPID > child; echo started; while :; do sleep 0.1; done)`,
+		"one that ignores the ask":      `(trap "" INT TERM; echo $BASHPID > child; echo started; while :; do sleep 0.1; done)`,
 		"one the script has left":       `sleep 60 & echo $! > child; echo started; exit 0`,
 		"a script that traps and waits": `trap "" TERM; sleep 60 & echo $! > child; echo started; wait`,
 	} {
@@ -184,6 +184,28 @@ func TestCancellingTheContextStopsTheInstaller(t *testing.T) {
 			}
 			waitFor(t, func() bool { return !running(pid) }, "what the script ran to be gone")
 		})
+	}
+}
+
+// apt lets dpkg finish on SIGINT; on SIGTERM it dies under it and leaves a
+// package half installed. The command exits 0, and bash must still stop there.
+func TestStoppingInterruptsTheCommandAndRunsNothingAfterIt(t *testing.T) {
+	r := fakeScript(t, `
+bash -c 'trap "echo got INT; exit 0" INT; echo started; for i in {1..200}; do sleep 0.1; done'
+echo "next command"
+`)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var lines []string
+	err := r.Run(ctx, validAnswers, func(l string) {
+		lines = append(lines, l)
+		cancel() // the command is running: it printed this line
+	})
+	if !errors.Is(err, ErrInstallStopped) {
+		t.Errorf("want ErrInstallStopped, got %v", err)
+	}
+	if got := strings.Join(lines, ", "); got != "started, got INT" {
+		t.Errorf("want the command interrupted and nothing after it, got: %s", got)
 	}
 }
 
