@@ -782,7 +782,12 @@ COMPOSE_CMD=""
 if command -v docker &>/dev/null && ! docker --version 2>/dev/null | grep -qi "podman"; then
   # Real Docker (not podman-docker shim)
   if ! docker compose version &>/dev/null 2>&1; then
-    die "Docker found but Compose v2 plugin missing. Install Docker Engine ≥ 24."
+    die "Docker found but Compose v2 plugin missing. Meshploy needs Docker Engine ≥ 24 with it.
+     If an earlier run was interrupted while installing Docker, finish that and re-run:
+       sudo dpkg --configure -a    # Debian and Ubuntu only
+       curl -fsSL https://get.docker.com | sudo sh
+       sudo systemctl enable --now docker
+     If Docker came from your distribution, add its Compose v2 package instead."
   fi
   CONTAINER_RUNTIME="docker"
   COMPOSE_CMD="docker compose"
@@ -854,7 +859,7 @@ elif [[ "$CONTAINER_RUNTIME" == "podman" ]]; then
 else
   die "Unsupported container runtime: '${CONTAINER_RUNTIME}'. Expected 'docker' or 'podman'."
 fi
-[[ -z "$HOST_GATEWAY_IP" ]] && die "Could not detect container bridge gateway IP. Start ${CONTAINER_RUNTIME} first, then retry."
+[[ -z "$HOST_GATEWAY_IP" ]] && die "Could not detect container bridge gateway IP. Start ${CONTAINER_RUNTIME} first, then retry. For Docker: sudo systemctl enable --now docker"
 success "Host gateway IP (${CONTAINER_RUNTIME} bridge): ${BOLD}${HOST_GATEWAY_IP}${RESET}"
 
 cd "$SCRIPT_DIR"
