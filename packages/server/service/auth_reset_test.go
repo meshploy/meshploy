@@ -2,9 +2,12 @@ package service_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	meshdb "github.com/meshploy/packages/db"
@@ -19,6 +22,18 @@ func joinOrg(t *testing.T, gdb *gorm.DB, orgID, userID uuid.UUID, role meshdb.Me
 	require.NoError(t, gdb.Create(&meshdb.OrganizationMember{OrganizationID: orgID, UserID: userID, Role: role}).Error)
 }
 
+// onMembershipQuery runs fn before each query of memberships read into a T,
+// for the rest of the test.
+func onMembershipQuery[T any](t *testing.T, gdb *gorm.DB, fn func(*gorm.DB)) {
+	t.Helper()
+	require.NoError(t, gdb.Callback().Query().Before("gorm:query").Register(t.Name(), func(q *gorm.DB) {
+		if _, ok := q.Statement.Dest.(T); ok && q.Statement.Table == "organization_members" {
+			fn(q)
+		}
+	}))
+	t.Cleanup(func() { _ = gdb.Callback().Query().Remove(t.Name()) })
+}
+
 // Someone who lost their phone and their recovery codes is let back in by
 // their organisation's owner, by an admin when they are a plain member, or by
 // root on the gateway.
@@ -26,6 +41,7 @@ func TestResetTwoFactor(t *testing.T) {
 	ctx := context.Background()
 	gdb := newTestDB(t)
 	svcs := newServices(gdb)
+	host := service.NewHostAuthService(gdb, &config.Config{})
 	org := meshdb.Organization{Name: "Home", Slug: "home"}
 	require.NoError(t, gdb.Create(&org).Error)
 	person := func(t *testing.T, name string, role meshdb.MemberRole) *totpPerson {
@@ -118,9 +134,12 @@ func TestResetTwoFactor(t *testing.T) {
 		require.ErrorIs(t, svcs.Auth.ResetMemberTOTP(ctx, org.ID, owner.ID, both.ID, totpPassword, "000000"), service.ErrResetElsewhere)
 
 		// Root on the gateway may.
-		_, err := service.ResetTOTPFromHost(ctx, gdb, &config.Config{}, both.Email)
+		_, err := host.ResetTOTPFromHost(ctx, both.Email)
 		require.NoError(t, err)
 		requireOff(t, both, "")
+
+		// Nor is it told whether they use two-factor, as the member list is not.
+		require.ErrorIs(t, svcs.Auth.ResetMemberTOTP(ctx, org.ID, owner.ID, both.ID, totpPassword, "000000"), service.ErrResetElsewhere)
 	})
 
 	t.Run("an admin, a member", func(t *testing.T) {
@@ -133,6 +152,40 @@ func TestResetTwoFactor(t *testing.T) {
 		// The code they used does not work a second time.
 		other := person(t, "other", meshdb.RoleMember)
 		require.ErrorIs(t, svcs.Auth.ResetMemberTOTP(ctx, org.ID, admin.ID, other.ID, totpPassword, code), service.ErrCodeUsed)
+	})
+
+	t.Run("the CLI and assistants stay connected", func(t *testing.T) {
+		p := person(t, "connected", meshdb.RoleMember)
+		hash := func(token string) string { sum := sha256.Sum256([]byte(token)); return hex.EncodeToString(sum[:]) }
+		require.NoError(t, gdb.Create(&meshdb.CLIToken{UserID: p.ID, Host: "laptop", TokenHash: hash("mcli-x"), TokenPrefix: "mcli-x"}).Error)
+		client := meshdb.OAuthClient{ClientID: "assistant", RedirectURIs: "[]"}
+		require.NoError(t, gdb.Create(&client).Error)
+		grant := meshdb.OAuthGrant{OrganizationID: org.ID, ApprovedBy: p.ID, PrincipalID: p.ID, ClientRef: client.ID, ClientName: "assistant"}
+		require.NoError(t, gdb.Create(&grant).Error)
+		require.NoError(t, gdb.Create(&meshdb.OAuthToken{GrantID: grant.ID, Kind: "access", TokenHash: hash("moat-x"), ExpiresAt: time.Now().Add(time.Hour)}).Error)
+
+		_, err := host.ResetTOTPFromHost(ctx, p.Email)
+		require.NoError(t, err)
+		requireOff(t, p, "")
+		id, ok := svcs.CLILogins.ResolveToken(ctx, "mcli-x")
+		require.True(t, ok)
+		require.Equal(t, p.ID, id)
+		id, ok = svcs.OAuth.ResolveToken(ctx, "moat-x")
+		require.True(t, ok)
+		require.Equal(t, p.ID, id)
+	})
+
+	// Closing the tab must not hide a reset that went through.
+	t.Run("channels are told though the caller hangs up", func(t *testing.T) {
+		p := person(t, "hushed", meshdb.RoleMember)
+		caller := person(t, "hasty", meshdb.RoleAdmin)
+		request, hangUp := context.WithCancel(ctx)
+		defer hangUp()
+		// The first query after two-factor is off reads whom to tell.
+		onMembershipQuery[*[]uuid.UUID](t, gdb, func(*gorm.DB) { hangUp() })
+		require.NoError(t, svcs.Auth.ResetMemberTOTP(request, org.ID, caller.ID, p.ID, totpPassword, caller.code(0)))
+		require.Error(t, request.Err())
+		require.Equal(t, "Two-factor sign-in of hushed was turned off by hasty", lastNotice(t))
 	})
 
 	t.Run("the owner, an admin", func(t *testing.T) {
@@ -150,11 +203,11 @@ func TestResetTwoFactor(t *testing.T) {
 		lower := person(t, "twin", meshdb.RoleMember)
 		upper := person(t, "twin2", meshdb.RoleMember)
 		require.NoError(t, gdb.Model(upper.User).Update("email", "Twin@example.com").Error)
-		_, err := service.ResetTOTPFromHost(ctx, gdb, &config.Config{}, "TWIN@example.com")
+		_, err := host.ResetTOTPFromHost(ctx, "TWIN@example.com")
 		require.ErrorIs(t, err, service.ErrSeveralPeople)
 		require.True(t, lower.login(totpPassword, "").TOTPRequired)
 
-		name, err := service.ResetTOTPFromHost(ctx, gdb, &config.Config{}, "Twin@example.com")
+		name, err := host.ResetTOTPFromHost(ctx, "Twin@example.com")
 		require.NoError(t, err)
 		require.Equal(t, "twin2", name)
 		require.True(t, lower.login(totpPassword, "").TOTPRequired)
@@ -162,14 +215,14 @@ func TestResetTwoFactor(t *testing.T) {
 
 	t.Run("the owner, from the gateway", func(t *testing.T) {
 		device := signedIn(t, owner)
-		_, err := service.ResetTOTPFromHost(ctx, gdb, &config.Config{}, "nobody@example.com")
+		_, err := host.ResetTOTPFromHost(ctx, "nobody@example.com")
 		require.ErrorIs(t, err, service.ErrNoSuchPerson)
-		name, err := service.ResetTOTPFromHost(ctx, gdb, &config.Config{}, " OWNER@example.com ")
+		name, err := host.ResetTOTPFromHost(ctx, " OWNER@example.com ")
 		require.NoError(t, err)
 		require.Equal(t, "owner", name)
 		requireOff(t, owner, device)
 		require.Equal(t, "Two-factor sign-in of owner was turned off from the gateway's command line", lastNotice(t))
-		_, err = service.ResetTOTPFromHost(ctx, gdb, &config.Config{}, owner.Email)
+		_, err = host.ResetTOTPFromHost(ctx, owner.Email)
 		require.ErrorIs(t, err, service.ErrTwoFactorOff)
 	})
 }

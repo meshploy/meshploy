@@ -101,7 +101,7 @@ func resetTwoFactor(args []string) error {
 	if err != nil {
 		return err
 	}
-	name, err := service.ResetTOTPFromHost(context.Background(), database, cfg, args[0])
+	name, err := service.NewHostAuthService(database, cfg).ResetTOTPFromHost(context.Background(), args[0])
 	if err != nil {
 		return err
 	}

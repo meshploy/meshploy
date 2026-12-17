@@ -14,6 +14,7 @@ import (
 	"github.com/meshploy/packages/server/service"
 	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
+	"gorm.io/gorm"
 )
 
 // Resetting a member's two-factor answers each refusal with its own status,
@@ -64,6 +65,20 @@ func TestResetMemberTOTPRoute(t *testing.T) {
 		}
 	}
 
+	// Guessing the caller's password stops after ten tries.
+	guesser := person("guesser", db.RoleAdmin)
+	target := person("target", db.RoleMember)
+	for try := 1; try <= 11; try++ {
+		want := http.StatusUnprocessableEntity
+		if try == 11 {
+			want = http.StatusTooManyRequests
+		}
+		res := api.PostCtx(middleware.ContextWithUser(context.Background(), guesser), members+"/"+target.String()+"/reset-totp", map[string]any{"password": "wrong", "code": code})
+		if res.Code != want {
+			t.Fatalf("try %d: %d, want %d: %s", try, res.Code, want, res.Body)
+		}
+	}
+
 	h := New(cfg, service.New(database, cfg))
 	// Someone who is in another organization too: whether they use two-factor
 	// is not told here.
@@ -71,7 +86,7 @@ func TestResetMemberTOTPRoute(t *testing.T) {
 	other := db.Organization{Name: "Other", Slug: "other"}
 	must(t, database.Create(&other).Error)
 	must(t, database.Create(&db.OrganizationMember{OrganizationID: other.ID, UserID: away, Role: db.RoleMember}).Error)
-	for caller, want := range map[uuid.UUID]int{owner: 2, admin: 2, plain: 0} {
+	for caller, want := range map[uuid.UUID]int{owner: 4, admin: 4, plain: 0} {
 		out, err := h.ListMembers(middleware.ContextWithUser(context.Background(), caller), &OrgPathInput{OrgID: org.ID.String()})
 		must(t, err)
 		on := 0
@@ -86,5 +101,18 @@ func TestResetMemberTOTPRoute(t *testing.T) {
 		if on != want {
 			t.Errorf("%s sees two-factor on for %d, want %d", caller, on, want)
 		}
+	}
+
+	// A plain member is not told, so the list does not look it up for them.
+	lookups := 0
+	must(t, database.Callback().Query().Before("gorm:query").Register("count-elsewhere", func(q *gorm.DB) {
+		if _, ok := q.Statement.Dest.(*[]uuid.UUID); ok {
+			lookups++
+		}
+	}))
+	_, err = h.ListMembers(middleware.ContextWithUser(context.Background(), plain), &OrgPathInput{OrgID: org.ID.String()})
+	must(t, err)
+	if lookups != 0 {
+		t.Errorf("a plain member's list looked up who is elsewhere %d times", lookups)
 	}
 }

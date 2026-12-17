@@ -471,9 +471,11 @@ func (h *Handler) ListMembers(ctx context.Context, input *OrgPathInput) (*ListMe
 		return nil, err
 	}
 	admin := h.enforceAdminRole(ctx, orgID, callerID) == nil
-	elsewhere, err := h.svc.Orgs.MembersElsewhere(ctx, orgID)
-	if err != nil {
-		return nil, err
+	var elsewhere []uuid.UUID
+	if admin {
+		if elsewhere, err = h.svc.Orgs.MembersElsewhere(ctx, orgID); err != nil {
+			return nil, err
+		}
 	}
 	members, err := h.svc.Orgs.ListMembers(ctx, orgID)
 	if err != nil {

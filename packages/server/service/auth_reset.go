@@ -59,15 +59,16 @@ func (s *AuthService) ResetMemberTOTP(ctx context.Context, orgID, callerID, targ
 	if caller.Role != db.RoleOwner && target.Role != db.RoleMember {
 		return ErrResetNotAllowed
 	}
-	if !target.User.TOTPEnabled {
-		return ErrTwoFactorOff
-	}
+	// Before whether they use two-factor, which is not told of them here.
 	var elsewhere int64
 	if err := q.Model(&db.OrganizationMember{}).Where("user_id = ? AND organization_id <> ?", targetID, orgID).Count(&elsewhere).Error; err != nil {
 		return err
 	}
 	if elsewhere > 0 {
 		return ErrResetElsewhere
+	}
+	if !target.User.TOTPEnabled {
+		return ErrTwoFactorOff
 	}
 	if err := checkPassword(&caller.User, password); err != nil {
 		return err
@@ -82,14 +83,22 @@ func (s *AuthService) ResetMemberTOTP(ctx context.Context, orgID, callerID, targ
 	return s.resetTOTP(ctx, &target.User, "by "+caller.User.Username)
 }
 
+// NewHostAuthService is the AuthService of a command run on the gateway, in a
+// process of its own beside the API (server.Main). It holds what a reset needs
+// rather than every service and their background work.
+func NewHostAuthService(conn *gorm.DB, c *config.Config) *AuthService {
+	return &AuthService{db: conn, sessions: &ConsoleSessionService{db: conn}, notif: &NotificationService{
+		db: conn, consoleURL: c.FrontendURL,
+		domains: &DomainService{db: conn, installDomain: c.Domain, fixed: c.PlatformURLs},
+	}}
+}
+
 // ResetTOTPFromHost is root on the gateway turning off the two-factor of
-// whoever signs in with email, the owner included, and returns their name. It
-// runs in a process of its own beside the API (server.Main), so it builds
-// what it needs rather than every service and their background work.
-func ResetTOTPFromHost(ctx context.Context, conn *gorm.DB, c *config.Config, email string) (string, error) {
+// whoever signs in with email, the owner included, and returns their name.
+func (s *AuthService) ResetTOTPFromHost(ctx context.Context, email string) (string, error) {
 	email = strings.TrimSpace(email)
 	var found []db.User
-	if err := conn.WithContext(ctx).Where("LOWER(email) = LOWER(?) AND kind = ?", email, db.UserHuman).Find(&found).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("LOWER(email) = LOWER(?) AND kind = ?", email, db.UserHuman).Find(&found).Error; err != nil {
 		return "", err
 	}
 	if len(found) == 0 {
@@ -106,10 +115,6 @@ func ResetTOTPFromHost(ctx context.Context, conn *gorm.DB, c *config.Config, ema
 	if !user.TOTPEnabled {
 		return "", ErrTwoFactorOff
 	}
-	s := &AuthService{db: conn, sessions: &ConsoleSessionService{db: conn}, notif: &NotificationService{
-		db: conn, consoleURL: c.FrontendURL,
-		domains: &DomainService{db: conn, installDomain: c.Domain, fixed: c.PlatformURLs},
-	}}
 	return user.Username, s.resetTOTP(ctx, &user, "from the gateway's command line")
 }
 
@@ -122,6 +127,8 @@ func (s *AuthService) resetTOTP(ctx context.Context, user *db.User, how string) 
 	if s.notif == nil {
 		return nil
 	}
+	// It is done: a caller who hangs up now does not keep it from being told.
+	ctx = context.WithoutCancel(ctx)
 	var orgs []uuid.UUID
 	if err := s.db.WithContext(ctx).Model(&db.OrganizationMember{}).Where("user_id = ?", user.ID).Pluck("organization_id", &orgs).Error; err != nil {
 		return fmt.Errorf("two-factor is off, but no one was told: %w", err)
