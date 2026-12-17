@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/config"
+	"github.com/meshploy/packages/server/service"
 	"github.com/meshploy/packages/server/version"
 	"gorm.io/gorm"
 )
@@ -22,6 +24,13 @@ import (
 // caller, registering their extensions before this runs.
 func Main() {
 	_ = godotenv.Load("../../.env")
+	if len(os.Args) > 1 && os.Args[1] == "reset-2fa" {
+		if err := resetTwoFactor(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "reset-2fa: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	version.Edition = detectEdition()
 	log.Printf("edition: %s", version.Edition)
@@ -70,4 +79,33 @@ func Main() {
 	defer cancel()
 	_ = srv.Shutdown(ctx)
 	stopBackground(4 * time.Second)
+}
+
+// resetTwoFactor is `api reset-2fa <email>`, which `meshploy reset-2fa` runs in
+// the API's container: the running API has migrated the database, and nothing
+// on the network can ask for this. It prints the name of the person reset.
+func resetTwoFactor(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: reset-2fa <email>")
+	}
+	// The CLI names the database this way; see its resetTwoFactorScript.
+	if dsn := os.Getenv("RESET_2FA_DATABASE_URL"); dsn != "" {
+		os.Setenv("DATABASE_URL", dsn)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	db.SetEncryptionKey(cfg.EncryptionKey)
+	database, err := db.Open(cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	name, err := service.NewHostAuthService(database, cfg).ResetTOTPFromHost(context.Background(), args[0])
+	if err != nil {
+		return err
+	}
+	// Quoted: people choose their name, and this goes to root's terminal.
+	fmt.Printf("%q\n", name)
+	return nil
 }

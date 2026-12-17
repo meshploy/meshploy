@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
@@ -62,6 +63,18 @@ type MemberDTO struct {
 	Role      db.MemberRole `json:"role"`
 	UserName  string        `json:"user_name"`
 	UserEmail string        `json:"user_email"`
+	// TOTPEnabled is told to owners and admins alone, and not of someone who
+	// belongs to another organization too.
+	TOTPEnabled *bool `json:"totp_enabled,omitempty" doc:"Whether two-factor sign-in is on. Given to owners and admins only, and absent for someone who also belongs to another organization"`
+}
+
+type ResetMemberTOTPInput struct {
+	OrgID  string `path:"orgId"`
+	UserID string `path:"userId"`
+	Body   struct {
+		Password string `json:"password" minLength:"1" maxLength:"128" doc:"The caller's own password"`
+		Code     string `json:"code" minLength:"6" maxLength:"6" doc:"The caller's own current TOTP code; a recovery code is refused"`
+	}
 }
 
 type ListMembersOutput struct {
@@ -259,6 +272,16 @@ func (h *Handler) registerOrgRoutes(api huma.API) {
 	}, h.RemoveMember)
 
 	huma.Register(api, huma.Operation{
+		OperationID:   "reset-member-totp",
+		Method:        "POST",
+		Path:          "/api/v1/orgs/{orgId}/members/{userId}/reset-totp",
+		Summary:       "Turn off the 2FA of a member who lost it (the owner for anyone else, an admin for a plain member; asks for the caller's password and TOTP code)",
+		Tags:          []string{"Organizations"},
+		DefaultStatus: 204,
+		Security:      []map[string][]string{{"bearer": {}}},
+	}, h.ResetMemberTOTP)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "create-invitation",
 		Method:      "POST",
 		Path:        "/api/v1/orgs/{orgId}/invitations",
@@ -443,9 +466,16 @@ func toMemberDTO(m db.OrganizationMember) MemberDTO {
 }
 
 func (h *Handler) ListMembers(ctx context.Context, input *OrgPathInput) (*ListMembersOutput, error) {
-	_, orgID, _, err := h.checkOrgMemberAccess(ctx, input.OrgID, "")
+	callerID, orgID, _, err := h.checkOrgMemberAccess(ctx, input.OrgID, "")
 	if err != nil {
 		return nil, err
+	}
+	admin := h.enforceAdminRole(ctx, orgID, callerID) == nil
+	var elsewhere []uuid.UUID
+	if admin {
+		if elsewhere, err = h.svc.Orgs.MembersElsewhere(ctx, orgID); err != nil {
+			return nil, err
+		}
 	}
 	members, err := h.svc.Orgs.ListMembers(ctx, orgID)
 	if err != nil {
@@ -454,6 +484,9 @@ func (h *Handler) ListMembers(ctx context.Context, input *OrgPathInput) (*ListMe
 	dtos := make([]MemberDTO, len(members))
 	for i, m := range members {
 		dtos[i] = toMemberDTO(m)
+		if admin && !slices.Contains(elsewhere, m.UserID) {
+			dtos[i].TOTPEnabled = &m.User.TOTPEnabled
+		}
 	}
 	return &ListMembersOutput{Body: dtos}, nil
 }
@@ -597,6 +630,33 @@ func (h *Handler) AcceptInvitation(ctx context.Context, input *AcceptInvitationI
 	out := &AcceptInvitationOutput{}
 	out.Body.Message = "account created successfully"
 	return out, nil
+}
+
+func (h *Handler) ResetMemberTOTP(ctx context.Context, input *ResetMemberTOTPInput) (*struct{}, error) {
+	callerID, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	orgID, err := parseUUID(input.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	targetID, err := parseUUID(input.UserID)
+	if err != nil {
+		return nil, err
+	}
+	err = h.svc.Auth.ResetMemberTOTP(ctx, orgID, callerID, targetID, input.Body.Password, input.Body.Code)
+	switch {
+	case err == nil:
+		return nil, nil
+	case errors.Is(err, svc.ErrResetNotAllowed), errors.Is(err, svc.ErrResetNeedsOwn):
+		return nil, huma.Error403Forbidden(err.Error())
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return nil, notFound(err)
+	case errors.Is(err, svc.ErrTwoFactorOff), errors.Is(err, svc.ErrResetElsewhere):
+		return nil, huma.Error409Conflict(err.Error())
+	}
+	return nil, tooManyOr(err, huma.Error422UnprocessableEntity)
 }
 
 func (h *Handler) RemoveMember(ctx context.Context, input *RemoveMemberInput) (*struct{}, error) {

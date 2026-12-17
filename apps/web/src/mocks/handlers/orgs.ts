@@ -53,6 +53,11 @@ export const orgsHandlers = [
     new HttpResponse(null, { status: 204 })
   ),
 
+  http.post(`/api/v1/orgs/:orgId/members/:userId/reset-totp`, () => {
+    demoOrgMemberRavi.totp_enabled = false
+    return new HttpResponse(null, { status: 204 })
+  }),
+
   http.delete(`/api/v1/orgs/:orgId/members/:userId`, () =>
     new HttpResponse(null, { status: 204 })
   ),

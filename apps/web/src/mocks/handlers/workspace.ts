@@ -732,6 +732,7 @@ export const workspaceHandlers = [
       { event: "restore.success", group: "Backup", title: "Restore succeeded", description: "A restore finished and the data is back.", tone: "good", recommended: false },
       { event: "restore.failed", group: "Backup", title: "Restore failed", description: "A restore did not finish. The service may be holding partial data.", tone: "bad", recommended: true },
       { event: "member.joined", group: "Organization", title: "Member joined", description: "Someone accepted an invitation and can now sign in to this organization.", tone: "warning", recommended: true },
+      { event: "member.two_factor_reset", group: "Organization", title: "Two-factor reset", description: "Someone's two-factor sign-in was turned off for them, by an owner or admin or on the gateway. Their password alone signs them in until they turn it on again.", tone: "warning", recommended: true },
       { event: "agent.token_created", group: "Organization", title: "Agent token created", description: "A token was minted for an agent. It can act on this organization until revoked.", tone: "warning", recommended: true },
       { event: "node.offline", group: "Node", title: "Node went offline", description: "A node stopped answering on the mesh. Its workloads reschedule only if another node can take them.", tone: "warning", recommended: true },
       { event: "node.online", group: "Node", title: "Node came back", description: "A node that was reported offline is answering again.", tone: "good", recommended: false },

@@ -20,7 +20,7 @@ var ErrCodeUsed = errors.New("this code was already used: wait for the next one"
 
 // ErrNoPassword is an account that only signs in some other way, such as by a
 // one-time link, asked for a password it does not have.
-var ErrNoPassword = errors.New("this account has no password: changing it, or turning two-factor on, needs one")
+var ErrNoPassword = errors.New("your account has no password, and this needs one")
 
 // attempts allows a few tries at once per key, then one a minute.
 type attempts struct {

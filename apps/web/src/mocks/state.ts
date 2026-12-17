@@ -303,6 +303,7 @@ export const db: Record<string, DemoRecord[]> = {
       user_id: "00000000-0000-0000-0000-000000000043",
       user_name: "Alex Morgan",
       user_email: "alex@example.com",
+      totp_enabled: false,
       role: "member",
     }),
   ],

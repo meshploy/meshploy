@@ -43,6 +43,7 @@ export const demoOrgMember = {
   role: "owner" as const,
   user_name: "Demo User",
   user_email: "demo@meshploy.com",
+  totp_enabled: false,
 }
 
 // A member with a laptop on the mesh, granted one database: what the mesh
@@ -54,6 +55,7 @@ export const demoOrgMemberRavi = {
   role: "member" as const,
   user_name: "ravi",
   user_email: "ravi@example.com",
+  totp_enabled: true,
 }
 
 export const demoUser = {
