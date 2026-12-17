@@ -3,12 +3,15 @@ package setup
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"regexp"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // ScriptRunner drives the existing installer rather than reimplementing it.
@@ -28,13 +31,29 @@ type ScriptRunner struct {
 // the operator is trying to read.
 var ansi = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 
+// ErrInstallStopped is an install ended before it finished, because setup was
+// stopped. It is worded for the setup page, which shows it beside the retry.
+var ErrInstallStopped = errors.New("setup was stopped before the install finished")
+
+// stopGrace is how long a stopped install has to end by itself.
+var stopGrace = 10 * time.Second
+
 func (s ScriptRunner) Run(ctx context.Context, a Answers, out func(string)) error {
 	args := []string{s.Script, "--auto"}
 	if a.DNSMode != "" {
 		args = append(args, "--dns-mode="+a.DNSMode)
 	}
 
-	cmd := exec.CommandContext(ctx, "bash", args...)
+	if ctx.Err() != nil {
+		return ErrInstallStopped
+	}
+
+	// Not CommandContext: that kills bash alone, and whatever bash was running
+	// carries on without it. In a session of its own, the script and everything
+	// it runs are one group that stops together. What it started as a service
+	// or a container is not in that group and keeps running.
+	cmd := exec.Command("bash", args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Dir = s.Dir
 	cmd.Env = append(os.Environ(),
 		// NODE_TYPE has to be explicit: without it --auto has no way to know
@@ -63,6 +82,19 @@ func (s ScriptRunner) Run(ctx context.Context, a Answers, out func(string)) erro
 		return fmt.Errorf("start installer: %w", err)
 	}
 
+	finished, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		select {
+		case <-finished:
+		case <-ctx.Done():
+			stopGroup(cmd.Process.Pid)
+			// Something outside the group can still hold the other end, and
+			// the read below would wait for it.
+			_ = pipe.Close()
+		}
+	}()
+
 	sc := bufio.NewScanner(pipe)
 	// install.sh prints progress with \r and long summaries; the default 64KB
 	// token limit is enough, but a runaway line should not kill the stream.
@@ -74,7 +106,13 @@ func (s ScriptRunner) Run(ctx context.Context, a Answers, out func(string)) erro
 		}
 	}
 
-	if err := cmd.Wait(); err != nil {
+	err = cmd.Wait()
+	close(finished)
+	<-stopped
+	if err != nil {
+		if ctx.Err() != nil {
+			return ErrInstallStopped
+		}
 		// The transcript already carries the reason; this is the summary the
 		// wizard shows beside it.
 		var code int
@@ -87,4 +125,16 @@ func (s ScriptRunner) Run(ctx context.Context, a Answers, out func(string)) erro
 		return fmt.Errorf("installer: %w", err)
 	}
 	return nil
+}
+
+// stopGroup ends a process group: asked first, killed if it is still there
+// after stopGrace. It returns once nothing of it is left to write anything.
+func stopGroup(pgid int) {
+	_ = syscall.Kill(-pgid, syscall.SIGTERM)
+	for deadline := time.Now().Add(stopGrace); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if errors.Is(syscall.Kill(-pgid, 0), syscall.ESRCH) {
+			return
+		}
+	}
+	_ = syscall.Kill(-pgid, syscall.SIGKILL)
 }

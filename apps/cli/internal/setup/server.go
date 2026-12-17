@@ -47,6 +47,11 @@ type Server struct {
 	mu  sync.Mutex
 	run *installRun
 
+	// ctx is what an install runs under. It ends with the server, by Stop, and
+	// never with a request.
+	ctx  context.Context
+	stop context.CancelFunc
+
 	// done is closed when the operator leaves for the console. A privileged
 	// installer that keeps listening afterwards is a permanent liability, not a
 	// convenience, so finishing setup is what stops it.
@@ -55,9 +60,30 @@ type Server struct {
 }
 
 func NewServer(store *Store, token string, resolver Resolver, runner Runner, planner Planner) *Server {
+	ctx, stop := context.WithCancel(context.Background())
 	return &Server{
 		store: store, token: token, resolver: resolver, runner: runner, planner: planner,
+		ctx: ctx, stop: stop,
 		done: make(chan struct{}),
+	}
+}
+
+// Installing reports whether an install is running now.
+func (s *Server) Installing() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.run != nil && !s.run.finished()
+}
+
+// Stop ends an install that is still running and waits until it is over, its
+// reason recorded for the next time setup is opened. No install starts after.
+func (s *Server) Stop() {
+	s.mu.Lock()
+	s.stop()
+	run := s.run
+	s.mu.Unlock()
+	if run != nil {
+		<-run.done
 	}
 }
 
@@ -275,6 +301,11 @@ func (s *Server) install(w http.ResponseWriter, r *http.Request) {
 	// One run, however many tabs ask. A second ask watches the first.
 	s.mu.Lock()
 	run := s.run
+	if s.ctx.Err() != nil && (run == nil || run.finished()) {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "setup is stopping"})
+		return
+	}
 	if run == nil || run.finished() {
 		run = newInstallRun(st.Log)
 		s.run = run
@@ -334,10 +365,9 @@ func (s *Server) install(w http.ResponseWriter, r *http.Request) {
 func (s *Server) doInstall(run *installRun, a Answers) {
 	_ = s.store.Update(func(x *State) { x.Phase = PhaseInstall; x.Failed = "" })
 
-	// context.Background(), not the request's: this outlives whoever started
-	// it. It ends when this process does, which is also when the installer's
-	// own child processes end.
-	err := s.runner.Run(context.Background(), a, func(line string) {
+	// The server's context, not the request's: this outlives whoever started
+	// it, and ends when setup is stopped.
+	err := s.runner.Run(s.ctx, a, func(line string) {
 		s.store.Append(line)
 		run.append(line)
 	})

@@ -243,6 +243,8 @@ sudo meshploy setup serve
 
 Serves the browser installer: a page on port 9000 that collects the domain and DNS mode, offers to migrate another platform already on the machine, runs the installer, and streams its output. `install.sh` starts it for you when you choose to continue setup in a browser. Run it yourself to reopen setup; it starts from the current configuration in `.env`. Requires root, and access is gated on the setup token from `/opt/meshploy/.env`. It serves plain HTTP, because no certificate exists yet.
 
+Closing the browser leaves a running install going. Stopping `setup serve` (Ctrl+C, or the service it runs as) stops the install with it, and the page offers a retry the next time it is opened.
+
 Re-running it is safe: the database password, the JWT and encryption keys and the setup token are read back from `.env` rather than regenerated, keys the installer does not own are left alone, and the CoreDNS and Headscale configs are rendered from saved templates so a second run does not keep the first one's domain.
 
 **Changing the domain this way is not yet complete.** It rewrites the platform's own configuration, but a worker joined the mesh with `--login-server=https://headscale.<old domain>` and keeps pointing there, and routes keep the hostnames they were created with. Re-point each worker yourself afterwards with `tailscale up --login-server=https://headscale.<new domain> --force-reauth`, and expect to recreate routes on the new name.

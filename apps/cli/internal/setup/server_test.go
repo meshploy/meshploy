@@ -259,6 +259,40 @@ func TestClosingTheBrowserDoesNotStopTheInstall(t *testing.T) {
 		"the install to finish on its own")
 }
 
+// Stopping setup ends the install it is running, and says so to whoever opens
+// setup next.
+func TestStoppingSetupStopsTheInstall(t *testing.T) {
+	r := fakeScript(t, `echo installing; sleep 60`)
+	s, h := newTestServer(t, r)
+	_ = s.store.Update(func(st *State) { st.Answers = validAnswers })
+
+	watched := make(chan *httptest.ResponseRecorder, 1)
+	go func() { watched <- do(h, "POST", "/api/install", "ms_token", "") }()
+	waitFor(t, func() bool { return len(s.store.Get().Log) == 1 }, "the install to begin")
+	if !s.Installing() {
+		t.Error("an install is running")
+	}
+
+	s.Stop()
+	if s.Installing() {
+		t.Error("Stop returned with the install still running")
+	}
+	if got := s.store.Get(); got.Phase != PhaseInstall || got.Failed != ErrInstallStopped.Error() {
+		t.Errorf("want the stop recorded, got phase %q, failed %q", got.Phase, got.Failed)
+	}
+	if w := <-watched; !strings.Contains(w.Body.String(), "event: failed") {
+		t.Errorf("the browser should be told: %s", w.Body)
+	}
+	if w := do(h, "POST", "/api/install", "ms_token", ""); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("an install started while stopping: %d", w.Code)
+	}
+}
+
+func TestStoppingSetupWithNoInstallReturns(t *testing.T) {
+	s, _ := newTestServer(t, &fakeRunner{})
+	s.Stop()
+}
+
 // Installing before the answers are valid must be refused, not attempted with
 // an empty domain - which would generate a broken Headscale config.
 func TestInstallRefusedWithoutAnswers(t *testing.T) {

@@ -2,9 +2,13 @@ package setup
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -134,27 +138,90 @@ exit 3
 	}
 }
 
-// Closing the browser cancels the request. The installer must not be left
-// running unattended against a half-configured box.
+// Stopping setup stops the whole install: bash, and whatever bash was running.
 func TestCancellingTheContextStopsTheInstaller(t *testing.T) {
-	r := fakeScript(t, `echo started; sleep 60; echo "should not get here"`)
+	for name, body := range map[string]string{
+		"a command in the foreground": `sleep 60 & echo $! > child; echo started; wait`,
+		// Holds none of the output, so the end of the output is not its end.
+		"a quiet command":               `sleep 60 >/dev/null 2>&1 & echo $! > child; echo started; wait`,
+		"one that ignores the ask":      `(trap "" TERM; echo $BASHPID > child; echo started; while :; do sleep 0.1; done)`,
+		"one the script has left":       `sleep 60 & echo $! > child; echo started; exit 0`,
+		"a script that traps and waits": `trap "" TERM; sleep 60 & echo $! > child; echo started; wait`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			was := stopGrace
+			stopGrace = time.Second
+			defer func() { stopGrace = was }()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() {
-		done <- r.Run(ctx, validAnswers, func(l string) {
-			if strings.Contains(l, "started") {
-				cancel()
+			r := fakeScript(t, body)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() {
+				done <- r.Run(ctx, validAnswers, func(l string) {
+					if strings.Contains(l, "started") {
+						cancel()
+					}
+				})
+			}()
+
+			select {
+			case err := <-done:
+				if name != "one the script has left" && !errors.Is(err, ErrInstallStopped) {
+					t.Errorf("want ErrInstallStopped, got %v", err)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("the installer kept running after the context was cancelled")
 			}
-		})
-	}()
 
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Error("a cancelled install should report an error, not success")
-		}
-	case <-time.After(20 * time.Second):
-		t.Fatal("the installer kept running after the context was cancelled")
+			b, err := os.ReadFile(filepath.Join(r.Dir, "child"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, func() bool { return !running(pid) }, "what the script ran to be gone")
+		})
+	}
+}
+
+// running is false for a zombie too: it has ended, and only waits for its
+// parent to notice.
+func running(pid int) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return false
+	}
+	_, after, _ := strings.Cut(string(b), ") ")
+	return !strings.HasPrefix(after, "Z")
+}
+
+// A service the installer started is not the installer's, and stays up.
+func TestStoppingTheInstallerLeavesADetachedServiceRunning(t *testing.T) {
+	r := fakeScript(t, `setsid sleep 60 & sleep 0.3; echo $! > child; echo started; sleep 60`)
+	was := stopGrace
+	stopGrace = time.Second
+	defer func() { stopGrace = was }()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	began := time.Now()
+	err := r.Run(ctx, validAnswers, func(string) { cancel() })
+	if !errors.Is(err, ErrInstallStopped) {
+		t.Errorf("want ErrInstallStopped, got %v", err)
+	}
+	// It still holds the output open, which must not hold the install.
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("stopping took %s", took)
+	}
+	b, _ := os.ReadFile(filepath.Join(r.Dir, "child"))
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = syscall.Kill(pid, syscall.SIGKILL) }()
+	if !running(pid) {
+		t.Error("a service of its own was stopped with the installer")
 	}
 }

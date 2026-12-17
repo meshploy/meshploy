@@ -134,19 +134,30 @@ plain HTTP, because no certificate exists yet.`,
 		fmt.Printf("\n  Sign in with the setup token from %s/.env\n", meshployInstDir)
 		fmt.Printf("  Press Ctrl+C to stop serving.\n\n")
 
-		// Stop cleanly on Ctrl+C: a half-written .env is worse than no install,
-		// and the in-flight installer needs the chance to finish its write.
-		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		// The installer is in a session of its own, so a signal to this process
+		// reaches it only through Stop. That includes the hangup of a dropped
+		// SSH connection, unless setup was started to ignore it (nohup).
+		signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+		if !signal.Ignored(syscall.SIGHUP) {
+			signals = append(signals, syscall.SIGHUP)
+		}
+		ctx, stop := signal.NotifyContext(cmd.Context(), signals...)
 		defer stop()
+		stopped := make(chan struct{})
 		go func() {
+			defer close(stopped)
 			// Either the operator interrupts, or they finish and leave for the
 			// console. Both stop the installer - leaving it listening once it is
 			// no longer needed is the liability.
 			select {
 			case <-ctx.Done():
+				if setupSrv.Installing() {
+					fmt.Println("\n  Stopping the install. Run setup again to retry it.")
+				}
 			case <-setupSrv.Done():
 				fmt.Println("\n  Setup complete — the console is yours. Stopping the installer.")
 			}
+			setupSrv.Stop()
 			shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			_ = srv.Shutdown(shutdown)
@@ -155,6 +166,9 @@ plain HTTP, because no certificate exists yet.`,
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
+		// Serve returns as soon as the shutdown begins, and leaving then would
+		// leave the installer behind.
+		<-stopped
 		return nil
 	},
 }
