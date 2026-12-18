@@ -17,6 +17,7 @@ import (
 	"github.com/meshploy/packages/server/service"
 	"github.com/meshploy/packages/server/version"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // Main is the shared entrypoint for both the CE and EE binaries. The only
@@ -97,6 +98,8 @@ func resetTwoFactor(args []string) error {
 		return err
 	}
 	db.SetEncryptionKey(cfg.EncryptionKey)
+	// GORM logs to stdout, which carries only the name back to the CLI.
+	logger.Default = logger.Discard
 	database, err := db.Open(cfg.DatabaseURL)
 	if err != nil {
 		return err

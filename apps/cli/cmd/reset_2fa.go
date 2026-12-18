@@ -66,7 +66,7 @@ func resetTwoFactor(in io.Reader, w io.Writer, runtime, email string, yes bool) 
 		}
 		return fmt.Errorf("reset-2fa: %w: %s", err, lastLines(said, 3))
 	}
-	fmt.Fprintf(w, "✔  Two-factor sign-in is off for %s. They sign in with their password, and can turn it on again on their Account page.\n", strings.TrimSpace(string(out)))
+	fmt.Fprintf(w, "✔  Two-factor sign-in is off for %s. They sign in with their password, and can turn it on again on their Account page.\n", lastLines(string(out), 1))
 	return nil
 }
 

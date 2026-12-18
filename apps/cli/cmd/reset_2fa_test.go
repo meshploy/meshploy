@@ -56,3 +56,15 @@ func TestResetTwoFactorSaysWhyNot(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// An API whose database logger writes to stdout puts its lines before the name.
+func TestResetTwoFactorNamesOnlyThePerson(t *testing.T) {
+	stdout := "\n2026/12/16 22:01:07 /app/service/domain.go:88 record not found\n[0.412ms] [rows:0] SELECT * FROM \"domains\" WHERE is_primary = true LIMIT 1\n\"Ada\"\n"
+	out, _, err := resetOutput(t, stdout, "", "y\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "record not found") || !strings.Contains(out, "off for \"Ada\".") {
+		t.Fatalf("got %q", out)
+	}
+}
