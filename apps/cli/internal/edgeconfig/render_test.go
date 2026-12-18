@@ -595,6 +595,20 @@ func TestRenderForwardsToTheChosenLoopbackPorts(t *testing.T) {
 	assert.NotContains(t, caddy, "127.0.0.1:8085")
 }
 
+// A device whose Tailscale app asks to join is sent to the console, where the
+// person signs in: on every domain that serves Headscale, and on the local
+// network.
+func TestAJoiningDeviceIsSentToTheConsole(t *testing.T) {
+	files, err := Render(snapshot(domain("example.com", hostagent.EdgeDNSOnDemand, true)))
+	require.NoError(t, err)
+	const match = "@join path_regexp join ^/register/([A-Za-z0-9_-]{16,64})$\n"
+	assert.Contains(t, files["caddy/Caddyfile"], match+"    redir @join https://console.example.com/join-phone?key={re.join.1} 302")
+
+	files, err = Render(local())
+	require.NoError(t, err)
+	assert.Contains(t, files["caddy/Caddyfile"], match+"    redir @join https://{host}/join-phone?key={re.join.1} 302")
+}
+
 // An edition's own door is served as the console is, with its own name in
 // DNS and a certificate as the console's is obtained.
 func TestConsoleNamesAreServedAsTheConsole(t *testing.T) {

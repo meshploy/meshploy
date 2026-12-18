@@ -26,6 +26,7 @@ import { Switch } from "@/components/ui/switch"
 import { nodes as nodesApi, cluster as clusterApi, toNode, ApiError } from "@/lib/api"
 import type { MeshHealth, MeshRelay, OrphanWorkload } from "@/lib/api/cluster"
 import type { MeshRole } from "@/types"
+import { AllowPhone, usePhoneAllowance } from "@/components/nodes/allow-phone"
 import { NODE_ROLES, RolePicker } from "@/components/nodes/role-picker"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { formatRelativeTime } from "@/lib/utils"
@@ -355,12 +356,13 @@ function gatewayAPIBase(): string {
 }
 
 
-type JoinOS = "linux" | "darwin" | "windows"
+type JoinOS = "linux" | "darwin" | "windows" | "phone"
 
 const JOIN_OS_OPTIONS: { value: JoinOS; label: string }[] = [
   { value: "linux", label: "Linux" },
   { value: "darwin", label: "macOS" },
   { value: "windows", label: "Windows" },
+  { value: "phone", label: "Phone" },
 ]
 
 /**
@@ -443,6 +445,7 @@ function ProvisioningTokensPanel() {
   // into one, and a mesh-only token joins any of the three.
   const [joinOS, setJoinOS] = useState<JoinOS>("linux")
   const os: JoinOS = role === "mesh" ? joinOS : "linux"
+  const phone = usePhoneAllowance(orgId, token, os === "phone")
 
   // The role is minted into the token, so a token already on screen was made
   // for the role that was chosen at the time. Changing the choice afterwards
@@ -499,7 +502,7 @@ function ProvisioningTokensPanel() {
   const roleName = NODE_ROLES.find((r) => r.value === role)!.label.toLowerCase()
   const agentPrompt = !provToken
     ? ""
-    : os !== "linux"
+    : os === "darwin" || os === "windows"
       ? localJoinPrompt(os, curlCommand)
       : [
         `# Add a machine to my Meshploy cluster`,
@@ -583,19 +586,27 @@ function ProvisioningTokensPanel() {
     <div className="cluster-surface rounded-xl border border-border/60 overflow-hidden">
       <div className="px-4 py-3 border-b border-border/40 bg-muted/20 flex items-center justify-between">
         <p className="text-sm font-semibold text-foreground">Add a node</p>
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-7 text-xs gap-1.5"
-          onClick={() => generate()}
-          // !orgId is required: this panel has no query to gate on, so nothing
-          // else stops a click during the window before the org store hydrates
-          // - which would POST to /orgs/undefined/provisioning-tokens.
-          disabled={generating || !orgId}
-        >
-          {generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-          {provToken ? "New token" : "Generate token"}
-        </Button>
+        {os === "phone" ? (
+          <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5" onClick={phone.send}
+            disabled={!phone.userId || phone.allow.isPending || !orgId}>
+            {phone.allow.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+            {phone.sent ? "Regenerate request" : "Allow a phone"}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs gap-1.5"
+            onClick={() => generate()}
+            // !orgId is required: this panel has no query to gate on, so nothing
+            // else stops a click during the window before the org store hydrates
+            // - which would POST to /orgs/undefined/provisioning-tokens.
+            disabled={generating || !orgId}
+          >
+            {generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+            {provToken ? "New token" : "Generate token"}
+          </Button>
+        )}
       </div>
 
       <div className="p-4 space-y-4">
@@ -604,7 +615,7 @@ function ProvisioningTokensPanel() {
           <div className="space-y-2">
             <p className="text-xs text-muted-foreground font-medium">Operating system</p>
             <SegmentedControl value={joinOS} onValueChange={setJoinOS} options={JOIN_OS_OPTIONS} />
-            {joinOS !== "linux" && (
+            {(joinOS === "darwin" || joinOS === "windows") && (
               <p className="text-[11px] text-muted-foreground/60">
                 {joinOS === "darwin" ? "A Mac" : "A Windows machine"} can only be a mesh-only node: it
                 joins the mesh, and routes reach its ports, but nothing is scheduled on it.
@@ -612,13 +623,15 @@ function ProvisioningTokensPanel() {
             )}
           </div>
         )}
-        {error && (
+        {error && os !== "phone" && (
           <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
             <ShieldAlert className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />
             <p className="text-xs text-destructive">{error}</p>
           </div>
         )}
-        {!provToken ? (
+        {os === "phone" ? (
+          <AllowPhone phone={phone} />
+        ) : !provToken ? (
           <p className="text-sm text-muted-foreground">
             {staleRole
               ? "That token was made for the role you had chosen before. Generate another for this one."

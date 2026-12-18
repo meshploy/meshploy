@@ -24,7 +24,7 @@ import (
 // ErrNodeMetricsUnsupported is returned for a node whose exporter Meshploy
 // cannot read yet. A Windows machine runs windows_exporter, whose metric names
 // are not node_exporter's; saying so beats showing an empty machine.
-var ErrNodeMetricsUnsupported = errors.New("metrics are not collected from Windows nodes yet")
+var ErrNodeMetricsUnsupported = errors.New("metrics are not collected from this kind of machine")
 
 // GetNodeMetrics scrapes live resource metrics from node_exporter on the node.
 // Returns a non-nil error when node_exporter is unreachable (not installed).
@@ -36,7 +36,7 @@ func (s *NodeService) GetNodeMetrics(ctx context.Context, nodeID uuid.UUID) (*No
 	if node.TailscaleIP == "" {
 		return nil, fmt.Errorf("node has no mesh IP")
 	}
-	if node.OS == db.NodeOSWindows {
+	if node.OS == db.NodeOSWindows || node.OS == db.NodeOSPhone {
 		return nil, ErrNodeMetricsUnsupported
 	}
 	// When the API runs in Docker it cannot reach the gateway's own Tailscale IP
@@ -153,7 +153,8 @@ func (s *NodeService) checkNodeOnlineStatus(ctx context.Context, offlineNotified
 				log.Printf("warning: monitor store status of node %s: %v", node.ID, err)
 			}
 		}
-		if s.notif == nil {
+		// A phone comes and goes all day: nobody wants to hear of it.
+		if s.notif == nil || node.OS == db.NodeOSPhone {
 			continue
 		}
 		wasOffline := offlineNotified[node.ID]
@@ -534,7 +535,7 @@ func (s *NodeService) announceJoin(ctx context.Context, node *db.Node) {
 
 // joinedAs is what a machine joined as, in words: "a mesh-only Mac".
 func joinedAs(n *db.Node) string {
-	kind := map[db.NodeOS]string{db.NodeOSDarwin: "Mac", db.NodeOSWindows: "Windows machine"}[n.OS]
+	kind := map[db.NodeOS]string{db.NodeOSDarwin: "Mac", db.NodeOSWindows: "Windows machine", db.NodeOSPhone: "phone"}[n.OS]
 	if kind == "" {
 		kind = "Linux machine"
 	}
@@ -587,6 +588,21 @@ func joinRole(requested db.MeshRole, nodeOS db.NodeOS) (db.MeshRole, db.NodeOS, 
 // organisation.
 var ErrOwnerNotMember = errors.New("the owner must be a person in this organisation")
 
+// checkOwner refuses an owner who is not a person in the organisation.
+func (s *NodeService) checkOwner(ctx context.Context, orgID, userID uuid.UUID) error {
+	var n int64
+	if err := s.db.WithContext(ctx).Model(&db.OrganizationMember{}).
+		Joins("JOIN users ON users.id = organization_members.user_id").
+		Where("organization_members.organization_id = ? AND organization_members.user_id = ? AND users.kind = ?", orgID, userID, db.UserHuman).
+		Count(&n).Error; err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrOwnerNotMember
+	}
+	return nil
+}
+
 // SetOwner gives a machine to a person in its organisation, or to the
 // organisation itself (nil): the machine then reaches on the mesh what that
 // person may use.
@@ -596,13 +612,8 @@ func (s *NodeService) SetOwner(ctx context.Context, orgID, nodeID uuid.UUID, own
 		return nil, err
 	}
 	if ownerID != nil {
-		var n int64
-		s.db.WithContext(ctx).Model(&db.OrganizationMember{}).
-			Joins("JOIN users ON users.id = organization_members.user_id").
-			Where("organization_members.organization_id = ? AND organization_members.user_id = ? AND users.kind = ?", orgID, *ownerID, db.UserHuman).
-			Count(&n)
-		if n == 0 {
-			return nil, ErrOwnerNotMember
+		if err := s.checkOwner(ctx, orgID, *ownerID); err != nil {
+			return nil, err
 		}
 	}
 	if err := s.db.WithContext(ctx).Model(&node).Update("owner_id", ownerID).Error; err != nil {
@@ -814,6 +825,11 @@ func (s *NodeService) RegisterWithProvisioningToken(ctx context.Context, token, 
 	if row.ExpiresAt != nil && time.Now().After(*row.ExpiresAt) {
 		return nil, "", fmt.Errorf("provisioning token expired")
 	}
+	return s.registerWithRow(ctx, row, name, tailscaleIP, meshRole, nodeOS, reg)
+}
+
+// registerWithRow is RegisterWithProvisioningToken once the token is known.
+func (s *NodeService) registerWithRow(ctx context.Context, row db.NodeProvisioningToken, name, tailscaleIP string, meshRole db.MeshRole, nodeOS db.NodeOS, reg *ClusterAgentRegistration) (*db.Node, string, error) {
 	if err := s.checkClusterAgentRegistration(ctx, &row, reg, tailscaleIP); err != nil {
 		return nil, "", err
 	}

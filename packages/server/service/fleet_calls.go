@@ -65,6 +65,7 @@ var callsNeverContain = []string{
 	"/node-registration-token", "/nodes/registration-token", "/provisioning-token",
 	"/system-backup", "/members", "/invitations", "/permissions",
 	"/db/query", "/db/schema", "/console-sessions",
+	"/phone-allowances", "/nodes/join-phone",
 }
 
 // callPathAllowed says whether an agent app may call method path at all.

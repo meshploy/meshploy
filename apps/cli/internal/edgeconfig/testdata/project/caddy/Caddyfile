@@ -101,6 +101,11 @@ import conf.d/*.caddy
 # ── Headscale control plane ──────────────────────────────────────────────────
 headscale.pool.example.com {
     tls force_automate
+    # Tailscale's app opens this page to ask to join. The console answers it: the
+    # person signs in there and the device joins as theirs. Any key Headscale
+    # hands out fits; its other /register pages ("confirm") are too short to.
+    @join path_regexp join ^/register/([A-Za-z0-9_-]{16,64})$
+    redir @join https://console.pool.example.com/join-phone?key={re.join.1} 302
     reverse_proxy 127.0.0.1:8085
 }
 

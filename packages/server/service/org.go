@@ -215,6 +215,18 @@ func (s *OrgService) RemoveMember(ctx context.Context, orgID, userID uuid.UUID) 
 			Delete(&db.OrganizationMember{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("phone AND used_at IS NULL AND organization_id = ? AND created_by = ?", orgID, userID).
+			Delete(&db.NodeProvisioningToken{}).Error; err != nil {
+			return err
+		}
+		// Their phones leave the network with them, through the removal worker,
+		// which retries until Headscale drops the peer. Their other machines
+		// stay, for an admin to give to someone else.
+		if err := tx.Model(&db.Node{}).
+			Where("organization_id = ? AND owner_id = ? AND os = ? AND removal_requested_at IS NULL", orgID, userID, db.NodeOSPhone).
+			Update("removal_requested_at", time.Now()).Error; err != nil {
+			return err
+		}
 		// Clean up all resource grants so re-invitation starts with a clean slate.
 		return forgetMemberGrants(ctx, tx, orgID, userID)
 	})

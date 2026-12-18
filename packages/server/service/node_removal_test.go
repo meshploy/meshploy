@@ -26,10 +26,13 @@ type fakeHeadscale struct {
 	peers         map[string]string // peer ID to mesh IP
 	online        map[string]bool   // peer ID to connected
 	deleted       []string
+	expired       []string          // peers whose session was ended
 	renamed       map[string]string // peer ID to its given name; unique across the install, as Headscale's are
 	renames       int               // rename calls received
 	hostnames     map[string]string // peer ID to the hostname its machine reports
 	failRenames   int               // the next renames refused, as an unreachable Headscale would
+	waiting       map[string]string // registration key to the mesh IP its machine is given
+	onRegister    func()            // runs as a registration arrives
 }
 
 func (f *fakeHeadscale) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -46,6 +49,21 @@ func (f *fakeHeadscale) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			nodes = append(nodes, map[string]any{"id": id, "ipAddresses": []string{ip}, "online": f.online[id], "givenName": f.renamed[id], "name": f.hostnames[id]})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"nodes": nodes})
+	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/node/register":
+		ip, ok := f.waiting[r.URL.Query().Get("key")]
+		if !ok || r.URL.Query().Get("user") != "meshploy" {
+			http.Error(w, "node not found in registration cache", http.StatusInternalServerError)
+			return
+		}
+		if f.onRegister != nil {
+			f.onRegister()
+		}
+		id := "peer-" + ip
+		f.peers[id] = ip
+		_ = json.NewEncoder(w).Encode(map[string]any{"node": map[string]any{"id": id, "name": "invalid-abc", "ipAddresses": []string{ip}}})
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/expire"):
+		f.expired = append(f.expired, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/node/"), "/expire"))
+		_, _ = w.Write([]byte("{}"))
 	case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/rename/"):
 		id, name, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/v1/node/"), "/rename/")
 		f.renames++

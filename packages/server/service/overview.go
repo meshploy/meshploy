@@ -310,8 +310,9 @@ func (s *OverviewService) Get(ctx context.Context, orgID uuid.UUID, projectIDs [
 	}
 
 	// Every member sees the mesh's nodes on the overview already.
+	// A phone comes and goes, and runs nothing.
 	var nodes []db.Node
-	if err := s.db.WithContext(ctx).Where("organization_id = ? AND status <> ?", orgID, db.NodeOnline).Order("name").Find(&nodes).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("organization_id = ? AND status <> ? AND os <> ?", orgID, db.NodeOnline, db.NodeOSPhone).Order("name").Find(&nodes).Error; err != nil {
 		return nil, err
 	}
 	for _, n := range nodes {

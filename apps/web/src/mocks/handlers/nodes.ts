@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw"
-import { demoNodeGateway, demoNodeWorker, demoLaptop, demoNodeMetrics, demoHostContainers, demoDiscovery, DEMO_ORG_ID, DEMO_MEMBER_ID, DEMO_USER_ID, DEMO_SVC_DB, DEMO_PROJECT_ID } from "../data"
+import { demoNodeGateway, demoNodeWorker, demoLaptop, demoPhone, demoNodeMetrics, demoHostContainers, demoDiscovery, DEMO_ORG_ID, DEMO_MEMBER_ID, DEMO_USER_ID, DEMO_SVC_DB, DEMO_PROJECT_ID } from "../data"
 import { db } from "../state"
 
 // The demo database's reach switch for ravi; undefined until switched.
@@ -10,25 +10,28 @@ let meshEnforced = false
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let networkRules: any[] = []
 
-const nodes = [demoNodeGateway, demoNodeWorker, demoLaptop]
+const nodes = [demoNodeGateway, demoNodeWorker, demoLaptop, demoPhone]
 
 // The mesh access report, worked out as the server would for the demo's
-// three machines.
+// machines.
 function meshAccess() {
-  const owner = (db.nodes.find((n) => n.id === demoLaptop.id) ?? demoLaptop).owner_id as string | undefined
-  const laptop = {
-    id: demoLaptop.id, name: demoLaptop.name, ip: demoLaptop.tailscale_ip, kind: "connected",
-    owner_id: owner, owner_name: owner === DEMO_MEMBER_ID ? "ravi" : owner === DEMO_USER_ID ? "Demo User" : undefined,
-    everything: owner === DEMO_USER_ID,
-    reaches: owner === DEMO_USER_ID
-      ? [{ to: "every machine", why: "Demo User is an owner of the organisation" }]
-      : [
-          { to: "gateway", ports: [53, 4000], why: "Every machine resolves names and registers through the gateway" },
-          ...(owner === DEMO_MEMBER_ID ? [
-            { to: "gateway", ports: [80, 443], why: "Internal web routes, checked per person at the proxy" },
-            { to: "gateway, worker-1", ports: [31432], why: "ravi may use postgres in Demo Project" },
-          ] : []),
-        ],
+  // A person's machines, the laptop and the phone, reach as their owner may.
+  const connected = (node: typeof demoLaptop) => {
+    const owner = (db.nodes.find((n) => n.id === node.id) ?? node).owner_id as string | undefined
+    return {
+      id: node.id, name: node.name, ip: node.tailscale_ip, kind: "connected",
+      owner_id: owner, owner_name: owner === DEMO_MEMBER_ID ? "ravi" : owner === DEMO_USER_ID ? "Demo User" : undefined,
+      everything: owner === DEMO_USER_ID,
+      reaches: owner === DEMO_USER_ID
+        ? [{ to: "every machine", why: "Demo User is an owner of the organisation" }]
+        : [
+            { to: "gateway", ports: [53, 4000], why: "Every machine resolves names and registers through the gateway" },
+            ...(owner === DEMO_MEMBER_ID ? [
+              { to: "gateway", ports: [80, 443], why: "Internal web routes, checked per person at the proxy" },
+              { to: "gateway, worker-1", ports: [31432], why: "ravi may use postgres in Demo Project" },
+            ] : []),
+          ],
+    }
   }
   return {
     enforced: meshEnforced,
@@ -49,7 +52,8 @@ function meshAccess() {
         reaches: [{ to: "every machine", why: "The gateway's proxy, metrics and discovery reach every machine" }] },
       { id: demoNodeWorker.id, name: demoNodeWorker.name, ip: demoNodeWorker.tailscale_ip, kind: "cluster", everything: false,
         reaches: [{ to: "gateway", why: "Kubernetes runs across the cluster's machines" }, { to: "ravi-laptop", why: "Apps reach data on connected machines, on any port until a machine says which it offers" }] },
-      laptop,
+      connected(demoLaptop),
+      connected(demoPhone),
     ],
   }
 }

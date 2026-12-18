@@ -215,7 +215,7 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | GET | `/orgs/{orgId}/members` | ✓ | List organization members. Owners and admins also get `totp_enabled`, except for someone who is in another organization too |
 | POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization. 409 for one who is already in it |
 | PATCH | `/orgs/{orgId}/members/{userId}` | ✓ | Update a member's role. Another admin's: the owner only |
-| DELETE | `/orgs/{orgId}/members/{userId}` | ✓ | Remove a member from an organization. Another admin: the owner only |
+| DELETE | `/orgs/{orgId}/members/{userId}` | ✓ | Remove a member from an organization. Another admin: the owner only. Their phones leave the network within a minute; their other machines stay |
 | POST | `/orgs/{orgId}/members/{userId}/reset-totp` | ✓ admin | Turn off the 2FA of a member who lost it, with the caller's own `password` and TOTP `code`, so the caller needs 2FA on (403 otherwise): the owner for anyone else, an admin for a plain member, never an agent. Signs them out of the console. Refused (409) while they also belong to another organisation |
 
 ### Permissions
@@ -309,6 +309,9 @@ A project is its own production level; each level below it is a project of its o
 | GET | `/orgs/{orgId}/cluster/orphans` | ✓ | List cluster workloads that no service owns |
 | DELETE | `/orgs/{orgId}/cluster/orphans/{namespace}/{name}` | ✓ | Remove a cluster workload that no service owns |
 | POST | `/orgs/{orgId}/node-provisioning-tokens` | ✓ | Create a single-use node provisioning token. `cluster_agent: true` mints the one for the node holding the cluster's server, with its cluster agent; only on a `CLUSTER_AGENT` API (422 otherwise), and only while none is registered (409) |
+| POST | `/orgs/{orgId}/phone-allowances` | ✓ admin | Let a person (`user_id`) add one phone, until the `expires_at` answered, a day later. Allowing them again extends the same leave |
+| GET | `/nodes/join-phone` | ✓ | Whether an admin has allowed the caller a phone they have not added yet (`allowed`) |
+| POST | `/nodes/join-phone` | ✓ | Add the caller's own phone. `key` is the one Tailscale's app opened the console with. Only from a console session (403 for a token), and 403 when no admin allowed them one, 422 when the key has expired, 409 when the device is already someone else's machine, 503 when Headscale does not answer |
 | POST | `/orgs/{orgId}/projects/{projectId}/join-tokens` | ✓ | A single-use token for the caller to join their own computer to a project they may deploy in (no admin needed). The machine joins the network only (a cluster role is refused with 422, before the token is spent), is the caller's, and belongs to the project itself, a level included (`nodes.project_id`). The project's limits are asked at minting and again at joining |
 | GET | `/orgs/{orgId}/node-registration-token` | ✓ | Get the node registration token |
 | POST | `/orgs/{orgId}/node-registration-token` | ✓ | Generate (or rotate) the node registration token |

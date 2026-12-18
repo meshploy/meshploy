@@ -20,7 +20,7 @@ A node's role decides what is scheduled on it:
 - **Workloads and builds**: services, and image builds. The default.
 - **Workloads**: services only.
 - **Builds**: image builds only; services are kept off it.
-- **Mesh only**: on the mesh, not in the cluster. Nothing is scheduled on it, and routes can reach its ports. A Mac or Windows machine joins this way.
+- **Mesh only**: on the mesh, not in the cluster. Nothing is scheduled on it, and routes can reach its ports. A Mac, a Windows machine or a phone joins this way.
 
 The gateway is a build node too unless you turn **Act as build node** off.
 
@@ -34,13 +34,25 @@ A machine that joins by itself with a token, a server or someone's laptop, is ma
 
 A node that stops reporting is marked **offline** after a short while. After a few minutes more, the cluster moves its services to other nodes that can take them.
 
+## Adding a phone {#phone}
+
+An Android phone or an iPhone joins with Tailscale's app, to reach your internal addresses from it. No key passes between the admin and the phone:
+
+1. An admin opens **Add a node** on the **Mesh** page, chooses **Mesh only**, then **Phone**, and picks the person. That lets them add one phone, within a day.
+2. The admin sends the link, or shows its QR code. It holds no secret, and opens the steps on the phone.
+3. The person pastes the server's address in Tailscale's app. Their browser opens on the console, they sign in, and confirm. The phone is on the network, as theirs.
+
+Choosing the same person again before they have added it gives them another day, not a second phone. Someone removed from the organisation takes their phone off the network within a minute; their computers stay. A phone going offline raises no alert, and it reports no metrics. What it may reach is what its owner's machines may reach, once the mesh policy is enforced on the **Access** page; until then it reaches every machine on the mesh.
+
+Confirm only when Tailscale's app has just brought you to the page. If someone sent you a link to it with a key, it would add their device as yours.
+
 ## A Tailscale of your own {#own-tailscale}
 
 Meshploy's mesh runs on a Tailscale of its own: the service `meshploy-tailscaled`, on the interface `meshploy0`. A machine can keep its own Tailscale on `tailscale0` beside it, installed before Meshploy or after, on its own tailnet, and the two do not touch each other's routes, firewall or DNS. The `tailscale` command stays yours; Meshploy's mesh answers to `meshploy mesh`, as in `meshploy mesh status`.
 
 If your own Tailscale restarts, Meshploy's mesh can pause for about a second while it puts its firewall rule back in front. A machine that joined before Meshploy had its own mesh stays on `tailscale0`.
 
-Mac and Windows machines join with the ordinary Tailscale app.
+Mac and Windows machines and phones join with the ordinary Tailscale app.
 
 ## Relays {#relays}
 
@@ -58,7 +70,7 @@ The gateway's relay is served on the same name and port as the mesh's control se
 
 Meshploy reads every online node and every running service once a minute and keeps what it reads, so a node's page and a service's overview can show the last hour, day or week, not only this moment. A node's history is its CPU, memory, disk and network; a service's is its CPU, memory, running pods and restarts, summed over its pods.
 
-Readings are kept as they are for a day. After that each five minutes becomes one point, the average with the highest CPU and memory kept beside it, so a short spike still shows. How long they are kept at all is **Keep metrics for** in Settings, Monitoring: 1, 3, 7, 14 or 30 days, 7 unless you change it. Lowering it frees the space within the hour. Windows nodes report no metrics yet, so they have no history.
+Readings are kept as they are for a day. After that each five minutes becomes one point, the average with the highest CPU and memory kept beside it, so a short spike still shows. How long they are kept at all is **Keep metrics for** in Settings, Monitoring: 1, 3, 7, 14 or 30 days, 7 unless you change it. Lowering it frees the space within the hour. Windows nodes and phones report no metrics, so they have no history.
 
 ## Terms {#terms}
 

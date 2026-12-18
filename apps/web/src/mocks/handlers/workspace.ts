@@ -728,6 +728,12 @@ export const workspaceHandlers = [
       })
     )
   ),
+  http.post(`${O}/phone-allowances`, () => json({ expires_at: new Date(Date.now() + 86400_000).toISOString() })),
+  http.get("/api/v1/nodes/join-phone", () => json({ allowed: true })),
+  http.post("/api/v1/nodes/join-phone", () => json({ name: "demo-phone", tailscale_ip: "100.64.0.9" })),
+  http.get("/api/v1/system/login-info", () =>
+    json({ console_url: location.origin, api_url: location.origin, headscale_url: "https://hs.demo.meshploy.app", version: "demo" })
+  ),
   http.get("/api/v1/notification-events", () =>
     json([
       { event: "deploy.success", group: "Deploy", title: "Deployment succeeded", description: "A service finished deploying and is running. Covers builds, image deploys, rollbacks and databases.", tone: "good", recommended: false },
@@ -971,11 +977,11 @@ export const workspaceHandlers = [
     }
     for (const n of (db.nodes ?? []).filter((n: DemoRecord) => n.needs_review)) {
       const owner = (db.members ?? []).find((m: DemoRecord) => m.user_id === n.owner_id)?.user_name
-      const kind = n.os === "darwin" ? "Mac" : n.os === "windows" ? "Windows machine" : "Linux machine"
+      const kind = n.os === "darwin" ? "Mac" : n.os === "windows" ? "Windows machine" : n.os === "phone" ? "phone" : "Linux machine"
       attention.push({ kind: "node_joined", severity: "info", title: `${n.name} joined the network`,
         detail: `a mesh-only ${kind}${owner ? `, owned by ${owner}` : ""}. Check it is a machine you expect.`, node_id: n.id })
     }
-    for (const n of (db.nodes ?? []).filter((n: DemoRecord) => n.status && n.status !== "online"))
+    for (const n of (db.nodes ?? []).filter((n: DemoRecord) => n.status && n.status !== "online" && n.os !== "phone"))
       attention.push({ kind: "node_offline", severity: "critical", title: `${n.name} is ${n.status}`,
         detail: "its workloads cannot be scheduled there", node_id: n.id })
     for (const j of db.jobs.filter((j) => j.status === "failed"))

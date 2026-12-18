@@ -68,14 +68,15 @@ export function buildWorkspaceGraph(input: {
   const edges: MapEdge[] = []
 
   // ── The cluster ──────────────────────────────────────────────────────────
-  const cluster = nodes.filter((n) => n.os !== "darwin" && n.os !== "windows")
+  const cluster = nodes.filter((n) => n.os !== "darwin" && n.os !== "windows" && n.os !== "phone")
   const gateway = cluster.find((n) => n.k3s_role === "server")
   if (cluster.length > 0) items.push({ id: CLUSTER, kind: "cluster", label: "Cluster", health: "ok", problems: [], to: "/cluster" })
   const nameOf = (n: ApiNode) => n.k8s_node_name || n.name
 
   for (const n of nodes) {
     const problems = attention.filter((a) => a.node_id === n.id).map(problemOf)
-    if (n.status !== "online" && !problems.some((p) => p.severity === "bad")) problems.unshift({ severity: "bad", title: "Offline", fix: { label: "Open the node", to: `/nodes/${n.id}` } })
+    // A phone comes and goes, and runs nothing: away is not a problem.
+    if (n.status !== "online" && n.os !== "phone" && !problems.some((p) => p.severity === "bad")) problems.unshift({ severity: "bad", title: "Offline", fix: { label: "Open the node", to: `/nodes/${n.id}` } })
     // Kubernetes supports a node older than its control plane, never newer:
     // a worker that joined later with the day's k3s is one.
     if (gateway && n.id !== gateway.id && newerK3s(n.k3s_version, gateway.k3s_version)) {
@@ -96,7 +97,7 @@ export function buildWorkspaceGraph(input: {
     }
     items.push({
       id: n.id, kind: "node", label: nodeLabel(n), sub: [role, size].filter(Boolean).join(" · "),
-      health: taken ? "bad" : worst(problems, n.status === "online" ? "ok" : "bad"), problems, node: n, runs: [...runs.values()],
+      health: taken ? "bad" : worst(problems, n.status === "online" ? "ok" : n.os === "phone" ? "idle" : "bad"), problems, node: n, runs: [...runs.values()],
       parent: cluster.includes(n) ? CLUSTER : undefined, to: `/nodes/${n.id}`,
       load: load[n.id] && load[n.id].memTotal > 0
         ? { memory: load[n.id].memUsed / load[n.id].memTotal, disk: load[n.id].diskTotal ? load[n.id].diskUsed / load[n.id].diskTotal : 0 }

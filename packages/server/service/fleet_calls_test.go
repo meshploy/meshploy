@@ -123,7 +123,7 @@ func TestAgentAppsActAsTheLinkedPersonOnly(t *testing.T) {
 	// Refused: an unknown account, a forged call, the never list.
 	require.Equal(t, http.StatusForbidden, call("acc-2", "GET", "/api/v1/orgs/x/projects", true).Status)
 	require.Equal(t, http.StatusForbidden, call("acc-1", "GET", "/api/v1/orgs/x/projects", false).Status)
-	for _, p := range []string{"/api/v1/system/fleet", "/api/v1/me/meshploy-account", "/api/v1/orgs/x/members",
+	for _, p := range []string{"/api/v1/system/fleet", "/api/v1/me/meshploy-account", "/api/v1/orgs/x/members", "/api/v1/orgs/x/phone-allowances", "/api/v1/nodes/join-phone",
 		"/api/v1/orgs/x/projects/p/services/s/db/query", "/api/v1/auth/login", "/health", "/api/v1/orgs/../system/fleet"} {
 		require.Equal(t, http.StatusForbidden, call("acc-1", "GET", p, true).Status, p)
 	}

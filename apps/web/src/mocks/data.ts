@@ -565,3 +565,20 @@ export const demoLaptop = {
   active_projects: [],
   owner_id: DEMO_MEMBER_ID as string | undefined,
 }
+
+// Ravi's phone, added by signing in on it. Away for now, which is an ordinary
+// day for a phone: nothing asks for attention.
+export const demoPhone = {
+  ...demoLaptop,
+  id: "00000000-0000-0000-0000-000000000014",
+  name: "ravi-phone",
+  needs_review: false,
+  status: "offline",
+  last_seen_at: demoAt(-3 * HOUR),
+  headscale_online: false,
+  headscale_last_seen: demoAt(-3 * HOUR),
+  tailscale_ip: "100.64.0.8",
+  os: "phone",
+  headscale_id: "4",
+  headscale_fqdn: "ravi-phone.meshploy.ts.net",
+}

@@ -68,6 +68,7 @@ const (
 	NodeOSLinux   NodeOS = "linux"
 	NodeOSDarwin  NodeOS = "darwin"
 	NodeOSWindows NodeOS = "windows"
+	NodeOSPhone   NodeOS = "phone" // Android or iPhone, with the Tailscale app
 )
 
 // PromotionGroup is a set of services that move up a project's environment
@@ -1469,6 +1470,9 @@ type NodeProvisioningToken struct {
 	// never one of its levels. Nil for a token an admin minted for the
 	// organisation.
 	ProjectID *uuid.UUID `gorm:"type:uuid;index" json:"project_id,omitempty"`
+	// Phone marks an admin's leave for CreatedBy to add one phone, by signing
+	// in on it. Its plaintext is never shown.
+	Phone bool `gorm:"not null;default:false" json:"phone,omitempty"`
 
 	Organization Organization `gorm:"foreignKey:OrganizationID" json:"-"`
 }
