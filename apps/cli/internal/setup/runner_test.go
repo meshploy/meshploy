@@ -3,8 +3,8 @@ package setup
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -210,19 +210,17 @@ echo "next command"
 }
 
 // running is false for a zombie too: it has ended, and only waits for its
-// parent to notice.
+// parent to notice. ps answers the same on Linux and macOS.
 func running(pid int) bool {
-	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
-	if err != nil {
-		return false
-	}
-	_, after, _ := strings.Cut(string(b), ") ")
-	return !strings.HasPrefix(after, "Z")
+	out, _ := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+	state := strings.TrimSpace(string(out))
+	return state != "" && !strings.HasPrefix(state, "Z")
 }
 
 // A service the installer started is not the installer's, and stays up.
 func TestStoppingTheInstallerLeavesADetachedServiceRunning(t *testing.T) {
-	r := fakeScript(t, `setsid sleep 60 & sleep 0.3; echo $! > child; echo started; sleep 60`)
+	// setsid(1) is Linux's; perl does the same everywhere.
+	r := fakeScript(t, `perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' sleep 60 & sleep 0.3; echo $! > child; echo started; sleep 60`)
 	was := stopGrace
 	stopGrace = time.Second
 	defer func() { stopGrace = was }()
