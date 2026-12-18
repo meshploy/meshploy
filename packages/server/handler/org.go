@@ -273,6 +273,7 @@ func (h *Handler) registerOrgRoutes(api huma.API) {
 		Method:      "DELETE",
 		Path:        "/api/v1/orgs/{orgId}/members/{userId}",
 		Summary:     "Remove a member from an organization",
+		Description: "Their phones leave the network within a minute. Their other machines stay, for an admin to give to someone else.",
 		Tags:        []string{"Organizations"},
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, h.RemoveMember)

@@ -98,7 +98,7 @@ func (s *MetricsHistoryService) Sample(ctx context.Context) {
 func (s *MetricsHistoryService) sampleNodes(ctx context.Context, at time.Time) error {
 	var nodes []db.Node
 	if err := s.db.WithContext(ctx).Select("id").
-		Where("status = ? AND tailscale_ip <> '' AND os <> ?", db.NodeOnline, db.NodeOSWindows).
+		Where("status = ? AND tailscale_ip <> '' AND os NOT IN ?", db.NodeOnline, []db.NodeOS{db.NodeOSWindows, db.NodeOSPhone}).
 		Find(&nodes).Error; err != nil {
 		return err
 	}

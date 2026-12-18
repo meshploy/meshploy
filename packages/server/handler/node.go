@@ -19,6 +19,7 @@ import (
 	"github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/config"
 	appk8s "github.com/meshploy/packages/server/k8s"
+	"github.com/meshploy/packages/server/middleware"
 	"github.com/meshploy/packages/server/service"
 )
 
@@ -389,6 +390,32 @@ func (h *Handler) registerNodeRoutes(api huma.API) {
 		Tags:        []string{"Nodes"},
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, h.CreateProjectJoinToken)
+	huma.Register(api, huma.Operation{
+		OperationID: "allow-phone",
+		Method:      "POST",
+		Path:        "/api/v1/orgs/{orgId}/phone-allowances",
+		Summary:     "Let a person add one phone to the network",
+		Description: "They add it within a day, by signing in on the phone. Allowing them again extends the same leave.",
+		Tags:        []string{"Nodes"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.AllowPhone)
+	huma.Register(api, huma.Operation{
+		OperationID: "join-phone",
+		Method:      "POST",
+		Path:        "/api/v1/nodes/join-phone",
+		Summary:     "Add the caller's phone to the network",
+		Description: "key is the one Tailscale's app opened the console with. An admin must have allowed the caller a phone.",
+		Tags:        []string{"Nodes"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.JoinPhone)
+	huma.Register(api, huma.Operation{
+		OperationID: "phone-allowed",
+		Method:      "GET",
+		Path:        "/api/v1/nodes/join-phone",
+		Summary:     "Whether the caller may add a phone now",
+		Tags:        []string{"Nodes"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.PhoneAllowed)
 
 	// Node registration token - authenticated management endpoints
 	huma.Register(api, huma.Operation{
@@ -1196,6 +1223,97 @@ func (h *Handler) CreateProjectJoinToken(ctx context.Context, input *CreateProje
 	out := &CreateProvisioningTokenOutput{}
 	out.Body.ProvisioningTokenFields = ProvisioningTokenFields(*row)
 	out.Body.Token = plaintext
+	return out, nil
+}
+
+type AllowPhoneInput struct {
+	OrgID string `path:"orgId"`
+	Body  struct {
+		UserID string `json:"user_id" format:"uuid"`
+	}
+}
+
+type AllowPhoneOutput struct {
+	Body struct {
+		ExpiresAt time.Time `json:"expires_at"`
+	}
+}
+
+func (h *Handler) AllowPhone(ctx context.Context, input *AllowPhoneInput) (*AllowPhoneOutput, error) {
+	_, orgID, userID, err := h.checkOrgAdminAccess(ctx, input.OrgID, input.Body.UserID)
+	if err != nil {
+		return nil, err
+	}
+	until, err := h.svc.Nodes.AllowPhone(ctx, orgID, userID)
+	if errors.Is(err, service.ErrOwnerNotMember) {
+		return nil, huma.Error400BadRequest(err.Error())
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := &AllowPhoneOutput{}
+	out.Body.ExpiresAt = until
+	return out, nil
+}
+
+type PhoneAllowedOutput struct {
+	Body struct {
+		Allowed bool `json:"allowed"`
+	}
+}
+
+func (h *Handler) PhoneAllowed(ctx context.Context, _ *struct{}) (*PhoneAllowedOutput, error) {
+	userID, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	_, err = h.svc.Nodes.PhoneAllowance(ctx, userID)
+	if err != nil && !errors.Is(err, service.ErrPhoneNotAllowed) {
+		return nil, err
+	}
+	out := &PhoneAllowedOutput{}
+	out.Body.Allowed = err == nil
+	return out, nil
+}
+
+type JoinPhoneInput struct {
+	hostInput
+	Body struct {
+		Key string `json:"key"`
+	}
+}
+
+type JoinPhoneOutput struct {
+	Body struct {
+		Name        string `json:"name"`
+		TailscaleIP string `json:"tailscale_ip"`
+	}
+}
+
+func (h *Handler) JoinPhone(ctx context.Context, input *JoinPhoneInput) (*JoinPhoneOutput, error) {
+	userID, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// A person confirms it in the browser, never a token acting for them.
+	if middleware.CredentialFromContext(ctx) != middleware.CredentialSession {
+		return nil, huma.Error403Forbidden("a phone is added by a person signed in to the console in a browser")
+	}
+	node, err := h.svc.Nodes.JoinPhone(ctx, userID, input.Body.Key, h.platformURL(ctx, input.host, "headscale", ""))
+	switch {
+	case errors.Is(err, service.ErrPhoneNotAllowed), errors.Is(err, service.ErrLimitReached):
+		return nil, huma.Error403Forbidden(err.Error())
+	case errors.Is(err, service.ErrPhoneKey):
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, service.ErrPhoneMesh):
+		return nil, huma.Error503ServiceUnavailable(err.Error())
+	case errors.Is(err, service.ErrPhoneTaken):
+		return nil, huma.Error409Conflict(err.Error())
+	case err != nil:
+		return nil, err
+	}
+	out := &JoinPhoneOutput{}
+	out.Body.Name, out.Body.TailscaleIP = node.Label(), node.TailscaleIP
 	return out, nil
 }
 

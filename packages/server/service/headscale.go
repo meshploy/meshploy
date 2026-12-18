@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -316,6 +317,54 @@ func (h *HeadscaleService) DeleteNode(ctx context.Context, id string) error {
 		return fmt.Errorf("headscale delete node: unexpected status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// errRegistrationKey is Headscale's 500 for a key it does not hold.
+var errRegistrationKey = errors.New("headscale register node: unknown or expired key")
+
+// RegisterNode calls POST {url}/api/v1/node/register to let in the device that
+// is waiting with this registration key, and returns its peer.
+func (h *HeadscaleService) RegisterNode(ctx context.Context, user, key string) (*HeadscaleNode, error) {
+	node, status, err := h.postNode(ctx, "register?"+url.Values{"user": {user}, "key": {key}}.Encode())
+	if status == http.StatusInternalServerError {
+		return nil, errRegistrationKey
+	}
+	if err == nil && len(node.IPAddresses) == 0 {
+		err = errors.New("headscale register node: no mesh address given")
+	}
+	return node, err
+}
+
+// ExpireNode calls POST {url}/api/v1/node/{id}/expire: the peer is off the
+// network until it signs in again.
+func (h *HeadscaleService) ExpireNode(ctx context.Context, id string) error {
+	_, _, err := h.postNode(ctx, id+"/expire")
+	return err
+}
+
+// postNode calls POST {url}/api/v1/node/{path}, and returns the peer it
+// answers with and the HTTP status, 0 when there was no answer.
+func (h *HeadscaleService) postNode(ctx context.Context, path string) (*HeadscaleNode, int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.url+"/api/v1/node/"+path, nil)
+	if err != nil {
+		return nil, 0, fmt.Errorf("headscale post node: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+h.key)
+	resp, err := h.client.Do(req)
+	if err != nil {
+		return nil, 0, fmt.Errorf("headscale post node: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, resp.StatusCode, fmt.Errorf("headscale post node: unexpected status %d", resp.StatusCode)
+	}
+	var out struct {
+		Node HeadscaleNode `json:"node"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, resp.StatusCode, fmt.Errorf("headscale post node: decode: %w", err)
+	}
+	return &out.Node, resp.StatusCode, nil
 }
 
 // RenameNode calls POST {url}/api/v1/node/{id}/rename/{name} to update the

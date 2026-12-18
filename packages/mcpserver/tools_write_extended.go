@@ -62,7 +62,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("remove_org_member",
-			mcp.WithDescription("DESTRUCTIVE — remove a member from the organization. Confirm with user before calling."),
+			mcp.WithDescription("DESTRUCTIVE — remove a member from the organization; their phones leave the network too. Confirm with user before calling."),
 			mcp.WithString("user_id", mcp.Required(), mcp.Description("User ID from list_org_members")),
 		),
 		s.handleRemoveOrgMember,

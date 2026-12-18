@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_auth")({
 function AuthLayout() {
   const brand = useBrand()
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
+    <div className="min-h-dvh flex items-start justify-center bg-background px-5 py-8 sm:items-center sm:p-4">
       <div
         className="fixed inset-0 pointer-events-none"
         style={{
@@ -20,7 +20,7 @@ function AuthLayout() {
           opacity: 0.12,
         }}
       />
-      <div className="relative w-full max-w-md space-y-8">
+      <div className="relative w-full max-w-md space-y-7 sm:space-y-8">
         <div className="flex flex-col items-center gap-3">
           <div className="text-center">
             <h1 className="flex items-center justify-center gap-2 text-2xl">

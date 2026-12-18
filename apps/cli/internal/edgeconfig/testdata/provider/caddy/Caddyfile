@@ -111,6 +111,11 @@ headscale.example.com {
     tls {
         dns cloudflare {file./etc/caddy/secrets/0b6f3c2e-6a1d-4f7e-9a51-2c8d4e7f1a90}
     }
+    # Tailscale's app opens this page to ask to join. The console answers it: the
+    # person signs in there and the device joins as theirs. Any key Headscale
+    # hands out fits; its other /register pages ("confirm") are too short to.
+    @join path_regexp join ^/register/([A-Za-z0-9_-]{16,64})$
+    redir @join https://console.example.com/join-phone?key={re.join.1} 302
     reverse_proxy 127.0.0.1:8085
 }
 

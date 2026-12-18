@@ -70,7 +70,7 @@ export interface ApiNode {
   k3s_role: "server" | "agent"
   mesh_role: MeshRole
   /** What the machine runs. Anything but Linux is always a mesh-only node. */
-  os?: "linux" | "darwin" | "windows"
+  os?: "linux" | "darwin" | "windows" | "phone"
   k3s_version: string
   k3s_labels: Record<string, string>
   cpu_cores: number
@@ -300,6 +300,17 @@ export const nodes = {
 
   cancelRemoval: (orgId: string, nodeId: string, token: string) =>
     apiFetch<void>(`/api/v1/orgs/${orgId}/nodes/${nodeId}/cancel-removal`, { method: "POST" }, token),
+
+  /** Let a person add one phone, until the time returned, by signing in on it. */
+  allowPhone: (orgId: string, userId: string, token: string) =>
+    apiFetch<{ expires_at: string }>(`/api/v1/orgs/${orgId}/phone-allowances`, { method: "POST", body: JSON.stringify({ user_id: userId }) }, token),
+
+  /** Whether an admin allowed the caller a phone they have not added yet. */
+  phoneAllowed: (token: string) => apiFetch<{ allowed: boolean }>("/api/v1/nodes/join-phone", {}, token),
+
+  /** Add the caller's phone, with the key Tailscale's app opened the console with. */
+  joinPhone: (key: string, token: string) =>
+    apiFetch<{ name: string; tailscale_ip: string }>("/api/v1/nodes/join-phone", { method: "POST", body: JSON.stringify({ key }) }, token),
 
   /** Mint a single-use token. The role travels with it, so the machine running
    *  the install command is asked nothing at all. */

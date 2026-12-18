@@ -6,7 +6,7 @@ import {
   Cpu,
   HardDrive,
   MemoryStick,
-  Server,
+  Server, Smartphone,
   Loader2,
   ServerCrash,
   Tag,
@@ -249,10 +249,10 @@ function NodeDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         {/* Takes the room the actions leave, so an error under the name wraps instead of pushing them down. */}
         <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
-          <span className="accent-icon-tile shrink-0"><Server className="size-5"/></span>
+          <span className="accent-icon-tile shrink-0">{node.os === "phone" ? <Smartphone className="size-5"/> : <Server className="size-5"/>}</span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <NodeName node={node} orgId={orgId!} token={token} editable={isAdmin} /><StatusPill status={node.status}/>
+              <NodeName node={node} orgId={orgId!} token={token} editable={isAdmin} />{/* A phone away is an ordinary day, not a fault. */}<StatusPill status={node.os === "phone" && node.status === "offline" ? "away" : node.status}/>
               <Badge variant={node.k3sRole === "server" ? "default" : "secondary"} className="text-xs">
                 {node.meshRole === "mesh" ? "mesh only" : node.k3sRole}
               </Badge>
@@ -314,22 +314,24 @@ function NodeDetailPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Remove {node.name}?</DialogTitle>
-            <DialogDescription>It leaves the mesh, the cluster and Meshploy.</DialogDescription>
+            <DialogDescription>It leaves the mesh{node.os !== "phone" && ", the cluster"} and Meshploy.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 text-sm">
             <div>
               <p className="font-medium">Removed</p>
               <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
                 <li>Its Headscale peer, so the machine loses its mesh access.</li>
-                <li>Its Kubernetes node, so services running there move to other nodes.</li>
-                <li>Its Meshploy record. Services and volumes pinned to it are unpinned.</li>
+                {node.os !== "phone" && <li>Its Kubernetes node, so services running there move to other nodes.</li>}
+                <li>Its Meshploy record.{node.os !== "phone" && " Services and volumes pinned to it are unpinned."}</li>
               </ul>
             </div>
             <div>
               <p className="font-medium">Stays on the machine</p>
               <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
-                <li>Tailscale, the K3s agent and the Meshploy CLI. Run <code className="font-mono text-foreground">sudo meshploy node uninstall</code> there to remove them.</li>
-                <li>Data on volumes stored on it.</li>
+                {node.os === "phone" ? <li>The Tailscale app. Remove it from the phone if it is no longer needed.</li> : <>
+                  <li>Tailscale, the K3s agent and the Meshploy CLI. Run <code className="font-mono text-foreground">sudo meshploy node uninstall</code> there to remove them.</li>
+                  <li>Data on volumes stored on it.</li>
+                </>}
               </ul>
             </div>
             <p className="text-xs text-muted-foreground">If Headscale can&apos;t be reached, the node waits and is removed once it can.</p>
@@ -397,9 +399,9 @@ function NodeDetailPage() {
 
       <ResourceIntro
         title="Capacity and utilization"
-        description={node.os === "windows" ? "Metrics are not collected from Windows nodes yet." : "What this node uses now, and over the range you pick."}
+        description={node.os === "windows" ? "Metrics are not collected from Windows nodes yet." : node.os === "phone" ? "Metrics are not collected from phones." : "What this node uses now, and over the range you pick."}
       />
-      {node.os === "windows" ? (
+      {node.os === "windows" || node.os === "phone" ? (
         <div className="grid gap-3 grid-cols-2 lg:grid-cols-3">
           <SpecCard icon={<Cpu className="h-4 w-4" />} label="CPU" value={node.cpuCores ? `${node.cpuCores} cores` : "—"} />
           <SpecCard icon={<MemoryStick className="h-4 w-4" />} label="Memory" value={node.memoryGB ? `${node.memoryGB.toFixed(1)} GB` : "—"} />
@@ -773,13 +775,15 @@ function NodeRoleSummary({ node }: { node: ReturnType<typeof toNode> }) {
 }
 
 function MeshOnlyRole({ os }: { os: string }) {
-  const other = os === "darwin" ? "macOS" : os === "windows" ? "Windows" : ""
+  const other = os === "darwin" ? "macOS" : os === "windows" ? "Windows" : os === "phone" ? "Phone" : ""
   return (
     <ResourcePanel title="Node role">
       <p className="text-sm font-medium text-foreground">Mesh only{other && ` · ${other}`}</p>
       <p className="mt-1 text-xs text-muted-foreground">
         On the mesh, not in the cluster: nothing is scheduled here, and routes can reach its ports.{" "}
-        {other
+        {os === "phone"
+          ? "A phone cannot join the cluster, so it stays mesh only."
+          : other
           ? `A ${other} machine cannot join the cluster, so it stays mesh only.`
           : "Moving it into the cluster means installing K3s on the machine."}
       </p>

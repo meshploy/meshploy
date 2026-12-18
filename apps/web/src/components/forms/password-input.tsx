@@ -20,7 +20,7 @@ export function PasswordInput({ className, ...props }: Omit<ComponentProps<"inpu
     <div className="relative w-full">
       {/* block, so the wrapper is exactly the input's height and the toggle
           centres on the input rather than on a taller line box. */}
-      <input {...props} type={visible ? "text" : "password"} className={cn("block", className, "pr-9")} />
+      <input {...props} type={visible ? "text" : "password"} className={cn("block", className, "pr-9 pointer-coarse:pr-12")} />
       <Button
         type="button"
         variant="ghost"
@@ -28,7 +28,7 @@ export function PasswordInput({ className, ...props }: Omit<ComponentProps<"inpu
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? "Hide value" : "Show value"}
         aria-pressed={visible}
-        className="absolute right-1 inset-y-0 my-auto text-muted-foreground hover:text-foreground"
+        className="absolute right-1 inset-y-0 my-auto pointer-coarse:right-0 pointer-coarse:h-full pointer-coarse:w-12 text-muted-foreground hover:text-foreground"
       >
         {visible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
       </Button>

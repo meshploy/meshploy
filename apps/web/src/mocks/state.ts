@@ -284,14 +284,14 @@ export const db: Record<string, DemoRecord[]> = {
       attached_services: [],
     }),
   ],
-  nodes: [seed.demoNodeGateway, seed.demoNodeWorker, seed.demoLaptop].map((n) => ({
+  nodes: [seed.demoNodeGateway, seed.demoNodeWorker, seed.demoLaptop, seed.demoPhone].map((n) => ({
     ...n,
     // What runs where: the worker carries staging and the Experiments
     // project too, so the workspace map has each level on a machine.
     active_projects: n.id === seed.demoNodeWorker.id ? [...n.active_projects, stagingLevelId, secondProjectId] : n.active_projects,
     // Both cluster nodes are prepared for sandboxed projects, so the
     // sandboxed staging level can run where its services are pinned.
-    k3s_labels: n.id === seed.demoLaptop.id ? {} : { ...((n as { k3s_labels?: Record<string, string> }).k3s_labels ?? {}), "meshploy.com/sandbox": "true" },
+    k3s_labels: n.mesh_role === "mesh" ? {} : { ...((n as { k3s_labels?: Record<string, string> }).k3s_labels ?? {}), "meshploy.com/sandbox": "true" },
     public_ip: "203.0.113.10",
     created_at: seed.DEMO_NOW,
     updated_at: seed.DEMO_NOW,

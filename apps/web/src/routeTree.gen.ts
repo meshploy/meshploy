@@ -14,6 +14,7 @@ import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as SetupRequiredRouteImport } from './routes/setup-required'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AuthCliLoginRouteImport } from './routes/_auth/cli-login'
+import { Route as AuthJoinPhoneRouteImport } from './routes/_auth/join-phone'
 import { Route as AuthLinkRouteImport } from './routes/_auth/link'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
@@ -116,6 +117,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AuthCliLoginRoute = AuthCliLoginRouteImport.update({
   id: '/cli-login',
   path: '/cli-login',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthJoinPhoneRoute = AuthJoinPhoneRouteImport.update({
+  id: '/join-phone',
+  path: '/join-phone',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthLinkRoute = AuthLinkRouteImport.update({
@@ -564,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/setup-required': typeof SetupRequiredRoute
   '/cli-login': typeof AuthCliLoginRoute
+  '/join-phone': typeof AuthJoinPhoneRoute
   '/link': typeof AuthLinkRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
@@ -649,6 +656,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/setup-required': typeof SetupRequiredRoute
   '/cli-login': typeof AuthCliLoginRoute
+  '/join-phone': typeof AuthJoinPhoneRoute
   '/link': typeof AuthLinkRoute
   '/login': typeof AuthLoginRoute
   '/register': typeof AuthRegisterRoute
@@ -730,6 +738,7 @@ export interface FileRoutesById {
   '/_auth': typeof AuthRouteWithChildren
   '/setup-required': typeof SetupRequiredRoute
   '/_auth/cli-login': typeof AuthCliLoginRoute
+  '/_auth/join-phone': typeof AuthJoinPhoneRoute
   '/_auth/link': typeof AuthLinkRoute
   '/_auth/login': typeof AuthLoginRoute
   '/_auth/register': typeof AuthRegisterRoute
@@ -818,6 +827,7 @@ export interface FileRouteTypes {
     | '/'
     | '/setup-required'
     | '/cli-login'
+    | '/join-phone'
     | '/link'
     | '/login'
     | '/register'
@@ -903,6 +913,7 @@ export interface FileRouteTypes {
     | '/'
     | '/setup-required'
     | '/cli-login'
+    | '/join-phone'
     | '/link'
     | '/login'
     | '/register'
@@ -983,6 +994,7 @@ export interface FileRouteTypes {
     | '/_auth'
     | '/setup-required'
     | '/_auth/cli-login'
+    | '/_auth/join-phone'
     | '/_auth/link'
     | '/_auth/login'
     | '/_auth/register'
@@ -1107,6 +1119,13 @@ declare module '@tanstack/react-router' {
       path: '/cli-login'
       fullPath: '/cli-login'
       preLoaderRoute: typeof AuthCliLoginRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/join-phone': {
+      id: '/_auth/join-phone'
+      path: '/join-phone'
+      fullPath: '/join-phone'
+      preLoaderRoute: typeof AuthJoinPhoneRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/link': {
@@ -1919,6 +1938,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface AuthRouteChildren {
   AuthCliLoginRoute: typeof AuthCliLoginRoute
+  AuthJoinPhoneRoute: typeof AuthJoinPhoneRoute
   AuthLinkRoute: typeof AuthLinkRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthRegisterRoute: typeof AuthRegisterRoute
@@ -1927,6 +1947,7 @@ interface AuthRouteChildren {
 
 const AuthRouteChildren: AuthRouteChildren = {
   AuthCliLoginRoute: AuthCliLoginRoute,
+  AuthJoinPhoneRoute: AuthJoinPhoneRoute,
   AuthLinkRoute: AuthLinkRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthRegisterRoute: AuthRegisterRoute,
