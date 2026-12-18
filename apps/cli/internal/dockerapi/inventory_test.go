@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -17,7 +18,13 @@ import (
 // is exercised and not just the parsing.
 func fakeEngine(t *testing.T, mux *http.ServeMux) {
 	t.Helper()
-	socket := filepath.Join(t.TempDir(), "docker.sock")
+	// A socket path is limited to about 100 characters, and macOS's temp dir is long.
+	dir, err := os.MkdirTemp("/tmp", "dockerapi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "docker.sock")
 	ln, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)
