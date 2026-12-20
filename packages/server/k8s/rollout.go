@@ -63,6 +63,8 @@ func WatchRollout(
 	// without restarting again, for RolloutSettle.
 	var stableSince time.Time
 	var restartsAtStart int32
+	// When the quota was first seen refusing the new pods.
+	var refusedSince time.Time
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 
@@ -112,6 +114,18 @@ func WatchRollout(
 			} else {
 				stableSince = time.Time{}
 			}
+			// The quota refusing the new pods outlasts a moment of another
+			// app's rollout holding room: nothing frees it by itself.
+			if why := QuotaRefusal(dep); why == "" {
+				refusedSince = time.Time{}
+			} else if refusedSince.IsZero() {
+				refusedSince = time.Now()
+			}
+			if !refusedSince.IsZero() && time.Since(refusedSince) >= QuotaPatience {
+				why := QuotaRefusal(dep)
+				emit("Rollout failed: " + why + ".")
+				return RolloutResult{Reason: why}
+			}
 			for _, c := range dep.Status.Conditions {
 				if c.Type == appsv1.DeploymentProgressing &&
 					c.Status == corev1.ConditionFalse &&
@@ -145,6 +159,10 @@ func WatchRollout(
 // restarting, after they are all available, before the rollout counts as a
 // success. Tests set it to zero.
 var RolloutSettle = 10 * time.Second
+
+// QuotaPatience is how long the namespace's quota may refuse a rollout's pods
+// before the rollout fails. Tests set it to zero.
+var QuotaPatience = 30 * time.Second
 
 // podRestarts is how often the named pods' containers have restarted in all,
 // and whether every one of them is running now.

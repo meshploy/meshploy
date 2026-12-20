@@ -245,3 +245,46 @@ func TestAContainerThatFinishesIsExplained(t *testing.T) {
 		t.Errorf("exit 1 is a crash and says so plainly: %q", detail)
 	}
 }
+
+func quotaRefused(dep *appsv1.Deployment) *appsv1.Deployment {
+	one := int32(1)
+	dep.Spec.Replicas = &one
+	dep.Status.Conditions = []appsv1.DeploymentCondition{{
+		Type: appsv1.DeploymentReplicaFailure, Status: corev1.ConditionTrue, Reason: "FailedCreate",
+		Message: `pods "api-bbb222-x7k2p" is forbidden: exceeded quota: space-limits, requested: limits.memory=512Mi, used: limits.memory=3840Mi, limited: limits.memory=4Gi`,
+	}}
+	return dep
+}
+
+// A quota that refuses the new pods creates no pod to carry an event: the
+// rollout used to wait out its deadline and fail saying nothing of why.
+func TestARolloutTheQuotaRefusesFailsSayingWhy(t *testing.T) {
+	defer func(p time.Duration) { QuotaPatience = p }(QuotaPatience)
+	QuotaPatience = 0
+	client := fake.NewSimpleClientset(quotaRefused(deployment("2")), replicaSet("api-new", "2", "bbb222", depUID))
+	var lines []string
+	res := WatchRollout(context.Background(), client, "api", "proj", time.Minute, func(l string) { lines = append(lines, l) })
+	if res.Succeeded {
+		t.Fatal("a refused rollout succeeded")
+	}
+	for _, want := range []string{"resource quota", "memory: needs 512Mi, 3840Mi of 4Gi already in use"} {
+		if !strings.Contains(res.Reason, want) {
+			t.Errorf("reason %q, want it to say %q", res.Reason, want)
+		}
+	}
+	if len(lines) == 0 || !strings.HasPrefix(lines[len(lines)-1], "Rollout failed: ") {
+		t.Errorf("log %q, want it to end with the failure", lines)
+	}
+	st, err := GetDeploymentState(context.Background(), client, "api", "proj")
+	if err != nil || !st.Stalled {
+		t.Errorf("state %+v %v, want a refused deployment stalled", st, err)
+	}
+}
+
+func TestOtherReplicaFailuresAreNotQuota(t *testing.T) {
+	dep := quotaRefused(deployment("2"))
+	dep.Status.Conditions[0].Message = `pods "api-1" is forbidden: error looking up service account proj/api`
+	if got := QuotaRefusal(dep); got != "" {
+		t.Errorf("QuotaRefusal = %q, want nothing for another refusal", got)
+	}
+}

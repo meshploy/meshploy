@@ -817,7 +817,8 @@ type DeploymentState struct {
 	Replicas  int32 // spec.replicas — 0 means scaled down
 	Available int32 // status.availableReplicas
 	// Stalled is true when K8s gave up making progress (ProgressDeadlineExceeded),
-	// e.g. an image that cannot be pulled or a pod that cannot be scheduled.
+	// e.g. an image that cannot be pulled or a pod that cannot be scheduled, or
+	// when the namespace's quota refuses its pods (QuotaRefusal).
 	Stalled bool
 }
 
@@ -844,6 +845,9 @@ func GetDeploymentState(ctx context.Context, client kubernetes.Interface, name, 
 			c.Reason == "ProgressDeadlineExceeded" {
 			st.Stalled = true
 		}
+	}
+	if QuotaRefusal(dep) != "" {
+		st.Stalled = true
 	}
 	return st, nil
 }
