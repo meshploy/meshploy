@@ -38,6 +38,21 @@ If you lose a device you trusted, use **Forget trusted devices** on your **Accou
 
 If someone lost both their phone and their recovery codes, open their page under **Users** and **Reset** their two-factor sign-in. The owner can do it for anyone else, an admin for a member, and it takes your own password and two-factor code, so your own account needs two-factor on. Check first that it is really them asking. Their password does not change: they sign in with it alone, then turn two-factor on again. They are signed out of the console everywhere, and channels that follow **Two-factor reset** are told. Someone who also belongs to another workspace, and the owner, are reset on the gateway: `sudo meshploy reset-2fa <email>`.
 
+## Confirming it's you {#confirm}
+
+Some actions have a lasting impact, so the console asks you to **confirm it's you** first: with a code from your authenticator app if you use two-factor sign-in, or else with your password. It is never a choice between the two. Each confirmation is good for **15 minutes**, in that browser or that CLI. Signing in to the console counts as one, through a sign-in link too; approving a CLI login does not, nor does a console opened by an agent app through Meshploy Cloud. These ask:
+
+- making someone an admin, adding one or inviting one;
+- creating an admin agent, giving it a key or letting an application act as it, as preparing a [migration](/concepts/migration) does;
+- deleting the workspace;
+- turning the mesh policy on or off;
+- removing a storage integration, where backups go, restoring the system backup, no longer making it or pausing it, or keeping its backups for fewer days;
+- in **production** only: wiping a database, writing to it from the Explorer, restoring a backup over it, no longer backing it up or pausing its backups, keeping its backups for fewer days, removing a workload that no service owns with its data, deleting a database, a volume or a project, and destroying a stack that holds a database, or with its volumes. In a level below, these go through without asking, and so does deleting the level itself.
+
+If you use two-factor sign-in and lost your phone, sign out and in again with a recovery code: that counts as confirming. An account that signs in by a link only, with no password, confirms by opening the console from its link again, and does these in the console, not in the CLI.
+
+In the CLI, `meshploy auth confirm` asks in the terminal. An agent cannot confirm, nor can an AI assistant acting as you, so both are refused these.
+
 ## Agents {#agents}
 
 An **agent**, such as an AI assistant or a CI job, is a member that signs in with a token instead of a password, and is granted access the same way. See [Agents & MCP](/concepts/agents).
@@ -49,3 +64,4 @@ An **agent**, such as an AI assistant or a CI job, is a member that signs in wit
 - **Machine owner** {#owner -> mesh}: The person a machine on the mesh acts as, who decides what it reaches.
 - **Enforced** {#enforced -> mesh}: The mesh lets each machine reach only what its owner may use, internal routes included.
 - **Grant** {#grant -> grants}: Access to a project or a resource at a level: view, deploy, create, update or delete.
+- **Confirm it's you** {#reauth -> confirm}: Your authenticator code, or your password without two-factor, asked again before an action with a lasting impact. Good for 15 minutes.

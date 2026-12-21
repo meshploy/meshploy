@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -71,9 +72,10 @@ func (c *Client) authorize(req *http.Request) {
 	}
 }
 
-// StatusError is an answer of the API that refuses or fails a request. The
-// decoders here return it; a method that reads its own answer (DeleteNode,
-// UploadSource) gives a plain error of the same text.
+// StatusError is an answer of the API that refuses or fails a request, but for
+// one that asks to confirm (ErrReauthRequired). The decoders here return it; a
+// method that reads its own answer (DeleteNode, UploadSource) gives a plain
+// error of the same text.
 type StatusError struct {
 	Code int
 	Body string
@@ -87,7 +89,7 @@ func decode[T any](resp *http.Response) (T, error) {
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
 		var zero T
-		return zero, &StatusError{resp.StatusCode, string(b)}
+		return zero, httpError(resp.StatusCode, b)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		var zero T
@@ -100,7 +102,7 @@ func decodePtr[T any](resp *http.Response) (*T, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
-		return nil, &StatusError{resp.StatusCode, string(b)}
+		return nil, httpError(resp.StatusCode, b)
 	}
 	var out T
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
@@ -110,16 +112,34 @@ func decodePtr[T any](resp *http.Response) (*T, error) {
 }
 
 func (c *Client) doNoContent(method, path string) error {
-	resp, err := c.do(method, path, nil)
+	return noContent(c.do(method, path, nil))
+}
+
+// noContent is the error of a request whose answer has nothing to decode.
+func noContent(resp *http.Response, err error) error {
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
-		return &StatusError{resp.StatusCode, string(b)}
+		return httpError(resp.StatusCode, b)
 	}
 	return nil
+}
+
+// ErrReauthRequired is the API asking the person to confirm it is them
+// (Reauth) before it does what was asked.
+var ErrReauthRequired = errors.New("confirm it's you first: run meshploy auth confirm, then try again")
+
+// httpError is the error of an answer that failed with status and body b.
+func httpError(status int, b []byte) error {
+	var problem struct{ Title string }
+	// The title is handler.ReauthRequiredTitle, which this module cannot import.
+	if status == http.StatusForbidden && json.Unmarshal(b, &problem) == nil && problem.Title == "Reauthentication required" {
+		return ErrReauthRequired
+	}
+	return &StatusError{status, string(b)}
 }
 
 func ErrNotFound(resource, ref string) error {

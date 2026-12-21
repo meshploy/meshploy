@@ -148,10 +148,11 @@ func (h *Handler) SetMeshEnforced(ctx context.Context, input *SetMeshEnforcedInp
 	if err != nil {
 		return nil, err
 	}
-	if owner, err := h.svc.System.IsInstanceOwner(ctx, userID); err != nil {
+	if err := h.requireServerOwner(ctx, "enforce the mesh's access policy"); err != nil {
 		return nil, err
-	} else if !owner {
-		return nil, huma.Error403Forbidden("only the server's owner can enforce the mesh's access policy")
+	}
+	if err := h.requireReauth(ctx); err != nil {
+		return nil, err
 	}
 	if h.svc.Headscale == nil {
 		return nil, huma.Error409Conflict("this server has no mesh to enforce a policy on")

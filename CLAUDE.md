@@ -245,6 +245,7 @@ packages/server/
 │   ├── access.go           # checkAccess(), checkOrgAdminAccess(), checkOrgMemberAccess()
 │   ├── scope.go            # The check in front of every route: an id in the URL that is not its parent's is a 404
 │   ├── auth.go             # /auth/*, /me, TOTP, 2FA
+│   ├── reauth.go           # Confirm it's you (POST /me/reauth), and the check of the actions that ask for it
 │   ├── console_session.go  # Console sign-ins: your own, a member's (admins), logout
 │   ├── agent.go            # Agent principals: create, list, token mint/rotate/revoke, delete
 │   ├── mcp.go              # Remote MCP (Streamable HTTP) at /mcp — agent token or OAuth connection, permission-scoped
@@ -285,6 +286,7 @@ packages/server/
 ├── service/      # Business logic
 │   ├── service.go          # Services aggregate struct + New()
 │   ├── auth.go             # Register (user + default org in tx), Login, TOTP
+│   ├── reauth.go           # What counts as confirmed, and for how long (ReauthWindow)
 │   ├── console_session.go  # One row per console sign-in; Resolve() for the auth middleware
 │   ├── agent.go            # Agent principals + agent_tokens; ResolveToken() for the auth middleware
 │   ├── oauth.go            # OAuth authorization server for /mcp: clients, grants, codes, rotating tokens

@@ -15,6 +15,7 @@ import {
   type SyncStackResult,
 } from "@/lib/api"
 import { invalidateProjectViews } from "@/lib/project-views"
+import { ReauthCancelled } from "@/store/reauth-store"
 
 // What a stack does, in its header, as a service's Deploy and Start are in
 // its: Sync for a stack read from git, Apply, Destroy. They were spread over
@@ -92,7 +93,8 @@ export function useStackActions({ stack, orgId, projectId, token }: {
   }
 
   const busy = apply.isPending || sync.isPending || destroy.isPending
-  const failure = (apply.error || sync.error || destroy.error || switchMode.error) as Error | null
+  // Giving up on confirming it's you is no failure.
+  const failed = [apply, sync, destroy, switchMode].map((m) => m.error).find((e) => e && !(e instanceof ReauthCancelled))
 
   const buttons = stack && (
     <>
@@ -120,11 +122,11 @@ export function useStackActions({ stack, orgId, projectId, token }: {
     </>
   )
 
-  const panel = (outcome || warning || failure) && (
+  const panel = (outcome || warning || failed) && (
     <div className="space-y-2">
-      {failure && (
+      {failed && (
         <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-          {failure.message}
+          {failed.message}
         </div>
       )}
       {warning && (

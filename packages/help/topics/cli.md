@@ -21,6 +21,10 @@ Approve only when the code on the page matches the one your terminal shows. A di
 
 A logged-in CLI can do anything you can, with your permissions, until you sign it out or it goes **90 days unused**. An agent or an automation should not use your login: give it an agent and its own token instead, so it has only the access it needs. In CI, the key goes in the environment instead of a login: see [Deploying from CI](/concepts/agents#ci).
 
+## Confirming it's you {#confirm}
+
+Some actions, such as deleting a production database, ask you to [confirm it's you](/concepts/users#confirm). When a command, or an assistant using `meshploy mcp`, is refused for it, run `meshploy auth confirm`, then try again. Just after logging in too: approving a login does not count as confirming. It asks for a code from your authenticator app, or your password without two-factor, and is good for 15 minutes.
+
 ## CLI sessions {#sessions}
 
 Every CLI signed in as you is listed on the **Connectors** page, under Connected sessions, with the machine's name and when it was last used. **Sign out** ends one at once. `meshploy auth logout` does the same from the terminal.

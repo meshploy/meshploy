@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Loader2, Play, Terminal } from "lucide-react
 import { services as servicesApi, type ApiSchemaTable, type ApiQueryResult } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
+import { ReauthCancelled } from "@/store/reauth-store"
 import { Button } from "@/components/ui/button"
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
@@ -100,7 +101,7 @@ export function DBExplorer({ projectId, serviceId }: { projectId: string; servic
   const runMutation = useMutation({
     mutationFn: () => servicesApi.dbQuery(orgId, projectId, serviceId, query.trim(), readOnly, token),
     onSuccess: (data) => { setResult(data); setQueryError(null) },
-    onError: (e) => { setQueryError((e as Error).message); setResult(null) },
+    onError: (e) => { if (e instanceof ReauthCancelled) return; setQueryError((e as Error).message); setResult(null) },
   })
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

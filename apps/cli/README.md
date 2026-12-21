@@ -62,6 +62,9 @@ Every CLI signed in as you is listed in the console under **Account → CLI sess
 | `auth login --org <slug\|id>` | The organisation to act on, when you belong to several (or set `MESHPLOY_ORG`). With none named, the CLI takes the first and says so. One you do not belong to is refused. A login that fails here or cannot be saved is ended on the server too |
 | `auth logout` | End this login on the server, a password login's session too, and remove saved credentials |
 | `auth whoami` | Print the server, token preview and organisation commands use, the environment's included |
+| `auth confirm` | Confirm it's you with a code from your authenticator app, or your password without two-factor. The actions that ask again then go through for 15 minutes, from this CLI and from `meshploy mcp` |
+
+Commands that the API asks to confirm, such as `project delete` or deleting a production database, do not ask by themselves: they stop and say to run `meshploy auth confirm`, then try again.
 
 With `--password`, an account with two-factor is asked for its 6-digit code after the password; a recovery code works instead if you have lost your authenticator app.
 

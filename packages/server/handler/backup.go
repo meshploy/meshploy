@@ -110,7 +110,7 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		Security:      []map[string][]string{{"bearer": {}}},
 		DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *CreateBackupInput) (*CreateBackupOutput, error) {
-		_, orgID, serviceID, _, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionUpdate, in.ProjectID)
+		_, orgID, serviceID, projectID, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionUpdate, in.ProjectID)
 		if err != nil {
 			return nil, err
 		}
@@ -118,12 +118,20 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		if err != nil {
 			return nil, huma.Error400BadRequest("invalid storage integration ID")
 		}
-		item, err := h.svc.Backups.Create(ctx, orgID, serviceID, service.CreateBackupInput{
+		create := service.CreateBackupInput{
 			StorageIntegrationID: storageID,
 			Schedule:             in.Body.Schedule,
 			RetentionDays:        in.Body.RetentionDays,
 			PathPrefix:           in.Body.PathPrefix,
-		})
+		}
+		if loses, err := h.svc.Backups.CreateLosesBackups(ctx, serviceID, create); err != nil {
+			return nil, err
+		} else if loses {
+			if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+				return nil, err
+			}
+		}
+		item, err := h.svc.Backups.Create(ctx, orgID, serviceID, create)
 		if err != nil {
 			return nil, err
 		}
@@ -138,7 +146,7 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		Tags:        []string{tag},
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, func(ctx context.Context, in *UpdateBackupBody) (*CreateBackupOutput, error) {
-		_, _, serviceID, _, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionUpdate, in.ProjectID)
+		_, _, serviceID, projectID, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionUpdate, in.ProjectID)
 		if err != nil {
 			return nil, err
 		}
@@ -151,13 +159,21 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 			e := db.RestoreCheckEvery(*in.Body.RestoreChecks)
 			every = &e
 		}
-		item, err := h.svc.Backups.Update(ctx, id, serviceID, service.UpdateBackupInput{
+		update := service.UpdateBackupInput{
 			Schedule:      in.Body.Schedule,
 			RetentionDays: in.Body.RetentionDays,
 			PathPrefix:    in.Body.PathPrefix,
 			Enabled:       in.Body.Enabled,
 			RestoreChecks: every,
-		})
+		}
+		if loses, err := h.svc.Backups.UpdateLosesBackups(ctx, id, serviceID, update); err != nil {
+			return nil, err
+		} else if loses {
+			if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+				return nil, err
+			}
+		}
+		item, err := h.svc.Backups.Update(ctx, id, serviceID, update)
 		if err != nil {
 			return nil, err
 		}
@@ -173,13 +189,18 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		Security:      []map[string][]string{{"bearer": {}}},
 		DefaultStatus: http.StatusNoContent,
 	}, func(ctx context.Context, in *BackupPathInput) (*struct{}, error) {
-		_, _, serviceID, _, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionUpdate, in.ProjectID)
+		_, _, serviceID, projectID, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionUpdate, in.ProjectID)
 		if err != nil {
 			return nil, err
 		}
 		id, err := uuid.Parse(in.ID)
 		if err != nil {
 			return nil, huma.Error400BadRequest("invalid ID")
+		}
+		// Its backups stay, but a new config could then keep them for less long
+		// with nothing to compare it to.
+		if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+			return nil, err
 		}
 		return nil, h.svc.Backups.Delete(ctx, id, serviceID)
 	})
@@ -250,8 +271,11 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 			Key string `json:"key" minLength:"1"`
 		}
 	}) (*struct{}, error) {
-		_, _, serviceID, _, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionDeploy, in.ProjectID)
+		_, _, serviceID, projectID, err := h.checkAccess(ctx, in.OrgID, in.ServiceID, db.ResourceService, db.ActionDeploy, in.ProjectID)
 		if err != nil {
+			return nil, err
+		}
+		if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
 			return nil, err
 		}
 		id, err := uuid.Parse(in.ID)
@@ -355,13 +379,21 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		if err != nil {
 			return nil, huma.Error400BadRequest("invalid storage integration ID")
 		}
-		item, err := h.svc.Backups.UpsertSystem(ctx, orgID, service.UpsertSystemBackupInput{
+		upsert := service.UpsertSystemBackupInput{
 			StorageIntegrationID: storageID,
 			Schedule:             in.Body.Schedule,
 			RetentionDays:        in.Body.RetentionDays,
 			PathPrefix:           in.Body.PathPrefix,
 			Enabled:              in.Body.Enabled == nil || *in.Body.Enabled,
-		})
+		}
+		if loses, err := h.svc.Backups.UpsertSystemLosesBackups(ctx, orgID, upsert); err != nil {
+			return nil, err
+		} else if loses {
+			if err := h.requireReauth(ctx); err != nil {
+				return nil, err
+			}
+		}
+		item, err := h.svc.Backups.UpsertSystem(ctx, orgID, upsert)
 		if err != nil {
 			return nil, err
 		}
@@ -431,6 +463,9 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		if err := h.requireReauth(ctx); err != nil {
+			return nil, err
+		}
 		return nil, h.svc.Backups.RestoreSystem(ctx, orgID, in.Body.Key)
 	})
 
@@ -447,6 +482,10 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 	}) (*struct{}, error) {
 		_, orgID, _, err := h.checkOrgAdminAccess(ctx, in.OrgID, "")
 		if err != nil {
+			return nil, err
+		}
+		// As for a database's: a new config could then keep them for less long.
+		if err := h.requireReauth(ctx); err != nil {
 			return nil, err
 		}
 		return nil, h.svc.Backups.DeleteSystem(ctx, orgID)

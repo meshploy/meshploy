@@ -40,16 +40,32 @@ func (c *Client) UpdateMember(orgID, userID, role string) error {
 }
 
 func (c *Client) UpdateMemberRole(orgID, userID, role string) error {
-	resp, err := c.do("PATCH", "/api/v1/orgs/"+orgID+"/members/"+userID, map[string]string{"role": role})
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
+	return noContent(c.do("PATCH", "/api/v1/orgs/"+orgID+"/members/"+userID, map[string]string{"role": role}))
 }
 
 func (c *Client) RemoveMember(orgID, userID string) error {
 	return c.doNoContent("DELETE", "/api/v1/orgs/"+orgID+"/members/"+userID)
+}
+
+// Me is the person behind the client's credential.
+type Me struct {
+	ID          string `json:"id"`
+	TOTPEnabled bool   `json:"totp_enabled"`
+}
+
+func (c *Client) Me() (*Me, error) {
+	resp, err := c.do("GET", "/api/v1/me", nil)
+	if err != nil {
+		return nil, err
+	}
+	return decodePtr[Me](resp)
+}
+
+// Reauth confirms it is the person behind the client's credential: with a
+// code from their authenticator app when they use two-factor, else their
+// password.
+func (c *Client) Reauth(password, code string) error {
+	return noContent(c.do("POST", "/api/v1/me/reauth", map[string]string{"password": password, "code": code}))
 }
 
 func (c *Client) CreateInvitation(orgID, email, role string) (*Invitation, error) {

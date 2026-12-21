@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 import { useQuery } from "@tanstack/react-query"
 import { orgs as orgsApi, auth } from "@/lib/api"
 import { HelpDrawer } from "@/help/help-drawer"
+import { ReauthDialog } from "@/components/auth/reauth-dialog"
 import { useHelp } from "@/help/store"
 
 export const Route = createFileRoute("/_app")({
@@ -86,6 +87,7 @@ function AppLayout() {
     <div className="console-shell flex h-full">
       {mobileNavOpen && <button className="fixed inset-0 z-60 bg-background/80 backdrop-blur-sm md:hidden" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
       <AppSidebar />
+      <ReauthDialog />
       <div inert={mobileNavOpen ? true : undefined} className={cn("flex flex-col flex-1 min-w-0 overflow-hidden", helpOpen && "lg:pr-[440px]")}>
         <Topbar />
         {import.meta.env.VITE_DEMO_MODE === "true" && <div className="console-demo-banner"><span><strong>Demo workspace</strong> · Changes stay in this browser session. No infrastructure is connected.</span><button onClick={() => window.location.reload()}>Reset demo</button></div>}

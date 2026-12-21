@@ -78,7 +78,12 @@ func (g *scopeRig) join(name string, role db.MemberRole, kind db.UserType) uuid.
 // connected through MCP when via is CredentialOAuth.
 func (g *scopeRig) do(as uuid.UUID, via middleware.Credential, method, path, body string) (int, string) {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	req = req.WithContext(middleware.ContextWithCredential(middleware.ContextWithUser(req.Context(), as), via))
+	ctx := middleware.ContextWithCredential(middleware.ContextWithUser(req.Context(), as), via)
+	if via == middleware.CredentialSession {
+		// Signed in just now, so what asks to confirm it's them goes through.
+		ctx = withSession(g.t, g.database, ctx, as, 0)
+	}
+	req = req.WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	g.router.ServeHTTP(rec, req)

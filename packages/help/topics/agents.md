@@ -7,7 +7,7 @@ pages: [connectors, agents]
 
 ## Connecting an assistant {#assistants}
 
-Claude, Cursor, VS Code and other MCP clients connect to your gateway's MCP address, `https://console.<your-domain>/mcp`, shown on the **Connectors** page with each client's one step to add it, and **sign in**: the application sends you to the console to approve it, and it then works with **your** access, apart from server administration. An owner or admin can instead let it act as one of the workspace's agents. Each connection is listed on the **Connectors** page under Connected sessions, with your signed-in CLIs; admins also see it on your member page and on the **Access** page's Sessions tab. It can be disconnected from any of them, and one unused for 90 days stops working.
+Claude, Cursor, VS Code and other MCP clients connect to your gateway's MCP address, `https://console.<your-domain>/mcp`, shown on the **Connectors** page with each client's one step to add it, and **sign in**: the application sends you to the console to approve it, and it then works with **your** access, apart from server administration and what asks you to [confirm it's you](/concepts/users#confirm), such as deleting a production database. An owner or admin can instead let it act as one of the workspace's agents, which for an admin agent asks them to [confirm it's you](/concepts/users#confirm). Each connection is listed on the **Connectors** page under Connected sessions, with your signed-in CLIs; admins also see it on your member page and on the **Access** page's Sessions tab. It can be disconnected from any of them, and one unused for 90 days stops working.
 
 Claude on the web connects from the internet, so the console has to be reachable from it over HTTPS.
 
@@ -16,6 +16,8 @@ Claude on the web connects from the internet, so the console has to be reachable
 An **agent** is a member of your workspace that is not a person: an AI assistant, a CI job, a script. It is added like a member and granted access the same way, per project or per resource, so it can do exactly what it was given and nothing more. It signs in with a **token** instead of a password.
 
 An agent hands out no lasting power: only a person makes someone admin (a person or an agent), gives an admin agent a key, or grants an agent access, and from the console or the CLI, not through an assistant connected over MCP. A key that leaks cannot make an admin, or an agent with access, that outlives it.
+
+Nor can an agent [confirm it's you](/concepts/users#confirm), so it is refused the actions that ask to, such as deleting a production database.
 
 ## Tokens {#tokens}
 

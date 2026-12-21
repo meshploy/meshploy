@@ -3,12 +3,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Loader2 } from "lucide-react"
 import { useMe } from "@/components/auth/use-me"
+import { CodeInput } from "@/components/forms/code-input"
 import { PasswordInput } from "@/components/forms/password-input"
 import { Field, inputCls } from "@/components/services/form-primitives"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { orgs as orgsApi, type ApiOrgMember } from "@/lib/api"
-import { cn } from "@/lib/utils"
 import { useOrgRole } from "@/store/org-store"
 
 /**
@@ -70,15 +70,7 @@ export function MemberTwoFactor({ member, orgId, token }: { member: ApiOrgMember
               />
             </Field>
             <Field label="Your own two-factor code" required>
-              <input
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="000000"
-                className={cn(inputCls, "font-mono tracking-widest")}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                aria-label="Your own two-factor code"
-              />
+              <CodeInput value={code} onChange={setCode} aria-label="Your own two-factor code" />
             </Field>
             {error && <p role="alert" className="text-xs text-destructive">{error.message}</p>}
             <DialogFooter>

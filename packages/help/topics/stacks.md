@@ -26,7 +26,7 @@ On a stack from git the two are distinct, and nothing arrives from the repositor
 - **Sync** fetches the branch's latest commit: its Compose file, the files it mounts, and, for a service built from the repository, the code at that commit. Then it applies.
 - **Apply again** applies the last sync as it was: the same file, the same mounted files, and the same commit for anything it builds. It fetches nothing, so it is the way to retry a rollout, or roll out a change made in Meshploy, without taking what has landed on the branch since. The repository itself is never kept: a sync reads what it needs and drops its clone.
 
-**Destroy** tears the stack's services down but keeps the stack and its spec, so applying again brings them back. Its volumes and routes are removed only if you choose to: a volume holds data, and a route holds a name someone may be using.
+**Destroy** tears the stack's services down but keeps the stack and its spec, so applying again brings them back. Its volumes and routes are removed only if you choose to: a volume holds data, and a route holds a name someone may be using. A database goes with its services, but its data stays in the cluster. In production, destroying a stack that holds a database, or removing its volumes, asks you to [confirm it's you](/concepts/users#confirm).
 
 ## How Compose maps {#compose}
 

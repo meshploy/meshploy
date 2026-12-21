@@ -94,12 +94,7 @@ func (c *Client) ListBackupObjects(orgID, projectID, serviceID, id string) ([]Ba
 }
 
 func (c *Client) RestoreBackup(orgID, projectID, serviceID, id, key string) error {
-	resp, err := c.do("POST", backupBase(orgID, projectID, serviceID)+"/"+id+"/restore", map[string]string{"key": key})
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
+	return noContent(c.do("POST", backupBase(orgID, projectID, serviceID)+"/"+id+"/restore", map[string]string{"key": key}))
 }
 
 func (c *Client) GetSystemBackup(orgID string) (*SystemBackupConfig, error) {
@@ -131,10 +126,5 @@ func (c *Client) ListSystemBackupObjects(orgID string) ([]BackupObject, error) {
 }
 
 func (c *Client) RestoreSystemBackup(orgID, key string) error {
-	resp, err := c.do("POST", "/api/v1/orgs/"+orgID+"/system-backup/restore", map[string]string{"key": key})
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
+	return noContent(c.do("POST", "/api/v1/orgs/"+orgID+"/system-backup/restore", map[string]string{"key": key}))
 }

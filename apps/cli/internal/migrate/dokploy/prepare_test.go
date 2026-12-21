@@ -676,6 +676,9 @@ func TestBackupSchedulesAreRecreatedAgainstTheirStore(t *testing.T) {
 	src.Rows["backup"] = []Row{{
 		"backupId": "bk1", "postgresId": "d1", "destinationId": "s1",
 		"schedule": "0 2 * * *", "keepLatestCount": "7", "prefix": "db/", "enabled": "true",
+	}, {
+		"backupId": "bk2", "postgresId": "d1", "destinationId": "s1",
+		"schedule": "0 * * * *", "keepLatestCount": "24", "prefix": "hourly/", "enabled": "true",
 	}}
 	plan = BuildPlan(src, time.Now())
 
@@ -684,10 +687,15 @@ func TestBackupSchedulesAreRecreatedAgainstTheirStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(api.backups) != 1 {
+	if len(api.backups) != 2 {
 		t.Fatalf("backups = %+v (failures %v)", api.backups, out.Failures)
 	}
-	b := api.backups[0]
+	// Shortest first: adding one that keeps for less long than another asks a
+	// person to confirm, which the migration's agent cannot.
+	if api.backups[0].Retention != 1 {
+		t.Errorf("first added keeps %d days, want 1", api.backups[0].Retention)
+	}
+	b := api.backups[1]
 	if b.ServiceID != out.Services["d1"] {
 		t.Errorf("it should back up the database that moved: %+v", b)
 	}

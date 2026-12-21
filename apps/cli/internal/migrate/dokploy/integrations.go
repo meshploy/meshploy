@@ -2,6 +2,7 @@ package dokploy
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -129,7 +130,9 @@ func gitSpec(src Source, providerID, name string) (GitSpec, bool) {
 	return GitSpec{}, false
 }
 
-// backupSpecs reads Dokploy's schedules for one database.
+// backupSpecs reads Dokploy's schedules for one database, the one that keeps
+// its copies for the fewest days first: added after one that keeps longer, it
+// would ask a person to confirm, which the migration's agent cannot.
 func backupSpecs(src Source, itemID string) []Row {
 	var out []Row
 	for _, r := range src.Rows["backup"] {
@@ -140,7 +143,12 @@ func backupSpecs(src Source, itemID string) []Row {
 			}
 		}
 	}
+	slices.SortStableFunc(out, func(a, b Row) int { return backupRetention(a) - backupRetention(b) })
 	return out
+}
+
+func backupRetention(r Row) int {
+	return retentionDays(r.Str("schedule"), atoiOr(r.Str("keepLatestCount"), 0))
 }
 
 // retentionDays turns Dokploy's "keep this many copies" into Meshploy's "keep

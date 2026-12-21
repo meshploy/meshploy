@@ -19,7 +19,7 @@ There are three ways to reach a database:
 - **Mesh**: from any machine on your mesh, such as your laptop, through a port published on the mesh.
 - **Public**: through a TCP route on the gateway, for when something outside the mesh must connect. Keep it to an allowlist.
 
-The **Explorer** runs queries against it from the console, and shows its tables.
+The **Explorer** runs queries against it from the console, and shows its tables. It is read-only until you turn that off, which takes **update** on the database; in production, writing then asks you to [confirm it's you](/concepts/users#confirm).
 
 ## Backups {#backups}
 

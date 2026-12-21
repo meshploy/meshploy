@@ -43,7 +43,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("invite_member",
-			mcp.WithDescription("Invite a person to the organization by email address. emailed in the answer says whether the invitation was emailed to them, which takes the organization's email settings (SMTP). When it is false, tell the user to copy the invitation's link from the console's Users page and send it themselves."),
+			mcp.WithDescription("Invite a person to the organization by email address. emailed in the answer says whether the invitation was emailed to them, which takes the organization's email settings (SMTP). When it is false, tell the user to copy the invitation's link from the console's Users page and send it themselves. Inviting an admin:"+confirms),
 			mcp.WithString("email", mcp.Required(), mcp.Description("Email address of the person to invite")),
 			mcp.WithString("role", mcp.Required(), mcp.Description("Role to assign: admin or member. Only a person invites an admin, not an agent"),
 				mcp.Enum("admin", "member")),
@@ -53,7 +53,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("update_member_role",
-			mcp.WithDescription("DESTRUCTIVE — change a member's role. Confirm with user before calling."),
+			mcp.WithDescription("DESTRUCTIVE — change a member's role. Confirm with user before calling. Making someone admin:"+confirms),
 			mcp.WithString("user_id", mcp.Required(), mcp.Description("User ID from list_org_members")),
 			mcp.WithString("role", mcp.Required(), mcp.Description("New role: admin or member. Only a person makes someone admin, not an agent"),
 				mcp.Enum("admin", "member")),
@@ -101,7 +101,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("create_backup_config",
-			mcp.WithDescription("Configure automated backups for a database service."),
+			mcp.WithDescription("Configure automated backups for a database service. One that keeps them for fewer days than another of the same database:"+confirmsInProduction),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
 			mcp.WithString("storage_integration_id", mcp.Required(), mcp.Description("Storage integration ID (from list_storage_integrations)")),
@@ -114,7 +114,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("delete_backup_config",
-			mcp.WithDescription("DESTRUCTIVE — delete a backup configuration. Confirm with user before calling."),
+			mcp.WithDescription("DESTRUCTIVE — delete a backup configuration. Confirm with user before calling."+confirmsInProduction),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
 			mcp.WithString("backup_config_id", mcp.Required(), mcp.Description("Backup config ID")),
@@ -134,7 +134,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("restore_backup",
-			mcp.WithDescription("DESTRUCTIVE — restore a service from a backup object. Confirm with user before calling. Use list_backup_objects to find the key."),
+			mcp.WithDescription("DESTRUCTIVE — restore a service from a backup object. Confirm with user before calling. Use list_backup_objects to find the key."+confirmsInProduction),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
 			mcp.WithString("backup_config_id", mcp.Required(), mcp.Description("Backup config ID")),
@@ -145,7 +145,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("upsert_system_backup",
-			mcp.WithDescription("Configure the system-wide backup (entire database + volumes)."),
+			mcp.WithDescription("Configure the system-wide backup (entire database + volumes). Keeping backups for fewer days, or pausing one that has run:"+confirms),
 			mcp.WithString("storage_integration_id", mcp.Required(), mcp.Description("Storage integration ID")),
 			mcp.WithString("schedule", mcp.Required(), mcp.Description("Cron schedule, e.g. 0 3 * * *")),
 			mcp.WithBoolean("enabled", mcp.Description("Enable the backup schedule")),
@@ -163,7 +163,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("restore_system_backup",
-			mcp.WithDescription("DESTRUCTIVE — restore the entire system from a system backup. Confirm with user before calling. Use list_system_backup_objects to find the key."),
+			mcp.WithDescription("DESTRUCTIVE — restore the entire system from a system backup. Confirm with user before calling. Use list_system_backup_objects to find the key."+confirms),
 			mcp.WithString("key", mcp.Required(), mcp.Description("Backup object key from list_system_backup_objects")),
 		),
 		s.handleRestoreSystemBackup,
@@ -241,7 +241,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("db_query",
-			mcp.WithDescription("Run a SQL query against a database-type service. Set read_only=true for SELECT queries (default). Set read_only=false for mutations — use with care."),
+			mcp.WithDescription("Run a SQL query against a database-type service. Set read_only=true for SELECT queries (default). Set read_only=false for mutations — use with care."+confirmsInProduction+" Reading never is."),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
 			mcp.WithString("query", mcp.Required(), mcp.Description("SQL query to execute")),
@@ -340,7 +340,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("delete_storage_integration",
-			mcp.WithDescription("DESTRUCTIVE — delete a storage integration. Backup configs using it will stop working. Confirm with user before calling."),
+			mcp.WithDescription("DESTRUCTIVE — delete a storage integration. Backup configs using it will stop working. Confirm with user before calling."+confirms),
 			mcp.WithString("integration_id", mcp.Required(), mcp.Description("Storage integration ID")),
 		),
 		s.handleDeleteStorageIntegration,

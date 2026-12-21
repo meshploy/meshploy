@@ -159,7 +159,9 @@ func (h *Handler) registerMyAccountRoutes(api huma.API) {
 	})
 }
 
-func (h *Handler) requireServerOwner(ctx context.Context) error {
+// requireServerOwner refuses anyone but the server's owner, for what is the
+// whole install's rather than one organisation's; what finishes the refusal.
+func (h *Handler) requireServerOwner(ctx context.Context, what string) error {
 	userID, err := requireUser(ctx)
 	if err != nil {
 		return err
@@ -169,7 +171,7 @@ func (h *Handler) requireServerOwner(ctx context.Context) error {
 		return err
 	}
 	if !owner {
-		return huma.Error403Forbidden("only the server's owner can manage its link to Meshploy Cloud")
+		return huma.Error403Forbidden("only the server's owner can " + what)
 	}
 	return nil
 }
@@ -187,7 +189,7 @@ func fleetError(err error) error {
 }
 
 func (h *Handler) GetFleetLink(ctx context.Context, _ *struct{}) (*FleetStatusOutput, error) {
-	if err := h.requireServerOwner(ctx); err != nil {
+	if err := h.requireServerOwner(ctx, "manage its link to Meshploy Cloud"); err != nil {
 		return nil, err
 	}
 	st, err := h.svc.Fleet.Status(ctx)
@@ -198,7 +200,7 @@ func (h *Handler) GetFleetLink(ctx context.Context, _ *struct{}) (*FleetStatusOu
 }
 
 func (h *Handler) LinkFleet(ctx context.Context, in *FleetEnrollInput) (*FleetStatusOutput, error) {
-	if err := h.requireServerOwner(ctx); err != nil {
+	if err := h.requireServerOwner(ctx, "manage its link to Meshploy Cloud"); err != nil {
 		return nil, err
 	}
 	userID, _ := requireUser(ctx)
@@ -210,7 +212,7 @@ func (h *Handler) LinkFleet(ctx context.Context, in *FleetEnrollInput) (*FleetSt
 }
 
 func (h *Handler) SetFleetReport(ctx context.Context, in *FleetReportInput) (*FleetStatusOutput, error) {
-	if err := h.requireServerOwner(ctx); err != nil {
+	if err := h.requireServerOwner(ctx, "manage its link to Meshploy Cloud"); err != nil {
 		return nil, err
 	}
 	var st *service.FleetStatus
@@ -235,7 +237,7 @@ func (h *Handler) SetFleetReport(ctx context.Context, in *FleetReportInput) (*Fl
 }
 
 func (h *Handler) UnlinkFleet(ctx context.Context, _ *struct{}) (*struct{}, error) {
-	if err := h.requireServerOwner(ctx); err != nil {
+	if err := h.requireServerOwner(ctx, "manage its link to Meshploy Cloud"); err != nil {
 		return nil, err
 	}
 	if err := h.svc.Fleet.Unlink(ctx); err != nil {

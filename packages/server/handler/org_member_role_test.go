@@ -44,7 +44,8 @@ func TestOnlyTheOwnerDemotesOrRemovesAnotherAdmin(t *testing.T) {
 		{"an admin leaves", leaver, leaver, "", false},
 		{"an admin steps down", admin, admin, "member", false},
 	} {
-		ctx := middleware.ContextWithUser(context.Background(), step.caller)
+		// A sign-in made just now, which making someone an admin asks for.
+		ctx := withSession(t, database, middleware.ContextWithUser(context.Background(), step.caller), step.caller, 0)
 		path := "/api/v1/orgs/" + org.ID.String() + "/members/" + step.target.String()
 		want := http.StatusNoContent
 		if step.refused {

@@ -258,6 +258,15 @@ func (h *Handler) RequestDokployMigration(ctx context.Context, in *struct {
 	if err != nil {
 		return nil, err
 	}
+	// Both can hand the host the key of an admin agent.
+	if in.Kind == "credential" || in.Kind == "prepare" {
+		if err := h.requireServerOwner(ctx, "migrate it"); err != nil {
+			return nil, err
+		}
+		if err := h.requireReauth(ctx); err != nil {
+			return nil, err
+		}
+	}
 	args := map[string]string{}
 	if in.Body.Group != "" {
 		args["group"] = in.Body.Group
