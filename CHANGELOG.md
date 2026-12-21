@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.31.0](https://github.com/meshploy/meshploy/compare/v0.30.0...v0.31.0) (2026-12-21)
+
+
+### Features
+
+* **auth:** reset the two-factor of someone who lost it ([#66](https://github.com/meshploy/meshploy/issues/66)) ([7b3ec11](https://github.com/meshploy/meshploy/commit/7b3ec11ab814efa5c9d407782c32ffccbcca166e))
+* **mesh:** add a phone to the network by signing in on it ([#71](https://github.com/meshploy/meshploy/issues/71)) ([a49a46b](https://github.com/meshploy/meshploy/commit/a49a46b64f29106a7fb024f26dae85a8b6f11c50))
+* **org:** email invitations when email is set up ([1e29e9a](https://github.com/meshploy/meshploy/commit/1e29e9a30656e709e0b9dd3ce61750ae431aa052))
+
+
+### Bug Fixes
+
+* **cli:** give a stopped install a minute to finish what apt is doing ([c9dccec](https://github.com/meshploy/meshploy/commit/c9dccecda36675fda652b15132d4d1c5ead07f2c))
+* **cli:** reset-2fa prints only the name of the person reset ([e80795e](https://github.com/meshploy/meshploy/commit/e80795ea9d326fdf559d96ce49af6bffc74c55f3))
+* **cli:** stopping setup stops the install it is running ([7c1aa04](https://github.com/meshploy/meshploy/commit/7c1aa04079bb6c96a66c9cce80eb0ceb38b3a7bd))
+* **deploy:** say when the project's quota refuses a rollout ([a451f70](https://github.com/meshploy/meshploy/commit/a451f70272b8121600b2a3f8db10f0f1f6bbe016))
+* **install:** let an interrupted install be run again ([#69](https://github.com/meshploy/meshploy/issues/69)) ([5f3a2ea](https://github.com/meshploy/meshploy/commit/5f3a2ea5a199abd5bc12d9f43bd4feec8b3277e9))
+* **org:** only the owner demotes or removes another admin ([#68](https://github.com/meshploy/meshploy/issues/68)) ([ca68144](https://github.com/meshploy/meshploy/commit/ca681442a5df32e239a1e22d99a324ae2110c3a1))
+* **security:** keep every id inside its organization and project ([7764232](https://github.com/meshploy/meshploy/commit/77642326bad576adfe4f62d9290f50fd1b473880))
+
 ## [0.30.0](https://github.com/meshploy/meshploy/compare/v0.29.0...v0.30.0) (2026-12-16)
 
 
