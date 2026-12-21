@@ -54,7 +54,7 @@ jobs:
       # a workflow artifact only.
       - name: Build the packages and the AppImage
         env:
-          RELEASE: ${{ (contains(github.event.head_commit.message, 'release-please') || (inputs.release && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
+          RELEASE: "${{ (contains(github.event.head_commit.message, 'release-please') || startsWith(github.event.head_commit.message, 'chore(main): release ') || (inputs.release && github.ref == 'refs/heads/main')) && 'true' || 'false' }}"
         run: |
           VERSION=$(cat VERSION)
           if [[ "$RELEASE" != true ]]; then
@@ -99,7 +99,7 @@ jobs:
 
       - name: Build the installer
         env:
-          RELEASE: ${{ (contains(github.event.head_commit.message, 'release-please') || (inputs.release && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
+          RELEASE: "${{ (contains(github.event.head_commit.message, 'release-please') || startsWith(github.event.head_commit.message, 'chore(main): release ') || (inputs.release && github.ref == 'refs/heads/main')) && 'true' || 'false' }}"
         run: |
           VERSION=$(cat VERSION)
           if [[ "$RELEASE" != true ]]; then
@@ -117,7 +117,7 @@ jobs:
     name: Attach to the release
     needs: [build, windows]
     runs-on: ubuntu-24.04
-    if: contains(github.event.head_commit.message, 'release-please') || (inputs.release && github.ref == 'refs/heads/main')
+    if: "contains(github.event.head_commit.message, 'release-please') || startsWith(github.event.head_commit.message, 'chore(main): release ') || (inputs.release && github.ref == 'refs/heads/main')"
     steps:
       - uses: actions/checkout@v4
 

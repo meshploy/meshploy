@@ -66,7 +66,7 @@ jobs:
           HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/v* || "$HEAD_MESSAGE" == *release-please* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/v* || "$HEAD_MESSAGE" == *release-please* || "$HEAD_MESSAGE" == "chore(main): release "* ]]; then
             echo "release=true" >> "$GITHUB_OUTPUT"
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
