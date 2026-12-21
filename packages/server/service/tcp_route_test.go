@@ -290,7 +290,13 @@ func TestATargetFromAnotherOrgIsNotFound(t *testing.T) {
 
 	_, err = e.create(15433, service.CreateTCPRouteInput{NodeID: &otherNode.ID, NodePort: 8080})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "node not found")
+	assert.Contains(t, err.Error(), "no such node in this organization")
+
+	// Named beside an address, either would be stored and read again later.
+	_, err = e.create(15434, service.CreateTCPRouteInput{TargetIP: "127.0.0.1", TargetPort: 8080, ServiceID: &otherDB.ID})
+	require.ErrorContains(t, err, "service not found")
+	_, err = e.create(15435, service.CreateTCPRouteInput{TargetIP: "127.0.0.1", TargetPort: 8080, NodeID: &otherNode.ID})
+	require.ErrorContains(t, err, "no such node in this organization")
 }
 
 // Discovery reads the routes an org already has, to mark an endpoint as

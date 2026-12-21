@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
 	"gorm.io/gorm"
@@ -45,6 +46,9 @@ func (s *PermissionService) Grant(ctx context.Context, orgID, userID, resourceID
 	}
 	if isAdmin {
 		return nil
+	}
+	if err := resourceInOrg(ctx, s.db, orgID, resourceType, resourceID); err != nil {
+		return err
 	}
 	perm := db.ResourcePermission{
 		OrganizationID: orgID,
@@ -171,14 +175,23 @@ func (s *PermissionService) ListForResource(ctx context.Context, orgID uuid.UUID
 // The project ownership check runs before the admin bypass to prevent cross-org
 // IDOR where an admin passes orgId=A but projectId=B_proj (from org B).
 func (s *PermissionService) CheckAccess(ctx context.Context, orgID, userID, resourceID uuid.UUID, resourceType db.ResourceType, action db.ResourceAction, parentProjectID *uuid.UUID) error {
+	role, err := s.locate(ctx, orgID, userID, resourceID, resourceType, parentProjectID)
+	if err != nil {
+		return err
+	}
+	return s.granted(ctx, role, orgID, userID, resourceID, resourceType, action, parentProjectID)
+}
+
+// locate is the caller's role, once the resource is found where it is named.
+func (s *PermissionService) locate(ctx context.Context, orgID, userID, resourceID uuid.UUID, resourceType db.ResourceType, parentProjectID *uuid.UUID) (db.MemberRole, error) {
 	var member db.OrganizationMember
 	if err := s.db.WithContext(ctx).
 		Where("organization_id = ? AND user_id = ?", orgID, userID).
 		First(&member).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errForbidden
+			return "", errForbidden
 		}
-		return err
+		return "", err
 	}
 
 	// Verify the parent project belongs to this org before any role bypass.
@@ -187,14 +200,30 @@ func (s *PermissionService) CheckAccess(ctx context.Context, orgID, userID, reso
 		if err := s.db.WithContext(ctx).Model(&db.Project{}).
 			Where("id = ? AND organization_id = ?", *parentProjectID, orgID).
 			Count(&count).Error; err != nil {
-			return err
+			return "", err
 		}
 		if count == 0 {
-			return errForbidden
+			return "", errElsewhere
 		}
 	}
 
-	if member.Role == db.RoleOwner || member.Role == db.RoleAdmin {
+	// What is named under a project is that project's: no role and no grant on
+	// one project reaches a service, stack, job or route of another, wherever
+	// the other is. Checked here, once, so no handler has to remember it.
+	if sc, scoped := projectScoped[resourceType]; scoped && parentProjectID != nil {
+		if ok, err := sc.holds(ctx, s.db, *parentProjectID, resourceID); err != nil {
+			return "", err
+		} else if !ok {
+			return "", errElsewhere
+		}
+	}
+
+	return member.Role, nil
+}
+
+// granted is whether role, or a grant, allows action on what locate found.
+func (s *PermissionService) granted(ctx context.Context, role db.MemberRole, orgID, userID, resourceID uuid.UUID, resourceType db.ResourceType, action db.ResourceAction, parentProjectID *uuid.UUID) error {
+	if role == db.RoleOwner || role == db.RoleAdmin {
 		return nil
 	}
 
@@ -230,12 +259,20 @@ func (s *PermissionService) CheckAccess(ctx context.Context, orgID, userID, reso
 
 var errForbidden = errors.New("access denied")
 
+// errElsewhere is a project or resource that is not where it is named: not
+// found, as one that exists nowhere, so the refusal tells nothing.
+var errElsewhere = huma.Error404NotFound("resource not found")
+
 // Actions is what userID may do to one resource, each action checked as the
 // server checks it, so a page offers only what will be allowed.
 func (s *PermissionService) Actions(ctx context.Context, orgID, userID, resourceID uuid.UUID, resourceType db.ResourceType, parentProjectID *uuid.UUID) []db.ResourceAction {
 	out := []db.ResourceAction{}
+	role, err := s.locate(ctx, orgID, userID, resourceID, resourceType, parentProjectID)
+	if err != nil {
+		return out
+	}
 	for _, a := range []db.ResourceAction{db.ActionView, db.ActionDeploy, db.ActionCreate, db.ActionUpdate, db.ActionDelete} {
-		if s.CheckAccess(ctx, orgID, userID, resourceID, resourceType, a, parentProjectID) == nil {
+		if s.granted(ctx, role, orgID, userID, resourceID, resourceType, a, parentProjectID) == nil {
 			out = append(out, a)
 		}
 	}

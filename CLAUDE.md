@@ -224,7 +224,7 @@ Full schema documented in `packages/db/README.md`. Key groups:
 
 **Derived grants**: `resource_permissions.source` is empty for a direct grant, else `<kind>:<id>` for a grant an edition derives from something it manages and writes out, one row per person, so every reader (permission checks, project visibility, the mesh policy, the proxy's internal-route gate, MCP) treats it like any other grant with no change. The console's grant and revoke touch only direct rows; `service.RegisterGrantSource` names a kind for the console ("via …", where it is managed), and `RegisterResourceForgetHook` / `RegisterMemberForgetHook` run where grants are removed with their resource or person (`forgetResourceGrants`, `forgetMemberGrants`). Domain names are unique across all orgs through the `uniqueIndex` tag on `domains.base_domain`, so one org cannot claim another's domain.
 
-**Agent principals**: an agent is a `users` row with `kind = 'agent'` (empty email, no password/TOTP) that reuses `organization_members` + `resource_permissions` unchanged — it differs from a human only in auth (a `magt-` token in `agent_tokens`, SHA-256 hashed, shown once). `requireUser`/`checkAccess` are untouched. Remote MCP is served at `/mcp` (Streamable HTTP) under an agent token, or a client connected through OAuth (`moat-`, `OAuthService`: Meshploy is its own authorization server; a connection acts as the person who approved it on the console's `/oauth/authorize` page or as an agent an owner or admin chose, and its token opens only `/mcp`, through `middleware.MCPHopHeader`), and is permission-scoped by construction; operator tools (node registration token, system backups, member/permission enumeration, `db_query`/`db_schema`) are stripped from the remote surface. The MCP tool code lives in `packages/{client,mcpserver}` — shared modules imported by both `apps/cli` (stdio) and `packages/server` (remote `/mcp`), so no app depends on another app.
+**Agent principals**: an agent is a `users` row with `kind = 'agent'` (empty email, no password/TOTP) that reuses `organization_members` + `resource_permissions` unchanged — it differs from a human only in auth (a `magt-` token in `agent_tokens`, SHA-256 hashed, shown once), and in that it gives no agent power: only a person makes anyone admin, gives an admin agent a key, or grants an agent rights (`requirePerson`), so a leaked key cannot make an admin, or an agent with rights, that outlives it; nor can a person's assistant connected through MCP (an `oauth` credential). `requireUser`/`checkAccess` treat it as any member. `CheckAccess` finds a resource only in the project it is named under, and that project only in the organization (a 404 otherwise, whatever the role). Remote MCP is served at `/mcp` (Streamable HTTP) under an agent token, or a client connected through OAuth (`moat-`, `OAuthService`: Meshploy is its own authorization server; a connection acts as the person who approved it on the console's `/oauth/authorize` page or as an agent an owner or admin chose, and its token opens only `/mcp`, through `middleware.MCPHopHeader`), and is permission-scoped by construction; operator tools (node registration token, system backups, member/permission enumeration, `db_query`/`db_schema`) are stripped from the remote surface. The MCP tool code lives in `packages/{client,mcpserver}` — shared modules imported by both `apps/cli` (stdio) and `packages/server` (remote `/mcp`), so no app depends on another app.
 
 **Encryption**: `EncryptedString` GORM type uses AES-256-GCM. Call `db.SetEncryptionKey()` before any DB operation. Never stored as plaintext.
 
@@ -243,6 +243,7 @@ packages/server/
 ├── handler/      # HTTP layer only — thin, delegates to service layer
 │   ├── handler.go          # Handler struct + Register() + RegisterRaw()
 │   ├── access.go           # checkAccess(), checkOrgAdminAccess(), checkOrgMemberAccess()
+│   ├── scope.go            # The check in front of every route: an id in the URL that is not its parent's is a 404
 │   ├── auth.go             # /auth/*, /me, TOTP, 2FA
 │   ├── console_session.go  # Console sign-ins: your own, a member's (admins), logout
 │   ├── agent.go            # Agent principals: create, list, token mint/rotate/revoke, delete
@@ -292,6 +293,7 @@ packages/server/
 │   ├── environment.go      # Environment levels: order, create, rename (hostnames re-derived)
 │   ├── promotion.go        # Groups, lineages across levels, promotion, board, own databases
 │   ├── permission.go       # Resource permission grants
+│   ├── scope.go            # Which row ties a URL's ids to each other (CheckPath); an id in a body checked against the org
 │   ├── node.go             # Node CRUD, registration/provisioning tokens, offline monitor
 │   ├── node_exporter.go    # Live metrics scraping from node_exporter
 │   ├── builder_keep.go     # The builder kept downloaded and pinned on every build node, hourly

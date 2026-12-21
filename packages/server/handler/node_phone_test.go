@@ -62,7 +62,7 @@ func TestPhoneRoutes(t *testing.T) {
 		{"allow, signed out", uuid.Nil, allow, map[string]any{"user_id": paul}, http.StatusUnauthorized},
 		{"allow, a member", paul, allow, map[string]any{"user_id": paul}, http.StatusForbidden},
 		{"allow, an outsider", outsider, allow, map[string]any{"user_id": outsider}, http.StatusForbidden},
-		{"allow, not a person here", admin, allow, map[string]any{"user_id": outsider}, http.StatusBadRequest},
+		{"allow, not a person here", admin, allow, map[string]any{"user_id": outsider}, http.StatusNotFound},
 		{"join, signed out", uuid.Nil, "/api/v1/nodes/join-phone", map[string]any{"key": key}, http.StatusUnauthorized},
 		{"join, not allowed", paul, "/api/v1/nodes/join-phone", map[string]any{"key": key}, http.StatusForbidden},
 		{"allow", admin, allow, map[string]any{"user_id": paul}, http.StatusOK},

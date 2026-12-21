@@ -121,6 +121,8 @@ Routes are under `/api/v1` unless listed under **Outside /api/v1**. Most need `A
 
 This lists every route registered in `packages/server/handler`. Auth: ✓ needs a bearer token, `public` needs none, otherwise the credential the route checks instead.
 
+An id in a path belongs to the one before it: a service named under a project that is not its own, or a project under another organisation, is a `404`, as an id that exists nowhere. So is an id in a body naming another organisation's domain, node, registry, storage, project or member. A call from outside (a webhook, a node leaving) answers alike for an id that exists and one that does not. Detaching what is not attached is a `204`.
+
 The OpenAPI spec is at `/openapi.json` and Huma's docs page at `/docs`. Both need the same `Authorization` header, so fetch the spec with a token:
 
 ```bash
@@ -210,11 +212,11 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | PUT | `/orgs/{orgId}/sandbox` | ✓ admin | `{"new_projects": true}` starts the organization's new projects sandboxed when their creator does not say; existing projects keep their own. Refused (409) while no node can run sandboxed pods |
 | DELETE | `/orgs/{orgId}` | ✓ | Delete an organization (owner only) |
 | GET | `/orgs/{orgId}/invitations` | ✓ | List pending invitations. `emailed` says the link was emailed to the invited address, and then `token` is absent |
-| POST | `/orgs/{orgId}/invitations` | ✓ | Invite someone. Emailed to them when the organization has an email configuration (409 when that fails, and nothing is kept), else the answer's `token` makes the link to pass on |
+| POST | `/orgs/{orgId}/invitations` | ✓ | Invite someone (an admin: a person only, not an agent). Emailed to them when the organization has an email configuration (409 when that fails, and nothing is kept), else the answer's `token` makes the link to pass on |
 | POST | `/orgs/{orgId}/invitations/{invitationId}/send` | ✓ admin | Email a pending invitation again, for another seven days. 429 within a minute of the last |
 | GET | `/orgs/{orgId}/members` | ✓ | List organization members. Owners and admins also get `totp_enabled`, except for someone who is in another organization too |
-| POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization. 409 for one who is already in it |
-| PATCH | `/orgs/{orgId}/members/{userId}` | ✓ | Update a member's role. Another admin's: the owner only |
+| POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization. 409 for one who is already in it. As admin: a person only |
+| PATCH | `/orgs/{orgId}/members/{userId}` | ✓ | Update a member's role. Another admin's: the owner only. Admin: a person only, not an agent |
 | DELETE | `/orgs/{orgId}/members/{userId}` | ✓ | Remove a member from an organization. Another admin: the owner only. Their phones leave the network within a minute; their other machines stay |
 | POST | `/orgs/{orgId}/members/{userId}/reset-totp` | ✓ admin | Turn off the 2FA of a member who lost it, with the caller's own `password` and TOTP `code`, so the caller needs 2FA on (403 otherwise): the owner for anyone else, an admin for a plain member, never an agent. Signs them out of the console. Refused (409) while they also belong to another organisation |
 
@@ -224,7 +226,7 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 |---|---|---|---|
 | GET | `/orgs/{orgId}/jobs/{resourceId}/permissions` | ✓ | List permissions on a job |
 | GET | `/orgs/{orgId}/members/{userId}/permissions` | ✓ | List all permission grants for a member |
-| POST | `/orgs/{orgId}/members/{userId}/permissions` | ✓ | Grant a permission to a member |
+| POST | `/orgs/{orgId}/members/{userId}/permissions` | ✓ | Grant a permission to a member. 404 for a resource of another organisation. To an agent: a person only |
 | DELETE | `/orgs/{orgId}/members/{userId}/permissions` | ✓ | Revoke a permission from a member |
 | GET | `/orgs/{orgId}/projects/{resourceId}/permissions` | ✓ | List permissions on a project |
 | GET | `/orgs/{orgId}/services/{resourceId}/permissions` | ✓ | List permissions on a service |
@@ -235,9 +237,9 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/orgs/{orgId}/agents` | ✓ | List agent principals in an org |
-| POST | `/orgs/{orgId}/agents` | ✓ | Create an agent principal and mint its first token |
+| POST | `/orgs/{orgId}/agents` | ✓ | Create an agent principal and mint its first token. An admin one: a person only |
 | DELETE | `/orgs/{orgId}/agents/{agentId}` | ✓ | Delete an agent principal and all its tokens/grants |
-| POST | `/orgs/{orgId}/agents/{agentId}/tokens` | ✓ | Mint an additional token for an agent (rotation) |
+| POST | `/orgs/{orgId}/agents/{agentId}/tokens` | ✓ | Mint an additional token for an agent (rotation). For an admin one: a person only |
 | DELETE | `/orgs/{orgId}/agents/{agentId}/tokens/{tokenId}` | ✓ | Revoke an agent token |
 
 ### Licence & entitlements
@@ -295,7 +297,7 @@ A project is its own production level; each level below it is a project of its o
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| DELETE | `/nodes/self-deregister` | node token | Self-deregister a node using its registration token and node ID |
+| DELETE | `/nodes/self-deregister` | node token | Self-deregister a node using its registration token and node ID. Every refusal is one 401, whatever the id names |
 | GET | `/edge/snapshot` | edge node secret | The edge's snapshot for a proxy with no database: routes, TCP ports, mesh gate state, page brands, stopped services. Only the node holding the cluster agent, with its `mnode-` secret and `X-Meshploy-Node`, on a `CLUSTER_AGENT` API; 401 otherwise. With `routes` and `mesh` (the versions held) it waits up to `wait` seconds (25 at most) for them to move, and answers 204 when they did not |
 | POST | `/edge/tcp-status` | edge node secret | What became of TCP routes on the edge: `{"routes":[{"id","status","last_error"}]}`, status `open`, `paused` or `failed` |
 | POST | `/nodes/self-register` | registration token | Self-register a node using a registration token. The node holding the cluster's server on a `CLUSTER_AGENT` API also sends `cluster_agent` (`certificate`, `token`, `port`), only with a provisioning token minted for it: 422 for any other token, 409 when an agent is already registered. The same machine registering again after a revocation keeps its node |
@@ -442,11 +444,11 @@ A project is its own production level; each level below it is a project of its o
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/variable-groups` | ✓ | List variable groups attached to service |
-| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/variable-groups` | ✓ | Attach variable group to service |
-| DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/variable-groups/{groupId}` | ✓ | Detach variable group from service |
+| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/variable-groups` | ✓ | Attach variable group to service: a shared group of the project or its levels, or one a service publishes, which takes view on that service wherever it is (403 otherwise) |
+| DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/variable-groups/{groupId}` | ✓ | Detach variable group from service. 204 whether or not it was attached, whoever's group it names |
 | GET | `/orgs/{orgId}/projects/{projectId}/jobs/{jobId}/variable-groups` | ✓ | List variable groups attached to a job |
-| POST | `/orgs/{orgId}/projects/{projectId}/jobs/{jobId}/variable-groups` | ✓ | Attach a variable group to a job |
-| DELETE | `/orgs/{orgId}/projects/{projectId}/jobs/{jobId}/variable-groups/{groupId}` | ✓ | Detach a variable group from a job |
+| POST | `/orgs/{orgId}/projects/{projectId}/jobs/{jobId}/variable-groups` | ✓ | Attach a variable group to a job, on the same terms as a service |
+| DELETE | `/orgs/{orgId}/projects/{projectId}/jobs/{jobId}/variable-groups/{groupId}` | ✓ | Detach a variable group from a job. 204 whether or not it was attached, whoever's group it names |
 | GET | `/orgs/{orgId}/projects/{projectId}/variable-groups` | ✓ | List variable groups |
 | POST | `/orgs/{orgId}/projects/{projectId}/variable-groups` | ✓ | Create variable group |
 | GET | `/orgs/{orgId}/projects/{projectId}/variable-groups/{groupId}` | ✓ | Get variable group |
@@ -473,15 +475,15 @@ A project is its own production level; each level below it is a project of its o
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/orgs/{orgId}/projects/{projectId}/routes` | ✓ | List routes in a project |
-| POST | `/orgs/{orgId}/projects/{projectId}/routes` | ✓ | Create a route |
+| POST | `/orgs/{orgId}/projects/{projectId}/routes` | ✓ | Create a route. Its domain is the organisation's; a target leading to another project's service takes update on that service (403 otherwise) |
 | GET | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}` | ✓ | Get a route |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}` | ✓ | Delete a route |
-| POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/targets` | ✓ | Add a path target to a route |
-| PATCH | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/targets/{targetId}` | ✓ | Update a route target |
+| POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/targets` | ✓ | Add a path target to a route, on the same terms as creating one |
+| PATCH | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/targets/{targetId}` | ✓ | Update a route target, on the same terms as creating one |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/targets/{targetId}` | ✓ | Delete a route target |
 | POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/move` | ✓ | Move a route to another base domain, keeping its subdomain, zone and targets; `keep_redirect` leaves the old hostname answering with a 301 |
 | POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/verify-hostname` | ✓ | Verify DNS ownership of a custom-domain route via TXT record |
-| POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/publish` | ✓ | Serve a paused route again |
+| POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/publish` | ✓ | Serve a paused route again. A target leading to a service of another project takes update on that service |
 | POST | `/orgs/{orgId}/projects/{projectId}/routes/{routeId}/pause` | ✓ | Keep a route, answer 404 and issue no certificate. Create one paused with `published: false` |
 | GET | `/orgs/{orgId}/routes` | ✓ | List all routes in an organization |
 | GET | `/orgs/{orgId}/mesh/mine` | ✓ | What the caller may connect to from their own machines: databases (engine, version, database name and user, never the password) and other services on a port of their own, each with its mesh endpoints (a TCP route on the gateway first, then NodePorts) and why. Every database for an owner or admin; for a member, what they were granted and switched on for their machines. `enforced` says whether the mesh obeys it yet |
@@ -493,15 +495,15 @@ A project is its own production level; each level below it is a project of its o
 | DELETE | `/orgs/{orgId}/port-shares/{shareId}` | ✓ | Stop a share: its route and the grants it gave go. Expired shares are stopped every minute |
 | GET | `/orgs/{orgId}/tcp-routes` | ✓ | List every published TCP port in an organization, with the gateway's own |
 | GET | `/orgs/{orgId}/projects/{projectId}/tcp-routes` | ✓ | List TCP routes in a project |
-| POST | `/orgs/{orgId}/projects/{projectId}/tcp-routes` | ✓ | Publish a TCP port on the gateway |
+| POST | `/orgs/{orgId}/projects/{projectId}/tcp-routes` | ✓ | Publish a TCP port on the gateway. Another project's service takes update on it; another organisation's service or node is a 404 |
 | GET | `/orgs/{orgId}/projects/{projectId}/tcp-routes/{routeId}` | ✓ | Get a TCP route |
-| POST | `/orgs/{orgId}/projects/{projectId}/tcp-routes/{routeId}/publish` | ✓ | Open a paused TCP route's port again |
+| POST | `/orgs/{orgId}/projects/{projectId}/tcp-routes/{routeId}/publish` | ✓ | Open a paused TCP route's port again. Leading to a service of another project takes update on that service |
 | POST | `/orgs/{orgId}/projects/{projectId}/tcp-routes/{routeId}/pause` | ✓ | Close a TCP route's port and keep the route |
 | PATCH | `/orgs/{orgId}/projects/{projectId}/tcp-routes/{routeId}` | ✓ | Change a TCP route's port or who may connect |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/tcp-routes/{routeId}` | ✓ | Stop publishing a TCP port |
-| GET | `/orgs/{orgId}/edge-fallback` | ✓ | Where the proxy sends hostnames it has no route for during a migration whose edge was taken first; null when nothing |
-| PUT | `/orgs/{orgId}/edge-fallback` | ✓ | Org admin: send the listed hostnames to the old platform's edge on its side port while no route serves them |
-| DELETE | `/orgs/{orgId}/edge-fallback` | ✓ | Org admin: stop sending anything to the old platform's edge |
+| GET | `/orgs/{orgId}/edge-fallback` | ✓ | Where the proxy sends hostnames it has no route for during a migration whose edge was taken first; null when nothing. An admin of the server's own organisation only |
+| PUT | `/orgs/{orgId}/edge-fallback` | ✓ | An admin, a person or an agent, of the server's own organisation only: send the listed hostnames to the old platform's edge on its side port while no route serves them |
+| DELETE | `/orgs/{orgId}/edge-fallback` | ✓ | An admin, a person or an agent, of the server's own organisation only: stop sending anything to the old platform's edge |
 
 ### Domains & TLS
 
@@ -628,9 +630,9 @@ CI jobs on the workspace's machines. A runners GitHub App (Self-hosted runners o
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/webhooks/deploy/{serviceId}` | deploy token | Inbound deploy webhook |
-| POST | `/webhooks/github/{integrationId}` | HMAC | Inbound GitHub push webhook |
-| POST | `/webhooks/git/{provider}/{integrationId}` | HMAC / token | Inbound push webhook for GitLab, Gitea/Forgejo and Bitbucket |
+| POST | `/webhooks/deploy/{serviceId}` | deploy token | Inbound deploy webhook. An unknown service and a wrong token are the same 401 |
+| POST | `/webhooks/github/{integrationId}` | HMAC | Inbound GitHub push webhook. An unknown id is a 401 as a wrong signature |
+| POST | `/webhooks/git/{provider}/{integrationId}` | HMAC / token | Inbound push webhook for GitLab, Gitea/Forgejo and Bitbucket. An unknown id, or another provider's, is a 401 as a wrong signature |
 
 ### System
 

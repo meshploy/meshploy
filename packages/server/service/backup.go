@@ -71,11 +71,7 @@ func (s *BackupService) List(ctx context.Context, serviceID uuid.UUID) ([]db.Bac
 }
 
 func (s *BackupService) Create(ctx context.Context, orgID, serviceID uuid.UUID, in CreateBackupInput) (*db.BackupConfig, error) {
-	var sto db.StorageIntegration
-	if err := s.db.WithContext(ctx).Where("id = ? AND organization_id = ?", in.StorageIntegrationID, orgID).First(&sto).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errors.New("storage integration not found")
-		}
+	if err := storageScope.inOrg(ctx, s.db, orgID, &in.StorageIntegrationID, "storage integration"); err != nil {
 		return nil, err
 	}
 	retentionDays := in.RetentionDays
@@ -180,11 +176,7 @@ func (s *BackupService) GetSystem(ctx context.Context, orgID uuid.UUID) (*db.Sys
 }
 
 func (s *BackupService) UpsertSystem(ctx context.Context, orgID uuid.UUID, in UpsertSystemBackupInput) (*db.SystemBackupConfig, error) {
-	var sto db.StorageIntegration
-	if err := s.db.WithContext(ctx).Where("id = ? AND organization_id = ?", in.StorageIntegrationID, orgID).First(&sto).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, errors.New("storage integration not found")
-		}
+	if err := storageScope.inOrg(ctx, s.db, orgID, &in.StorageIntegrationID, "storage integration"); err != nil {
 		return nil, err
 	}
 	retentionDays := in.RetentionDays

@@ -2,7 +2,12 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
 
 	meshdb "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/service"
@@ -128,10 +133,24 @@ func TestCheckAccess(t *testing.T) {
 	})
 
 	t.Run("project-level grant cascades to resource", func(t *testing.T) {
-		// member has project view - can view a hypothetical service within it
-		fakeServiceID := parseUUID(t, "00000000-0000-0000-0000-000000000001")
-		err := svcs.Permissions.CheckAccess(ctx, oID, mID, fakeServiceID, meshdb.ResourceService, meshdb.ActionView, &pID)
+		// member has project view - can view a service within it
+		app, err := svcs.Workloads.Create(ctx, pID, service.CreateWorkloadInput{Name: "app", Image: "nginx:1"})
 		require.NoError(t, err)
+		err = svcs.Permissions.CheckAccess(ctx, oID, mID, app.ID, meshdb.ResourceService, meshdb.ActionView, &pID)
+		require.NoError(t, err)
+
+		// and nothing that is not in it, whoever asks
+		other, err := svcs.Projects.Create(ctx, oID, "other", "other")
+		require.NoError(t, err)
+		theirs, err := svcs.Workloads.Create(ctx, other.ID, service.CreateWorkloadInput{Name: "app", Image: "nginx:1"})
+		require.NoError(t, err)
+		elsewhere := theirs.ID
+		// Not found, as what exists nowhere, whoever asks.
+		for _, who := range []uuid.UUID{mID, owID} {
+			var status huma.StatusError
+			require.ErrorAs(t, svcs.Permissions.CheckAccess(ctx, oID, who, elsewhere, meshdb.ResourceService, meshdb.ActionView, &pID), &status)
+			assert.Equal(t, 404, status.GetStatus())
+		}
 	})
 
 	t.Run("project-level grant does not allow different action", func(t *testing.T) {
@@ -200,4 +219,62 @@ func TestListForResourceHoldsMembersOnly(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, ravi.ID, rows[0].UserID)
+}
+
+// Actions is each action CheckAccess allows, and nothing for what is not where
+// it is named, read with where it is checked once.
+func TestActionsAreWhatCheckAccessAllows(t *testing.T) {
+	ctx := context.Background()
+	svcs, orgID, ownerID, memberID, projectID := setupPermissionFixture(t)
+	oID, owID, mID, pID := parseUUID(t, orgID), parseUUID(t, ownerID), parseUUID(t, memberID), parseUUID(t, projectID)
+	app, err := svcs.Workloads.Create(ctx, pID, service.CreateWorkloadInput{Name: "app", Image: "nginx:1"})
+	require.NoError(t, err)
+	other, err := svcs.Projects.Create(ctx, oID, "other", "other")
+	require.NoError(t, err)
+	theirs, err := svcs.Workloads.Create(ctx, other.ID, service.CreateWorkloadInput{Name: "app", Image: "nginx:1"})
+	require.NoError(t, err)
+	require.NoError(t, svcs.Permissions.Grant(ctx, oID, mID, pID, meshdb.ResourceProject, meshdb.ActionView))
+	require.NoError(t, svcs.Permissions.Grant(ctx, oID, mID, app.ID, meshdb.ResourceService, meshdb.ActionDeploy))
+
+	queries := 0
+	require.NoError(t, svcs.DB.Callback().Query().After("gorm:query").Register("count", func(*gorm.DB) { queries++ }))
+	require.NoError(t, svcs.DB.Callback().Row().After("gorm:row").Register("count", func(*gorm.DB) { queries++ }))
+	actions := func(user, service uuid.UUID) []meshdb.ResourceAction {
+		return svcs.Permissions.Actions(ctx, oID, user, service, meshdb.ResourceService, &pID)
+	}
+	all := []meshdb.ResourceAction{meshdb.ActionView, meshdb.ActionDeploy, meshdb.ActionCreate, meshdb.ActionUpdate, meshdb.ActionDelete}
+	assert.Equal(t, all, actions(owID, app.ID))
+	queries = 0
+	assert.Equal(t, []meshdb.ResourceAction{meshdb.ActionView, meshdb.ActionDeploy}, actions(mID, app.ID))
+	// Where the service is takes 3 queries (membership, project, service),
+	// read once; each of the five actions then looks for its grants, at most
+	// 3 (service, project, level's project) when none is found: 3 + 5×3 = 18
+	// at worst, 15 here, against 27 when each action read where it is again.
+	assert.LessOrEqual(t, queries, 15, "where the service is, checked once for all five actions")
+	assert.Empty(t, actions(owID, theirs.ID), "another project's service, as owner")
+	assert.Empty(t, actions(mID, theirs.ID), "another project's service, as member")
+	assert.Empty(t, actions(uuid.New(), app.ID), "no member")
+}
+
+// A failure reading the database is not a refusal: it surfaces as itself, not
+// as "you may not".
+func TestARouteOrGroupCheckThatFailsIsNotARefusal(t *testing.T) {
+	ctx := context.Background()
+	svcs, orgID, _, memberID, projectID := setupPermissionFixture(t)
+	oID, mID, pID := parseUUID(t, orgID), parseUUID(t, memberID), parseUUID(t, projectID)
+	other, err := svcs.Projects.Create(ctx, oID, "other", "other")
+	require.NoError(t, err)
+	theirs, err := svcs.Workloads.Create(ctx, other.ID, service.CreateWorkloadInput{Name: "app", Image: "nginx:1"})
+	require.NoError(t, err)
+	var group meshdb.VariableGroup // the one each service publishes about itself
+	require.NoError(t, svcs.DB.First(&group, "service_id = ?", theirs.ID).Error)
+
+	boom := errors.New("connection lost")
+	require.NoError(t, svcs.DB.Callback().Query().Before("gorm:query").Register("fail-grants", func(tx *gorm.DB) {
+		if tx.Statement.Table == "resource_permissions" {
+			_ = tx.AddError(boom)
+		}
+	}))
+	assert.ErrorIs(t, svcs.Permissions.MayLeadTo(ctx, oID, mID, pID, &theirs.ID), boom)
+	assert.ErrorIs(t, svcs.Permissions.Attachable(ctx, oID, mID, pID, group.ID), boom)
 }

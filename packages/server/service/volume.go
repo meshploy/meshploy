@@ -325,6 +325,13 @@ func (s *VolumeService) GetBackupConfig(ctx context.Context, volumeID uuid.UUID)
 }
 
 func (s *VolumeService) UpsertBackupConfig(ctx context.Context, volumeID uuid.UUID, input VolumeBackupConfigInput) (*db.VolumeBackupConfig, error) {
+	var vol db.Volume
+	if err := s.db.WithContext(ctx).Preload("Project").First(&vol, "id = ?", volumeID).Error; err != nil {
+		return nil, err
+	}
+	if err := storageScope.inOrg(ctx, s.db, vol.Project.OrganizationID, &input.StorageIntegrationID, "storage integration"); err != nil {
+		return nil, err
+	}
 	prefix := input.PathPrefix
 	if prefix == "" {
 		prefix = "volumes/" + volumeID.String()

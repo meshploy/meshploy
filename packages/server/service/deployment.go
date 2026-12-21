@@ -3,6 +3,7 @@ package service
 import (
 	"bufio"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1070,11 +1071,12 @@ func (s *DeploymentService) TriggerByDeployToken(ctx context.Context, serviceID 
 	if token == "" {
 		return nil, fmt.Errorf("deploy token is required")
 	}
+	// One answer for a service that does not exist and a wrong token: the
+	// caller is anyone. Compared in constant time, so it cannot be guessed
+	// byte by byte.
 	var bc db.BuildConfig
-	if err := s.db.WithContext(ctx).Where("service_id = ?", serviceID).First(&bc).Error; err != nil {
-		return nil, fmt.Errorf("build config not found")
-	}
-	if string(bc.DeployToken) != token {
+	err := s.db.WithContext(ctx).Where("service_id = ?", serviceID).First(&bc).Error
+	if err != nil || bc.DeployToken == "" || subtle.ConstantTimeCompare([]byte(bc.DeployToken), []byte(token)) != 1 {
 		return nil, fmt.Errorf("invalid deploy token")
 	}
 	return s.Trigger(ctx, TriggerInput{ServiceID: serviceID})

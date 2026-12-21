@@ -7,8 +7,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -31,12 +33,16 @@ import (
 // still far under this.
 const maxWebhookBody = 10 << 20 // 10 MiB
 
+// unsignedHooks are the connections whose missing secret was logged already.
+var unsignedHooks sync.Map
+
 // GitWebhook handles a push from GitLab, Gitea/Forgejo or Bitbucket.
 //
-// It answers 200 to anything it recognises but cannot act on - an unknown
-// integration, a tag push, an event that is not a push. A provider that gets an
-// error retries for hours and eventually disables the hook, and none of those
-// are failures worth that.
+// It answers 200 to a genuine delivery it cannot act on - a tag push, an event
+// that is not a push. A provider that gets an error retries for hours and
+// eventually disables the hook, and none of those are failures worth that. An
+// unknown integration, or another provider's, answers as a wrong signature:
+// anyone can call this, and what ids exist is not theirs to learn.
 func (h *Handler) GitWebhook(w http.ResponseWriter, r *http.Request) {
 	provider := strings.ToLower(chi.URLParam(r, "provider"))
 	integrationID, err := uuid.Parse(chi.URLParam(r, "integrationId"))
@@ -46,13 +52,10 @@ func (h *Handler) GitWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	integration, err := h.svc.GitIntegrations.GetByID(r.Context(), integrationID)
-	if err != nil {
-		// Stale URL in someone's repository settings: stop it retrying.
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	if !strings.EqualFold(integration.Provider, provider) {
-		http.Error(w, "integration is not a "+provider+" integration", http.StatusBadRequest)
+	// An unknown id, or another provider's, answers as a wrong signature:
+	// anyone can call this, and what ids exist is not theirs to learn.
+	if err != nil || !strings.EqualFold(integration.Provider, provider) {
+		http.Error(w, "invalid signature", http.StatusUnauthorized)
 		return
 	}
 
@@ -65,7 +68,12 @@ func (h *Handler) GitWebhook(w http.ResponseWriter, r *http.Request) {
 	secret := string(integration.WebhookSecret)
 	if secret == "" {
 		// Nothing to check the delivery against, so anyone who learned the URL
-		// could start builds. Refuse until the hook is set up again.
+		// could start builds. Refuse until the hook is set up again, saying so:
+		// whoever calls already has the connection's URL. Logged once a
+		// connection, so a provider retrying all night writes one line.
+		if _, seen := unsignedHooks.LoadOrStore(integrationID, true); !seen {
+			log.Printf("git webhook %s: the integration has no webhook secret; reconnect it", integrationID)
+		}
 		http.Error(w, "this integration has no webhook secret; reconnect it", http.StatusUnauthorized)
 		return
 	}

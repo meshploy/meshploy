@@ -186,6 +186,9 @@ func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*Cr
 	if err != nil {
 		return nil, err
 	}
+	if err := h.requirePersonFor(ctx, input.Body.Role == db.RoleAdmin, "make an agent admin"); err != nil {
+		return nil, err
+	}
 	agent, token, err := h.svc.Agents.CreateAgent(
 		ctx, orgID, input.Body.Name, input.Body.Role, input.Body.TokenName, input.Body.ExpiresAt, callerID,
 	)
@@ -201,6 +204,13 @@ func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*Cr
 func (h *Handler) CreateAgentToken(ctx context.Context, input *AgentTokenPathInput) (*AddTokenOutput, error) {
 	callerID, orgID, agentID, err := h.checkOrgAdminAccess(ctx, input.OrgID, input.AgentID)
 	if err != nil {
+		return nil, err
+	}
+	role, err := h.svc.Orgs.MemberRole(ctx, orgID, agentID)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	if err := h.requirePersonFor(ctx, role == db.RoleAdmin, "give an admin agent a key"); err != nil {
 		return nil, err
 	}
 	token, meta, err := h.svc.Agents.AddToken(ctx, orgID, agentID, input.Body.Name, input.Body.ExpiresAt, callerID)

@@ -192,6 +192,15 @@ func (h *Handler) GrantPermission(ctx context.Context, input *GrantPermissionInp
 	if err != nil {
 		return nil, err
 	}
+	// An agent's key would otherwise make another agent that outlives it,
+	// holding the same projects.
+	agent, err := h.isAgent(ctx, targetID)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.requirePersonFor(ctx, agent, "give an agent rights"); err != nil {
+		return nil, err
+	}
 	return nil, h.svc.Permissions.Grant(ctx, orgID, targetID, resourceID, input.Body.ResourceType, input.Body.Action)
 }
 

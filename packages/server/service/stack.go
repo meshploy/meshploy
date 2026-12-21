@@ -1237,16 +1237,14 @@ func (s *StackService) applyBuildConfig(ctx context.Context, serviceID uuid.UUID
 		if ext.Source.IntegrationID != "" {
 			if id, err := uuid.Parse(ext.Source.IntegrationID); err == nil {
 				// The spec is whatever its author wrote: an integration it
-				// names must be the stack's org's, or it would build with
-				// another org's credentials.
-				var orgID uuid.UUID
-				if err := s.db.WithContext(ctx).Model(&meshdb.Project{}).Select("projects.organization_id").
-					Joins("JOIN services ON services.project_id = projects.id").
-					Where("services.id = ?", serviceID).Scan(&orgID).Error; err != nil {
+				// names must be one its project may build from, as on the
+				// forms, or it would clone with another's credentials.
+				var svc meshdb.Service
+				if err := s.db.WithContext(ctx).Preload("Project").First(&svc, "id = ?", serviceID).Error; err != nil {
 					return err
 				}
-				if s.git == nil || s.git.InOrg(ctx, orgID, id) != nil {
-					return fmt.Errorf("x-meshploy source integration %s is not one of this organization's git integrations", id)
+				if s.git == nil || s.git.UsableIn(ctx, svc.Project.OrganizationID, id, svc.ProjectID) != nil {
+					return fmt.Errorf("x-meshploy source integration %s is not a git connection this project may use", id)
 				}
 				input.GitIntegrationID = &id
 			}

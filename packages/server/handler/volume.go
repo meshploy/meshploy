@@ -248,7 +248,7 @@ func (h *Handler) CreateVolume(ctx context.Context, input *CreateVolumeInput) (*
 	}
 	volume, err := h.svc.Volumes.Create(ctx, projectID, input.Body.Name, input.Body.StorageGB, nodeID)
 	if err != nil {
-		return nil, huma.Error400BadRequest(err.Error())
+		return nil, refusal(err, huma.Error400BadRequest, "")
 	}
 	return &GetVolumeOutput{Body: volume}, nil
 }
@@ -284,7 +284,7 @@ func (h *Handler) SetVolumeNode(ctx context.Context, input *SetVolumeNodeInput) 
 	}
 	volume, err := h.svc.Volumes.SetNode(ctx, volumeID, nodeID)
 	if err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
+		return nil, refusal(err, huma.Error422UnprocessableEntity, "")
 	}
 	return &GetVolumeOutput{Body: volume}, nil
 }
@@ -422,7 +422,7 @@ func (h *Handler) UpsertVolumeBackup(ctx context.Context, input *UpsertVolumeBac
 		Enabled:              input.Body.Enabled == nil || *input.Body.Enabled,
 	})
 	if err != nil {
-		return nil, huma.Error400BadRequest(err.Error())
+		return nil, refusal(err, huma.Error400BadRequest, "")
 	}
 	return &VolumeBackupConfigOutput{Body: cfg}, nil
 }

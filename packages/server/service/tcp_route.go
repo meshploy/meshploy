@@ -454,6 +454,9 @@ func (s *TCPRouteService) checkPort(ctx context.Context, port int, zone db.TCPRo
 // route target is resolved: through the service's NodePort on the gateway node,
 // so kube-proxy spreads connections across replicas wherever they run.
 func (s *TCPRouteService) resolveTarget(ctx context.Context, route *db.TCPRoute, in CreateTCPRouteInput) error {
+	if err := targetInOrg(ctx, s.db, route.OrganizationID, in.ServiceID, in.NodeID); err != nil {
+		return err
+	}
 	switch {
 	case in.TargetIP != "":
 		// Taken as written: the proxy runs on the gateway with its network
@@ -471,12 +474,9 @@ func (s *TCPRouteService) resolveTarget(ctx context.Context, route *db.TCPRoute,
 		return nil
 
 	case in.NodeID != nil:
-		// Scoped to the route's organisation: authorising the route says nothing
-		// about what it may point at.
-		var node db.Node
-		if err := s.db.WithContext(ctx).
-			First(&node, "id = ? AND organization_id = ?", *in.NodeID, route.OrganizationID).Error; err != nil {
-			return fmt.Errorf("node not found")
+		node, err := nodeInOrg(ctx, s.db, route.OrganizationID, *in.NodeID)
+		if err != nil {
+			return err
 		}
 		if in.NodePort < 1 || in.NodePort > 65535 {
 			return fmt.Errorf("a target port must be between 1 and 65535")

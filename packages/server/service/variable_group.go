@@ -171,7 +171,11 @@ func (s *VariableGroupService) Attach(ctx context.Context, serviceID, groupID uu
 func (s *VariableGroupService) Detach(ctx context.Context, serviceID, groupID uuid.UUID) error {
 	// Block detaching a system-managed group from the service that owns it.
 	var g db.VariableGroup
-	if err := s.db.WithContext(ctx).Select("system_managed, service_id").First(&g, "id = ?", groupID).Error; err != nil {
+	err := s.db.WithContext(ctx).Select("system_managed, service_id").First(&g, "id = ?", groupID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil // nothing attached: a group of any organization, or none, answers alike
+	}
+	if err != nil {
 		return err
 	}
 	if g.SystemManaged && g.ServiceID != nil && *g.ServiceID == serviceID {

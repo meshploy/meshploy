@@ -132,6 +132,13 @@ func TestAnHTTPTargetFromAnotherOrgIsNotFound(t *testing.T) {
 	_, err = e.svcs.Routes.AddTarget(ctx, mine.ID, service.TargetInput{Path: "/y", RedirectRouteID: &otherRoute.ID})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "redirect target route not found")
+
+	// Named beside a redirect, a node would be stored and read again later.
+	otherNode := meshdb.Node{OrganizationID: other.ID, Name: "theirs-http", TailscaleIP: "100.64.9.10", Status: "online"}
+	require.NoError(t, e.gdb.Create(&otherNode).Error)
+	next := e.httpRoute(t, "next.example.com", false)
+	_, err = e.svcs.Routes.AddTarget(ctx, mine.ID, service.TargetInput{Path: "/z", RedirectRouteID: &next.ID, NodeID: &otherNode.ID})
+	require.ErrorContains(t, err, "no such node in this organization")
 }
 
 // A migration creates services stopped and their routes paused, so neither has

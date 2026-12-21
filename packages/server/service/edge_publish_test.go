@@ -198,7 +198,7 @@ func TestARouteCannotTakeAProjectConsoleName(t *testing.T) {
 	project, err := svc.Projects.Create(ctx, org, "Shop", "shop-"+uuid.NewString()[:6])
 	require.NoError(t, err)
 
-	_, err = svc.Routes.Create(ctx, service.CreateRouteInput{ProjectID: project.ID, DomainID: &domain.ID,
+	_, err = svc.Routes.Create(ctx, service.CreateRouteInput{OrgID: org, ProjectID: project.ID, DomainID: &domain.ID,
 		Subdomain: "apps.later", Zone: db.RouteZonePublic})
 	require.ErrorContains(t, err, "reserved")
 }

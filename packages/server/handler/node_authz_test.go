@@ -2,19 +2,13 @@ package handler
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/middleware"
 	"github.com/meshploy/packages/server/service"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 // These tests pin the authorization contract of the cluster-credential
@@ -25,54 +19,6 @@ import (
 // Regression guard: all three previously called only requireUser, so any
 // authenticated org member could read the k3s join token and the Headscale
 // pre-auth key.
-
-var authzDBSeq atomic.Int64
-
-// newAuthzTestDB creates an isolated database for one test. Requires a running
-// Postgres via DATABASE_URL; skips otherwise so the suite stays runnable
-// without container infrastructure.
-func newAuthzTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		t.Skip("DATABASE_URL not set — skipping DB-backed authz test")
-	}
-	db.SetEncryptionKey("test-encryption-key-32-chars!!!!!")
-
-	name := fmt.Sprintf("meshploy_authz_%d", authzDBSeq.Add(1))
-	root, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Discard})
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	root.Exec("DROP DATABASE IF EXISTS " + name)
-	if err := root.Exec("CREATE DATABASE " + name).Error; err != nil {
-		t.Fatalf("create database: %v", err)
-	}
-	if sqlDB, _ := root.DB(); sqlDB != nil {
-		sqlDB.Close()
-	}
-
-	// Swap the database name in the DSN.
-	i := len(dsn) - 1
-	for i >= 0 && dsn[i] != '/' {
-		i--
-	}
-	isolated := dsn[:i+1] + name + "?sslmode=disable"
-
-	conn, err := gorm.Open(postgres.Open(isolated), &gorm.Config{Logger: logger.Discard})
-	if err != nil {
-		t.Fatalf("connect isolated: %v", err)
-	}
-	if err := db.Migrate(conn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, _ := conn.DB(); sqlDB != nil {
-			sqlDB.Close()
-		}
-	})
-	return conn
-}
 
 // setupClusterAuthz returns a handler plus an admin (org owner) and a plain
 // member of the same org.

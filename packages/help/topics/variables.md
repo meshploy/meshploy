@@ -11,7 +11,7 @@ A **variable group** is a named set of variables that services and jobs **attach
 
 ## Published groups {#published}
 
-Every service **publishes** a group about itself, so others can reach it: its host, port and URL, and for a database how to connect. Its name follows the service's, so a database called Primary DB publishes `PRIMARY_DB_URL`. Meshploy keeps these up to date after every deploy; you attach them, you do not edit them.
+Every service **publishes** a group about itself, so others can reach it: its host, port and URL, and for a database how to connect. Its name follows the service's, so a database called Primary DB publishes `PRIMARY_DB_URL`. Meshploy keeps these up to date after every deploy; you attach them, you do not edit them. Attaching one takes being able to view the service that publishes it, since it carries what reaches that service, a database's password included.
 
 A service is never given its own published group: it already knows its own address, and the names could clash with its own settings.
 

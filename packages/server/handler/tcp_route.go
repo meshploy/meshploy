@@ -180,7 +180,7 @@ func (h *Handler) ListOrgTCPRoutes(ctx context.Context, input *ListOrgTCPRoutesI
 }
 
 func (h *Handler) CreateTCPRoute(ctx context.Context, input *CreateTCPRouteInput) (*GetTCPRouteOutput, error) {
-	_, orgID, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	userID, orgID, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
 	if err != nil {
 		return nil, err
 	}
@@ -194,6 +194,9 @@ func (h *Handler) CreateTCPRoute(ctx context.Context, input *CreateTCPRouteInput
 	if input.Body.ServiceID != nil {
 		id, err := parseUUID(*input.Body.ServiceID)
 		if err != nil {
+			return nil, err
+		}
+		if err := h.svc.Permissions.MayLeadTo(ctx, orgID, userID, projectID, &id); err != nil {
 			return nil, err
 		}
 		in.ServiceID = &id
@@ -223,7 +226,7 @@ func (h *Handler) CreateTCPRoute(ctx context.Context, input *CreateTCPRouteInput
 
 	route, err := h.svc.TCPRoutes.Create(ctx, in)
 	if err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
+		return nil, refusal(err, huma.Error422UnprocessableEntity, "")
 	}
 	return &GetTCPRouteOutput{Body: route}, nil
 }
@@ -253,13 +256,23 @@ func (h *Handler) PauseTCPRoute(ctx context.Context, input *TCPRoutePathInput) (
 }
 
 func (h *Handler) setTCPRoutePublished(ctx context.Context, input *TCPRoutePathInput, published bool) (*GetTCPRouteOutput, error) {
-	userID, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, "")
+	userID, orgID, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, "")
 	if err != nil {
 		return nil, err
 	}
 	routeID, err := parseUUID(input.RouteID)
 	if err != nil {
 		return nil, err
+	}
+	if published {
+		// Serving what the port leads to takes what making it would.
+		route, err := h.svc.TCPRoutes.Get(ctx, routeID, projectID)
+		if err != nil {
+			return nil, notFound(err)
+		}
+		if err := h.svc.Permissions.MayLeadTo(ctx, orgID, userID, projectID, route.ServiceID); err != nil {
+			return nil, err
+		}
 	}
 	route, err := h.svc.TCPRoutes.SetPublished(ctx, routeID, projectID, published, userID)
 	if err != nil {

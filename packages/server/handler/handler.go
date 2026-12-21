@@ -20,6 +20,7 @@ func New(cfg *config.Config, svc *service.Services) *Handler {
 
 // Register wires all Huma (OpenAPI) routes onto the router.
 func (h *Handler) Register(api huma.API) {
+	api.UseMiddleware(h.scopePath(api))
 	h.registerHealthRoute(api)
 	h.registerAuthRoutes(api)
 	h.registerOrgRoutes(api)
@@ -79,6 +80,7 @@ func (h *Handler) Register(api huma.API) {
 // RegisterRaw wires routes that need raw http.HandlerFunc access:
 // OAuth redirects, SSE log streams, and WebSocket connections.
 func (h *Handler) RegisterRaw(r chi.Router) {
+	r = r.With(h.scopeRaw)
 	// The installer is public (see publicRules); the uninstaller is not, and
 	// enforces that in the handler as well as in the middleware.
 	r.Get("/install.sh", h.ServeInstallScript)

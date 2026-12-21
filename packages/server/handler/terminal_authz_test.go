@@ -134,13 +134,14 @@ func (f terminalFixture) ticketFor(t *testing.T, userIDStr string) string {
 }
 
 // The core regression: an outsider naming their OWN org in the path, but
-// another org's service, must be refused.
+// another org's service, must be refused. That project is not their
+// organization's, so it is not found, as one that exists nowhere.
 func TestPodTerminalRejectsCrossOrgService(t *testing.T) {
 	f := setupTerminalAuthz(t)
 
 	code := f.get(t, f.attackerOrg, f.projectA, f.serviceA, "any-pod", f.ticketFor(t, f.attackerID))
-	if code != http.StatusForbidden {
-		t.Fatalf("a member of another org must not reach a foreign service's terminal: got %d, want 403", code)
+	if code != http.StatusNotFound {
+		t.Fatalf("a member of another org must not reach a foreign service's terminal: got %d, want 404", code)
 	}
 
 	// Also refused when naming the victim's org directly, since they are not a

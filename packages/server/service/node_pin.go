@@ -16,7 +16,7 @@ import (
 
 // errNodeNotInOrg is a node named for a pin or a target that is not one of the
 // organization's: unknown, or another organization's machine.
-var errNodeNotInOrg = huma.Error400BadRequest("no such node in this organization")
+var errNodeNotInOrg = huma.Error404NotFound("no such node in this organization")
 
 // nodeInOrg is the organization's node nodeID, or errNodeNotInOrg.
 func nodeInOrg(ctx context.Context, gdb *gorm.DB, orgID, nodeID uuid.UUID) (*db.Node, error) {
@@ -34,7 +34,7 @@ func nodeInOrg(ctx context.Context, gdb *gorm.DB, orgID, nodeID uuid.UUID) (*db.
 // schedulable refuses pinning projectID's service, database, job or volume to
 // a node it cannot run on: one outside the project's organization, or a
 // mesh-only node, which is not in the cluster, so what is pinned there would
-// wait forever. The errors are 400s the handlers return as they are.
+// wait forever. The errors are 404s and 400s the handlers return as they are.
 func schedulable(ctx context.Context, gdb *gorm.DB, projectID uuid.UUID, nodeID *uuid.UUID) error {
 	if nodeID == nil {
 		return nil

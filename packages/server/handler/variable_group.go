@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/service"
 )
@@ -360,13 +359,16 @@ type AttachVariableGroupInput struct {
 }
 
 func (h *Handler) AttachVariableGroup(ctx context.Context, input *AttachVariableGroupInput) (*struct{}, error) {
-	_, _, serviceID, _, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionUpdate, input.ProjectID)
+	userID, orgID, serviceID, projectID, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionUpdate, input.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	groupID, err := uuid.Parse(input.Body.GroupID)
+	groupID, err := parseUUID(input.Body.GroupID)
 	if err != nil {
-		return nil, huma.Error400BadRequest("invalid group_id")
+		return nil, err
+	}
+	if err := h.svc.Permissions.Attachable(ctx, orgID, userID, *projectID, groupID); err != nil {
+		return nil, err
 	}
 	return nil, h.svc.VariableGroups.Attach(ctx, serviceID, groupID)
 }
@@ -424,13 +426,16 @@ type AttachJobVariableGroupInput struct {
 }
 
 func (h *Handler) AttachJobVariableGroup(ctx context.Context, input *AttachJobVariableGroupInput) (*struct{}, error) {
-	_, _, jobID, _, err := h.checkAccess(ctx, input.OrgID, input.JobID, db.ResourceJob, db.ActionUpdate, input.ProjectID)
+	userID, orgID, jobID, projectID, err := h.checkAccess(ctx, input.OrgID, input.JobID, db.ResourceJob, db.ActionUpdate, input.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	groupID, err := uuid.Parse(input.Body.GroupID)
+	groupID, err := parseUUID(input.Body.GroupID)
 	if err != nil {
-		return nil, huma.Error400BadRequest("invalid group_id")
+		return nil, err
+	}
+	if err := h.svc.Permissions.Attachable(ctx, orgID, userID, *projectID, groupID); err != nil {
+		return nil, err
 	}
 	return nil, h.svc.VariableGroups.AttachJob(ctx, jobID, groupID)
 }

@@ -652,7 +652,7 @@ func (h *Handler) SetNodeOwner(ctx context.Context, input *SetNodeOwnerInput) (*
 	}
 	node, err := h.svc.Nodes.SetOwner(ctx, orgID, nodeID, owner)
 	if errors.Is(err, service.ErrOwnerNotMember) {
-		return nil, huma.Error400BadRequest(err.Error())
+		return nil, huma.Error404NotFound(err.Error()) // as for an id that exists nowhere
 	}
 	if err != nil {
 		return nil, notFound(err)
@@ -1077,6 +1077,10 @@ type SelfDeregisterNodeInput struct {
 	}
 }
 
+// errNodeCredentials is every refusal of a node leaving: the caller is anyone,
+// and which ids or tokens exist is not theirs to learn.
+var errNodeCredentials = huma.Error401Unauthorized("invalid node credentials")
+
 func (h *Handler) SelfDeregisterNode(ctx context.Context, input *SelfDeregisterNodeInput) (*struct{}, error) {
 	nodeID, err := parseUUID(input.Body.NodeID)
 	if err != nil {
@@ -1085,26 +1089,26 @@ func (h *Handler) SelfDeregisterNode(ctx context.Context, input *SelfDeregisterN
 
 	node, err := h.svc.Nodes.Get(ctx, nodeID)
 	if err != nil {
-		return nil, huma.Error401Unauthorized("node not found")
+		return nil, errNodeCredentials
 	}
 
-	switch {
+	switch { // every refusal answers alike, whether the node exists or not
 	case input.Body.NodeSecret != "":
 		// Per-node secret flow (mprov-registered nodes)
 		if err := h.svc.Nodes.ValidateNodeSecret(ctx, nodeID, input.Body.NodeSecret); err != nil {
-			return nil, huma.Error401Unauthorized("invalid node secret")
+			return nil, errNodeCredentials
 		}
 	case input.Body.Token != "":
 		// Legacy mreg token flow - verify token belongs to the same org
 		orgID, err := h.svc.Nodes.OrgIDFromToken(ctx, input.Body.Token)
 		if err != nil {
-			return nil, huma.Error401Unauthorized("invalid or unknown registration token")
+			return nil, errNodeCredentials
 		}
 		if node.OrganizationID != orgID {
-			return nil, huma.Error401Unauthorized("node does not belong to this token's organisation")
+			return nil, errNodeCredentials
 		}
 	default:
-		return nil, huma.Error400BadRequest("node_secret or token is required")
+		return nil, errNodeCredentials
 	}
 
 	if node.K3sRole == db.K3sRoleServer {
@@ -1246,7 +1250,7 @@ func (h *Handler) AllowPhone(ctx context.Context, input *AllowPhoneInput) (*Allo
 	}
 	until, err := h.svc.Nodes.AllowPhone(ctx, orgID, userID)
 	if errors.Is(err, service.ErrOwnerNotMember) {
-		return nil, huma.Error400BadRequest(err.Error())
+		return nil, huma.Error404NotFound(err.Error()) // as for an id that exists nowhere
 	}
 	if err != nil {
 		return nil, err

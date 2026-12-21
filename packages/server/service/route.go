@@ -146,7 +146,7 @@ func (s *RouteService) Create(ctx context.Context, in CreateRouteInput) (*db.Rou
 
 	if in.DomainID != nil {
 		var domain db.Domain
-		if err := s.db.WithContext(ctx).First(&domain, "id = ?", *in.DomainID).Error; err != nil {
+		if err := s.db.WithContext(ctx).First(&domain, "id = ? AND organization_id = ?", *in.DomainID, in.OrgID).Error; err != nil {
 			return nil, huma.Error404NotFound("domain not found")
 		}
 		if !domain.Verified {
@@ -754,23 +754,6 @@ func (s *RouteService) resolvePausedTargets(ctx context.Context, route *db.Route
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
-// serviceInOrg reports whether this service belongs to the organisation, by the
-// project that owns it. A target naming a service from elsewhere is a 404 and
-// not a 403: the caller has no business knowing the id exists.
-func (s *RouteService) serviceInOrg(ctx context.Context, orgID, serviceID uuid.UUID) error {
-	var count int64
-	if err := s.db.WithContext(ctx).Model(&db.Service{}).
-		Joins("JOIN projects ON projects.id = services.project_id").
-		Where("services.id = ? AND projects.organization_id = ?", serviceID, orgID).
-		Count(&count).Error; err != nil {
-		return err
-	}
-	if count == 0 {
-		return huma.Error404NotFound("service not found")
-	}
-	return nil
-}
-
 // validateRedirectTarget enforces zone and chain rules when a redirect target is requested.
 func (s *RouteService) validateRedirectTarget(ctx context.Context, routeID uuid.UUID, zone db.RouteZone, in *TargetInput) error {
 	if in.RedirectRouteID == nil {
@@ -817,6 +800,10 @@ func (s *RouteService) resolveTarget(ctx context.Context, orgID uuid.UUID, in *T
 		RedirectCode:    code,
 	}
 
+	if err := targetInOrg(ctx, s.db, orgID, in.ServiceID, in.NodeID); err != nil {
+		return nil, err
+	}
+
 	if in.RedirectRouteID != nil {
 		// Verify the target route exists, in this organisation.
 		var target db.Route
@@ -827,9 +814,6 @@ func (s *RouteService) resolveTarget(ctx context.Context, orgID uuid.UUID, in *T
 	}
 
 	if in.ServiceID != nil {
-		if err := s.serviceInOrg(ctx, orgID, *in.ServiceID); err != nil {
-			return nil, err
-		}
 		// Resolve to the correct ServicePort (primary if unspecified).
 		var sp db.ServicePort
 		var err error

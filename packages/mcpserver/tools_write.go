@@ -258,7 +258,7 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("attach_variable_group",
-			mcp.WithDescription("Attach a variable group to a service so its variables are injected at runtime."),
+			mcp.WithDescription("Attach a variable group to a service so its variables are injected at runtime. A group another service publishes takes view on that service."),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
 			mcp.WithString("group_id", mcp.Required(), mcp.Description("Variable group ID or name")),
@@ -408,7 +408,7 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("create_route",
-			mcp.WithDescription("Map a hostname to a service for incoming traffic, or redirect it to another route's hostname (www.example.com to example.com, an old domain to a new one). Give exactly one of service_id or redirect_to. Any other hostname gets no certificate until ownership is proved: the result's prove_ownership lists the DNS records for the user to add, then call verify_route_hostname. Its TXT record may be deleted once verified."),
+			mcp.WithDescription("Map a hostname to a service for incoming traffic, or redirect it to another route's hostname (www.example.com to example.com, an old domain to a new one). Give exactly one of service_id or redirect_to. Any other hostname gets no certificate until ownership is proved: the result's prove_ownership lists the DNS records for the user to add, then call verify_route_hostname. Its TXT record may be deleted once verified. Leading to a service of another project takes update on that service."),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("hostname", mcp.Required(), mcp.Description("Full hostname, e.g. app.example.com. One label under a verified domain, as list_domains shows them, is served at once")),
 			mcp.WithString("service_id", mcp.Description("Service ID to route traffic to")),
@@ -474,7 +474,7 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("publish_tcp_port",
-			mcp.WithDescription("Publish a port on the gateway and forward it over the mesh, for a service that does not speak HTTP: Postgres, Redis and the like. Anything HTTP takes create_route instead, which gives it a hostname and TLS. A managed database must have mesh access before it can be published."),
+			mcp.WithDescription("Publish a port on the gateway and forward it over the mesh, for a service that does not speak HTTP: Postgres, Redis and the like. Anything HTTP takes create_route instead, which gives it a hostname and TLS. A managed database must have mesh access before it can be published. Leading to a service of another project takes update on that service."),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("gateway_port", mcp.Required(), mcp.Description("The port the gateway listens on, which clients connect to. It cannot be one the gateway uses for itself")),
 			mcp.WithString("service_id", mcp.Description("Service ID or name to forward to")),

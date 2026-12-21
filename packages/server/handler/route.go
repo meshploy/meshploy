@@ -263,7 +263,7 @@ func (h *Handler) ListRoutes(ctx context.Context, input *ListRoutesInput) (*List
 }
 
 func (h *Handler) CreateRoute(ctx context.Context, input *CreateRouteInput) (*CreateRouteOutput, error) {
-	_, orgID, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	userID, orgID, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
 	if err != nil {
 		return nil, err
 	}
@@ -287,6 +287,9 @@ func (h *Handler) CreateRoute(ctx context.Context, input *CreateRouteInput) (*Cr
 		// a route that serves nothing needs no address until it is published.
 		ti.AllowUnresolved = input.Body.Published != nil && !*input.Body.Published
 		if err != nil {
+			return nil, err
+		}
+		if err := h.svc.Permissions.MayLeadTo(ctx, orgID, userID, projectID, ti.ServiceID); err != nil {
 			return nil, err
 		}
 		targets = append(targets, ti)
@@ -342,9 +345,21 @@ func (h *Handler) PauseRoute(ctx context.Context, input *RoutePathInput) (*GetRo
 }
 
 func (h *Handler) setRoutePublished(ctx context.Context, input *RoutePathInput, published bool) (*GetRouteOutput, error) {
-	userID, _, routeID, parentID, err := h.checkAccess(ctx, input.OrgID, input.RouteID, db.ResourceRoute, db.ActionUpdate, input.ProjectID)
+	userID, orgID, routeID, parentID, err := h.checkAccess(ctx, input.OrgID, input.RouteID, db.ResourceRoute, db.ActionUpdate, input.ProjectID)
 	if err != nil {
 		return nil, err
+	}
+	if published {
+		// Serving what the route leads to takes what making it would.
+		route, err := h.svc.Routes.Get(ctx, routeID, *parentID)
+		if err != nil {
+			return nil, notFound(err)
+		}
+		for _, t := range route.Targets {
+			if err := h.svc.Permissions.MayLeadTo(ctx, orgID, userID, *parentID, t.ServiceID); err != nil {
+				return nil, err
+			}
+		}
 	}
 	route, err := h.svc.Routes.SetPublished(ctx, routeID, *parentID, published, userID)
 	if err != nil {
@@ -404,7 +419,7 @@ func (h *Handler) VerifyCustomHostname(ctx context.Context, input *RoutePathInpu
 }
 
 func (h *Handler) AddRouteTarget(ctx context.Context, input *AddTargetInput) (*GetRouteTargetOutput, error) {
-	_, _, routeID, _, err := h.checkAccess(ctx, input.OrgID, input.RouteID, db.ResourceRoute, db.ActionUpdate, input.ProjectID)
+	userID, orgID, routeID, projectID, err := h.checkAccess(ctx, input.OrgID, input.RouteID, db.ResourceRoute, db.ActionUpdate, input.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -415,6 +430,9 @@ func (h *Handler) AddRouteTarget(ctx context.Context, input *AddTargetInput) (*G
 	if err != nil {
 		return nil, err
 	}
+	if err := h.svc.Permissions.MayLeadTo(ctx, orgID, userID, *projectID, ti.ServiceID); err != nil {
+		return nil, err
+	}
 	target, err := h.svc.Routes.AddTarget(ctx, routeID, ti)
 	if err != nil {
 		return nil, err
@@ -423,7 +441,7 @@ func (h *Handler) AddRouteTarget(ctx context.Context, input *AddTargetInput) (*G
 }
 
 func (h *Handler) UpdateRouteTarget(ctx context.Context, input *UpdateTargetInput) (*GetRouteTargetOutput, error) {
-	_, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.RouteID, db.ResourceRoute, db.ActionUpdate, input.ProjectID)
+	userID, orgID, _, projectID, err := h.checkAccess(ctx, input.OrgID, input.RouteID, db.ResourceRoute, db.ActionUpdate, input.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -436,6 +454,9 @@ func (h *Handler) UpdateRouteTarget(ctx context.Context, input *UpdateTargetInpu
 		ti.TargetTLS = *input.Body.TargetTLS
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := h.svc.Permissions.MayLeadTo(ctx, orgID, userID, *projectID, ti.ServiceID); err != nil {
 		return nil, err
 	}
 	target, err := h.svc.Routes.UpdateTarget(ctx, targetID, ti)

@@ -313,6 +313,16 @@ func (s *SystemService) enterpriseImage(ctx context.Context) (string, error) {
 	return image, nil
 }
 
+// IsServerOrganization reports whether orgID is this server's own: its first
+// organization, the one created with the setup token.
+func (s *SystemService) IsServerOrganization(ctx context.Context, orgID uuid.UUID) (bool, error) {
+	first, err := firstOrganization(ctx, s.db)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	return err == nil && first.ID == orgID, err
+}
+
 // IsInstanceOwner reports whether userID owns this Meshploy server: the owner
 // of its first organization, the one created with the setup token.
 //

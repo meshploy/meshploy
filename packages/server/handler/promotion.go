@@ -380,7 +380,7 @@ func (h *Handler) targetLevel(ctx context.Context, orgID, userID uuid.UUID, leve
 		return uuid.Nil, err
 	}
 	if err := h.svc.Permissions.CheckAccess(ctx, orgID, userID, level, db.ResourceProject, db.ActionUpdate, &level); err != nil {
-		return uuid.Nil, huma.Error403Forbidden("you cannot change that level")
+		return uuid.Nil, refusal(err, huma.Error403Forbidden, "you cannot change that level")
 	}
 	return level, nil
 }

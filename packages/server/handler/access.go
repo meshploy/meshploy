@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
+	"github.com/meshploy/packages/server/middleware"
 	"github.com/meshploy/packages/server/service"
 )
 
@@ -86,7 +87,7 @@ func (h *Handler) checkAccess(
 		projectCheckID = &resourceID
 	}
 	if accessErr := h.svc.Permissions.CheckAccess(ctx, orgID, userID, resourceID, rt, action, projectCheckID); accessErr != nil {
-		err = huma.Error403Forbidden("access denied")
+		err = refusal(accessErr, huma.Error403Forbidden, "access denied")
 	}
 	return
 }
@@ -142,4 +143,44 @@ func (h *Handler) checkOrgMemberAccess(
 		err = huma.Error403Forbidden("not a member of this organization")
 	}
 	return
+}
+
+// requirePerson refuses an agent what gives lasting power, an admin or an
+// agent's rights: a key in the wrong hands must not make an admin, or an agent
+// with rights, that outlives it. Nor does a person's assistant through MCP: a
+// prompt it reads is not the person asking. what finishes the refusal.
+func (h *Handler) requirePerson(ctx context.Context, what string) error {
+	callerID, err := requireUser(ctx)
+	if err != nil {
+		return err
+	}
+	if middleware.CredentialFromContext(ctx) == middleware.CredentialOAuth {
+		return huma.Error403Forbidden("only a person, not an assistant through MCP, may " + what)
+	}
+	if agent, err := h.isAgent(ctx, callerID); err != nil || !agent {
+		return err
+	}
+	return huma.Error403Forbidden("only a person may " + what)
+}
+
+// requirePersonFor is requirePerson when the call gives power: when it makes
+// someone admin, or when what it acts on is an agent.
+func (h *Handler) requirePersonFor(ctx context.Context, gives bool, what string) error {
+	if !gives {
+		return nil
+	}
+	return h.requirePerson(ctx, what)
+}
+
+// isAgent reports whether id is an agent. One whose organization cannot be
+// told is one still: what it may do is refused rather than granted.
+func (h *Handler) isAgent(ctx context.Context, id uuid.UUID) (bool, error) {
+	_, err := h.svc.Agents.AgentOrg(ctx, id)
+	switch {
+	case errors.Is(err, service.ErrAgentNotFound):
+		return false, nil
+	case err == nil, errors.Is(err, service.ErrAgentAmbiguous):
+		return true, nil
+	}
+	return false, err
 }

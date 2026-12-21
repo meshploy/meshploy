@@ -60,8 +60,9 @@ func (h *Handler) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	// Load the integration to get the webhook secret.
 	integration, err := h.svc.GitIntegrations.GetByID(r.Context(), integrationID)
 	if err != nil {
-		// Return 200 so GitHub doesn't keep retrying for stale integration IDs.
-		w.WriteHeader(http.StatusOK)
+		// As a wrong signature: anyone can call this, and what ids exist is
+		// not theirs to learn.
+		http.Error(w, "invalid signature", http.StatusUnauthorized)
 		return
 	}
 

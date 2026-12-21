@@ -80,6 +80,19 @@ func (h *Handler) wsUserFromTicket(w http.ResponseWriter, r *http.Request) (uuid
 		http.Error(w, "invalid or expired ticket", http.StatusUnauthorized)
 		return uuid.Nil, false
 	}
+	// Membership first: to someone of another organization, a 404 for an id
+	// that is not there would tell which ids are.
+	orgID, err := uuid.Parse(chi.URLParam(r, "orgId"))
+	if err == nil {
+		_, err = h.svc.Orgs.MemberRole(r.Context(), orgID, userID)
+	}
+	if err != nil {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return uuid.Nil, false
+	}
+	if h.refusePath(w, r) {
+		return uuid.Nil, false
+	}
 	return userID, true
 }
 

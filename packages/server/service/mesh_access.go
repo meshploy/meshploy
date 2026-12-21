@@ -445,6 +445,12 @@ func (s *MeshAccessService) SetReach(ctx context.Context, orgID, userID uuid.UUI
 	default:
 		return ErrReachResource
 	}
+	if err := memberScope.inOrg(ctx, s.db, orgID, &userID, "member"); err != nil {
+		return err
+	}
+	if err := resourceInOrg(ctx, s.db, orgID, resourceType, resourceID); err != nil {
+		return err
+	}
 	row := db.MeshReach{OrganizationID: orgID, UserID: userID, ResourceType: resourceType, ResourceID: resourceID, Reach: reach}
 	row.ID = uuid.New()
 	return s.db.WithContext(ctx).Clauses(clause.OnConflict{

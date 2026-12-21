@@ -11,12 +11,10 @@ import (
 
 	"github.com/google/uuid"
 	meshdb "github.com/meshploy/packages/db"
+	"github.com/meshploy/packages/server/internal/testpg"
 	appk8s "github.com/meshploy/packages/server/k8s"
 	"github.com/meshploy/packages/server/service"
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -47,35 +45,15 @@ func TestMain(m *testing.M) {
 		return
 	}
 
-	ctr, err := tcpostgres.Run(ctx,
-		"postgres:16-alpine",
-		tcpostgres.WithDatabase("meshploy_test"),
-		tcpostgres.WithUsername("test"),
-		tcpostgres.WithPassword("test"),
-		tcpostgres.WithSQLDriver("pgx"),
-		// Its data in memory: no volume is made, so a run that is killed or
-		// times out leaves nothing behind, and the tests run faster.
-		testcontainers.WithTmpfs(map[string]string{"/var/lib/postgresql/data": "rw"}),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-		),
-	)
+	dsn, stop, err := testpg.Start(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "testcontainers: %v — set DATABASE_URL to use a local Postgres instead\n", err)
-		os.Exit(1)
-	}
-	// Terminated explicitly rather than deferred: os.Exit skips deferred calls,
-	// so a defer here left one Postgres container running after every run.
-	dsn, err := ctr.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "connection string: %v\n", err)
-		_ = ctr.Terminate(ctx)
 		os.Exit(1)
 	}
 	pgDSN = dsn
 
 	code := m.Run()
-	_ = ctr.Terminate(ctx)
+	stop()
 	os.Exit(code)
 }
 

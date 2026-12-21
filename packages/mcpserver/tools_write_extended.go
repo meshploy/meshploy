@@ -44,7 +44,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 		mcp.NewTool("invite_member",
 			mcp.WithDescription("Invite a person to the organization by email address. emailed in the answer says whether the invitation was emailed to them, which takes the organization's email settings (SMTP). When it is false, tell the user to copy the invitation's link from the console's Users page and send it themselves."),
 			mcp.WithString("email", mcp.Required(), mcp.Description("Email address of the person to invite")),
-			mcp.WithString("role", mcp.Required(), mcp.Description("Role to assign: admin or member"),
+			mcp.WithString("role", mcp.Required(), mcp.Description("Role to assign: admin or member. Only a person invites an admin, not an agent"),
 				mcp.Enum("admin", "member")),
 		),
 		s.handleInviteMember,
@@ -54,7 +54,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 		mcp.NewTool("update_member_role",
 			mcp.WithDescription("DESTRUCTIVE — change a member's role. Confirm with user before calling."),
 			mcp.WithString("user_id", mcp.Required(), mcp.Description("User ID from list_org_members")),
-			mcp.WithString("role", mcp.Required(), mcp.Description("New role: admin or member"),
+			mcp.WithString("role", mcp.Required(), mcp.Description("New role: admin or member. Only a person makes someone admin, not an agent"),
 				mcp.Enum("admin", "member")),
 		),
 		s.handleUpdateMemberRole,
@@ -72,7 +72,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("grant_permission",
-			mcp.WithDescription("Grant a member explicit access to a specific resource."),
+			mcp.WithDescription("Grant a member explicit access to a specific resource. An agent cannot grant another agent access: only a person can."),
 			mcp.WithString("user_id", mcp.Required(), mcp.Description("User ID")),
 			mcp.WithString("resource_type", mcp.Required(), mcp.Description("Resource type"),
 				mcp.Enum("project", "service", "stack", "job")),

@@ -15,6 +15,8 @@ Claude on the web connects from the internet, so the console has to be reachable
 
 An **agent** is a member of your workspace that is not a person: an AI assistant, a CI job, a script. It is added like a member and granted access the same way, per project or per resource, so it can do exactly what it was given and nothing more. It signs in with a **token** instead of a password.
 
+An agent hands out no lasting power: only a person makes someone admin (a person or an agent), gives an admin agent a key, or grants an agent access, and from the console or the CLI, not through an assistant connected over MCP. A key that leaks cannot make an admin, or an agent with access, that outlives it.
+
 ## Tokens {#tokens}
 
 An agent's key (its token) starts with `magt-` and is shown **once**, when it is made. Keep it like a password. Keys can be rotated, which replaces the old one, or revoked. They are listed on the **Connectors** page, under Keys, for owners and admins. A key suits CI, scripts and MCP clients that take a pasted token; a client that signs in needs none.

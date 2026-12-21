@@ -10,7 +10,9 @@ import (
 
 // The edge fallback: where the proxy sends hostnames it has no route for while
 // a migration serves them from the old platform's edge. Set and cleared by the
-// migration; read by the console. Admin only - it decides where traffic goes.
+// migration, which runs as an agent of the server's organization. It decides
+// where traffic goes for every organization, so only that organization's
+// admins and agents read or move it.
 
 type EdgeFallbackOutput struct {
 	Body *db.EdgeFallback
@@ -35,7 +37,7 @@ func (h *Handler) registerEdgeFallbackRoutes(api huma.API) {
 	}, func(ctx context.Context, in *struct {
 		OrgID string `path:"orgId"`
 	}) (*EdgeFallbackOutput, error) {
-		if _, _, _, err := h.checkOrgMemberAccess(ctx, in.OrgID, ""); err != nil {
+		if err := h.requireServerAdmin(ctx, in.OrgID); err != nil {
 			return nil, err
 		}
 		f, err := h.svc.EdgeFallback.Get(ctx)
@@ -53,7 +55,7 @@ func (h *Handler) registerEdgeFallbackRoutes(api huma.API) {
 		Tags:        []string{"System"},
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, func(ctx context.Context, in *SetEdgeFallbackInput) (*EdgeFallbackOutput, error) {
-		if _, _, _, err := h.checkOrgAdminAccess(ctx, in.OrgID, ""); err != nil {
+		if err := h.requireServerAdmin(ctx, in.OrgID); err != nil {
 			return nil, err
 		}
 		f, err := h.svc.EdgeFallback.Set(ctx, in.Body.Upstream, in.Body.Hostnames)
@@ -74,9 +76,25 @@ func (h *Handler) registerEdgeFallbackRoutes(api huma.API) {
 	}, func(ctx context.Context, in *struct {
 		OrgID string `path:"orgId"`
 	}) (*struct{}, error) {
-		if _, _, _, err := h.checkOrgAdminAccess(ctx, in.OrgID, ""); err != nil {
+		if err := h.requireServerAdmin(ctx, in.OrgID); err != nil {
 			return nil, err
 		}
 		return nil, h.svc.EdgeFallback.Clear(ctx)
 	})
+}
+
+// requireServerAdmin refuses all but an admin, a person or an agent, of the
+// server's own organization, the first: what the edge fallback decides is
+// every organization's.
+func (h *Handler) requireServerAdmin(ctx context.Context, orgIDStr string) error {
+	_, orgID, _, err := h.checkOrgAdminAccess(ctx, orgIDStr, "")
+	if err != nil {
+		return err
+	}
+	if first, err := h.svc.System.IsServerOrganization(ctx, orgID); err != nil {
+		return err
+	} else if !first {
+		return huma.Error403Forbidden("only the server's organization moves the edge fallback")
+	}
+	return nil
 }

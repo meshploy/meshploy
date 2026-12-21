@@ -77,7 +77,7 @@ func TestNothingIsPlacedOnAnotherOrganizationsNode(t *testing.T) {
 		t.Helper()
 		var se huma.StatusError
 		if assert.True(t, errors.As(err, &se), "%s: %v", what, err) {
-			assert.Equal(t, http.StatusBadRequest, se.GetStatus(), what)
+			assert.Equal(t, http.StatusNotFound, se.GetStatus(), what)
 			assert.Contains(t, se.Error(), "no such node in this organization", what)
 		}
 	}

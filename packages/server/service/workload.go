@@ -259,6 +259,11 @@ func (s *WorkloadService) Create(ctx context.Context, projectID uuid.UUID, in Cr
 	if err := builderPinnable(ctx, s.db, s.k8s, projectID, in.BuilderNode); err != nil {
 		return nil, err
 	}
+	for _, registry := range []*uuid.UUID{in.RegistryIntegrationID, in.PullRegistryIntegrationID} {
+		if err := registryScope.inOrg(ctx, s.db, proj.OrganizationID, registry, "registry integration"); err != nil {
+			return nil, err
+		}
+	}
 	if in.Type == db.ServiceTypeDatabase {
 		return s.createDatabase(ctx, projectID, in)
 	}
@@ -955,6 +960,9 @@ func (s *WorkloadService) Update(ctx context.Context, serviceID uuid.UUID, in Up
 		updates["env_vars"] = db.EncryptedString(*in.EnvVars)
 	}
 	if in.UpdatePullRegistry {
+		if err := registryScope.inOrg(ctx, s.db, before.Project.OrganizationID, in.PullRegistryIntegrationID, "registry integration"); err != nil {
+			return nil, err
+		}
 		updates["pull_registry_integration_id"] = in.PullRegistryIntegrationID // nil → NULL, uuid → set
 	}
 
@@ -1261,9 +1269,17 @@ func (s *WorkloadService) UpsertBuildConfig(ctx context.Context, serviceID uuid.
 	if in.BuildCommand != nil {
 		bc.BuildCommand = strings.TrimSpace(*in.BuildCommand)
 	}
+	// Read once for what is checked against its project or organization.
+	var svc db.Service
+	if err := s.db.WithContext(ctx).Preload("Project").First(&svc, "id = ?", serviceID).Error; err != nil {
+		return nil, err
+	}
 	if in.ClearRegistry {
 		bc.RegistryIntegrationID = nil
 	} else if in.RegistryIntegrationID != nil {
+		if err := registryScope.inOrg(ctx, s.db, svc.Project.OrganizationID, in.RegistryIntegrationID, "registry integration"); err != nil {
+			return nil, err
+		}
 		bc.RegistryIntegrationID = in.RegistryIntegrationID
 	}
 	if in.BuildEnvVars != nil {
@@ -1273,10 +1289,6 @@ func (s *WorkloadService) UpsertBuildConfig(ctx context.Context, serviceID uuid.
 		bc.BuildArgs = db.EnvVarsMap(*in.BuildArgs)
 	}
 	if in.BuilderNode != nil {
-		var svc db.Service
-		if err := s.db.WithContext(ctx).Select("project_id").First(&svc, "id = ?", serviceID).Error; err != nil {
-			return nil, err
-		}
 		if err := builderPinnable(ctx, s.db, s.k8s, svc.ProjectID, *in.BuilderNode); err != nil {
 			return nil, err
 		}
