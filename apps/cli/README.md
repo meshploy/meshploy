@@ -48,7 +48,7 @@ Log in once, then link the directories you work in to a project.
 meshploy auth login
 ```
 
-Prints a link and a code. Open the link in any browser (it need not be on this machine: over SSH, use your laptop's), sign in there with two-factor if you use it, check the code matches what the terminal shows, and approve. The CLI is then logged in as you, with your permissions, until you log it out or it goes 90 days unused. Your password is never typed into the terminal. Saved to `~/.meshploy/config.json`; the org ID is resolved automatically, so no `--org` flag is needed on later commands.
+Prints a link and a code. Open the link in any browser (it need not be on this machine: over SSH, use your laptop's), sign in there with two-factor if you use it, check the code matches what the terminal shows, and approve. The CLI is then logged in as you, with your permissions, until you log it out or it goes 90 days unused. Your password is never typed into the terminal. Saved to `~/.meshploy/config.json` with the organisation, so no `--org` flag is needed on later commands.
 
 The server is found, in this order, from `--url`, the gateway's `/opt/meshploy/.env` (readable by root), a worker's `/etc/meshploy/node.conf`, or the last login, and otherwise the CLI asks for your domain. When it did not come from `--url` or the prompt, the CLI says which server it chose, so someone with two servers does not approve on the wrong one. `--url` takes a domain (`example.com`) or a console, Apps or API address.
 
@@ -56,11 +56,12 @@ Every CLI signed in as you is listed in the console under **Account → CLI sess
 
 | Command | Description |
 |---|---|
-| `auth login [--url <domain>]` | Log in by approving in a browser |
+| `auth login [--url <domain>]` | Log in by approving in a browser. Without `--url` (or `--api-url`), the server `MESHPLOY_URL` names |
 | `auth login --password` | Log in by typing email, password and two-factor code here, for a machine that cannot reach a browser. Saves the console's 24-hour session |
 | `auth login --no-browser` | Print the link without trying to open a browser |
-| `auth logout` | Log this CLI out on the server and remove saved credentials |
-| `auth whoami` | Print the saved API URL and token preview |
+| `auth login --org <slug\|id>` | The organisation to act on, when you belong to several (or set `MESHPLOY_ORG`). With none named, the CLI takes the first and says so. One you do not belong to is refused. A login that fails here or cannot be saved is ended on the server too |
+| `auth logout` | End this login on the server, a password login's session too, and remove saved credentials |
+| `auth whoami` | Print the server, token preview and organisation commands use, the environment's included |
 
 With `--password`, an account with two-factor is asked for its 6-digit code after the password; a recovery code works instead if you have lost your authenticator app.
 
@@ -74,7 +75,7 @@ meshploy link myproject     # writes .meshploy in the current directory
 meshploy link --unlink      # removes it
 ```
 
-After that, all commands in that directory pick up the project automatically.
+A level is linked by its slug (`meshploy link shop-staging`). After that, all commands in that directory pick up the project automatically.
 
 ---
 
@@ -331,13 +332,13 @@ For `install`, `uninstall` and `status`, which act on the machine you run them o
 
 ## Projects and workloads
 
-These act on a project: pass it with `-p` (or `--project`), or [link the directory](#meshploy-link) once.
+These act on a project, or on one of its environment levels: pass its slug or ID with `-p` (or `--project`), as in `-p shop-staging` for the staging level of `shop`, or [link the directory](#meshploy-link) once.
 
 ### `meshploy project`
 
 | Command | Description |
 |---|---|
-| `project list` | List all projects in the org |
+| `project list` | List all projects in the org, each followed by its environment levels, with their slugs |
 | `project create <name>` | Create a new project |
 | `project delete <name\|id>` | Delete a project |
 
@@ -350,7 +351,7 @@ meshploy deploy ./my-app                 # the service is the folder's name, mad
 meshploy deploy . --service api --port 8080
 ```
 
-Packs a folder on this machine, uploads it as a service's source, deploys it and follows the deployment until it succeeds or fails. Never sent: `.git`, installed dependencies (`node_modules`, `.venv`), `.env` files (an `.env.example` is kept), what the folder's `.meshployignore` names, and what each `.gitignore` in it names for its own folder; up to 100 MB packed. The same files pack to the same archive, so sending an unchanged folder stores nothing new. `--upload-only` stores it without deploying, `--no-wait` returns once the deploy has started, and `--port` is the port a service made now listens on (3000).
+Packs a folder on this machine, uploads it as a service's source, deploys it and follows the deployment until it succeeds or fails, waiting about two minutes for a server that stops answering; a refusal (401, 403, 404) ends it at once. Never sent: `.git`, installed dependencies (`node_modules`, `.venv`), `.env` files (an `.env.example` is kept), what the folder's `.meshployignore` names, and what each `.gitignore` in it names for its own folder; up to 100 MB packed. The same files pack to the same archive, so sending an unchanged folder stores nothing new. `--upload-only` stores it without deploying, `--no-wait` returns once the deploy has started, and `--port` is the port a service made now listens on (3000).
 
 ---
 
@@ -364,7 +365,7 @@ All service commands accept `-p <project>` or use the linked project from `.mesh
 |---|---|
 | `service list` | List services in the project |
 | `service create` | Interactive wizard — generates a `meshploy.toml` manifest |
-| `service deploy <name\|id>` | Trigger a new deployment |
+| `service deploy <name\|id>` | Trigger a new deployment. `--wait` follows it to its end and fails if it does, for CI, waiting about two minutes for a server that stops answering; a refusal (401, 403, 404) ends it at once |
 | `service start <name\|id>` | Start a stopped service |
 | `service stop <name\|id>` | Stop a running service |
 | `service logs <name\|id>` | Stream live container logs |
@@ -422,7 +423,7 @@ Each compose service becomes a Meshploy service, read the way compose reads it:
 |---|---|
 | `-f, --file` | Path to the compose manifest (required) |
 | `--name` | Stack name (default: the manifest file's base name) |
-| `--project` | Project name or ID |
+| `--project` | Project or level, by ID or slug |
 | `--env-file` | File of `KEY=VALUE` lines the manifest interpolates as `${KEY}` |
 | `--no-deploy` | Update the records without rolling anything out |
 
@@ -581,7 +582,7 @@ On the gateway, run it before [`server-upgrade`](#meshploy-server-upgrade), whic
 meshploy mcp
 ```
 
-Starts an MCP (Model Context Protocol) server over stdio, exposing Meshploy operations as tools for Claude Code or any MCP-compatible agent. It uses the credentials saved by `meshploy auth login` and acts as that user.
+Starts an MCP (Model Context Protocol) server over stdio, exposing Meshploy operations as tools for Claude Code or any MCP-compatible agent. It uses the credentials saved by `meshploy auth login`, or the [environment's](#in-ci), and acts as that user or agent.
 
 Deploying an app is one call: `apply_manifest` takes the compose, the values it interpolates as `${NAME}` and the contents of the files its `configs:` name. `list_templates`, `get_template` and `deploy_template` do the same from the one-click catalog, and `create_stack` can point a stack at a git repository for `sync_stack` to reconcile. Variables and prompt values are write-only: no tool reads them back, so a password an agent sets does not return through a transcript.
 
@@ -616,7 +617,37 @@ Credentials are stored at `~/.meshploy/config.json` (mode `0600`):
 }
 ```
 
-Run `meshploy auth logout` or delete the file to clear credentials. The `--api-url` flag on any command overrides the saved value without modifying the file.
+Run `meshploy auth logout` or delete the file to clear credentials. The `--api-url` flag on any command names another server without modifying the file; the saved login is never sent to it, so it needs `MESHPLOY_TOKEN` too.
+
+### In CI
+
+The environment takes the place of the file. `MESHPLOY_TOKEN` alone replaces the saved login and keeps its address. A saved login is never sent to a `MESHPLOY_URL` other than its own server: the command is refused unless `MESHPLOY_TOKEN` is set too.
+
+| Variable | Description |
+|---|---|
+| `MESHPLOY_URL` | The API's full address, with `https://`: `https://api.<your-domain>`. A bare domain is refused |
+| `MESHPLOY_TOKEN` | An agent's key (`magt-`) or a CLI token (`mcli-`). Set, it is used even empty, so a missing secret fails rather than act as the saved login. A node's registration token (`mreg-`, `mprov-`), which its install keeps under the same name, is ignored |
+| `MESHPLOY_ORG` | The organisation to act on, by id or slug. Needed only with a `MESHPLOY_TOKEN` that belongs to several: the CLI then lists them and stops rather than pick one. An agent belongs to one |
+
+An agent is a service account, no AI needed: make one on the console's **Connectors** page, under **Keys**, and grant it **view** and **deploy** on the project, which covers all its levels, production included.
+
+```yaml
+# .github/workflows/deploy.yml
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      MESHPLOY_URL: https://api.example.com
+      MESHPLOY_TOKEN: ${{ secrets.MESHPLOY_TOKEN }}
+    steps:
+      - run: sudo bash -c "$(curl -fsSL https://meshploy.com/install.sh)" _ --cli-only
+      - run: meshploy service deploy api --project shop-staging --wait
+```
+
+`--project` takes a project's slug, or a level's: `shop-staging` is the staging level of `shop`. So do `link` and the MCP tools `deploy_folder`, `share_app`, `get_resource`, `get_sandbox` and `set_sandbox`. `project delete` takes a project only. If the service already deploys on every push, turn its auto-deploy off, or each push deploys twice.
 
 ---
 

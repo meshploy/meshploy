@@ -278,7 +278,7 @@ var jobRunsDeleteCmd = &cobra.Command{
 }
 
 func init() {
-	jobCmd.PersistentFlags().StringVarP(&jobProject, "project", "p", "", "Project ID or slug")
+	jobCmd.PersistentFlags().StringVarP(&jobProject, "project", "p", "", "Project or level, by ID or slug")
 
 	jobCreateCmd.Flags().StringP("image", "i", "", "Container image (required)")
 	jobCreateCmd.Flags().StringP("command", "c", "", "Command to run (overrides image CMD)")

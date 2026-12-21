@@ -9,7 +9,7 @@ Meshploy's remote MCP endpoint lets a compatible client operate as a dedicated a
 
 | Connection | Identity | Configuration |
 | --- | --- | --- |
-| Local `meshploy mcp` | Your logged-in CLI user | Client launches the CLI over stdio. |
+| Local `meshploy mcp` | Your logged-in CLI user, or the agent whose key is in `MESHPLOY_TOKEN` | Client launches the CLI over stdio. |
 | Remote `/mcp` | Agent authenticated with a `magt-` token | Client connects over HTTP with bearer authentication. |
 
 Remote MCP omits operator-only tools, including node registration, system backups, member management, and raw database queries. Resource permissions still apply to the tools that are available.
@@ -88,4 +88,4 @@ After authenticating the CLI, a stdio-capable client can launch:
 }
 ```
 
-This runs as your user. Use remote MCP with a member agent when you need a distinct permission boundary. See the [CLI reference](/cli/reference/) for authentication and command details.
+This runs as your user. For a distinct permission boundary, use remote MCP with a member agent, or give the CLI that agent's key: set `MESHPLOY_URL` to `https://api.<your-domain>` and `MESHPLOY_TOKEN` to the key in the client's environment. See the [CLI reference](/cli/reference/) for authentication and command details.

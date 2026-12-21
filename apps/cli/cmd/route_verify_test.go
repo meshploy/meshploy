@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -51,14 +50,9 @@ func verifyAPI(t *testing.T, route map[string]any, found *bool) {
 
 func runVerify(t *testing.T, ref string) (string, error) {
 	t.Helper()
-	r, w, _ := os.Pipe()
-	saved := os.Stdout
-	os.Stdout = w
-	err := routeVerifyCmd.RunE(routeVerifyCmd, []string{ref})
-	os.Stdout = saved
-	w.Close()
-	out, _ := io.ReadAll(r)
-	return string(out), err
+	var err error
+	out := stdoutOf(t, func() error { err = routeVerifyCmd.RunE(routeVerifyCmd, []string{ref}); return nil })
+	return out, err
 }
 
 func customRoute() map[string]any {

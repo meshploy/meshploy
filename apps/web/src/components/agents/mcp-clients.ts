@@ -1,5 +1,6 @@
 /**
- * Per-client connection guides for the remote MCP endpoint.
+ * Per-client connection guides for the remote MCP endpoint, and for a CI that
+ * talks to the server itself through the CLI (`server: true`).
  *
  * Agent platforms do not agree on where MCP servers are configured or what the
  * file looks like, so a bare URL leaves the reader to work it out. Each guide
@@ -10,6 +11,11 @@
 /** Stand-in for the agent token in every snippet. Never a real token. */
 export const MCP_TOKEN_PLACEHOLDER = "magt-your-token-here"
 
+/** Installs the CLI alone, from the edge channel for a server that is on it. */
+export function cliInstallCommand(edge: boolean) {
+  return `sudo bash -c "$(curl -fsSL https://meshploy.com/install.sh)" _ --cli-only${edge ? " --edge" : ""}`
+}
+
 export type McpClientId =
   | "claude-code"
   | "cursor"
@@ -17,6 +23,7 @@ export type McpClientId =
   | "codex"
   | "opencode"
   | "claude-web"
+  | "github-actions"
 
 export interface McpClientGuide {
   id: McpClientId
@@ -25,7 +32,11 @@ export interface McpClientGuide {
   file: string | null
   /** Rendered instead of a snippet when there is nothing to paste. */
   note?: string
-  snippet?: (url: string, token: string) => string
+  snippet?: (url: string, token: string, edge: boolean) => string
+  /** Said above the snippet instead of "swap the placeholder for a key". */
+  hint?: string
+  /** Talks to the server itself, not to its MCP endpoint. */
+  server?: boolean
 }
 
 export const MCP_CLIENT_GUIDES: readonly McpClientGuide[] = [
@@ -115,6 +126,28 @@ export const MCP_CLIENT_GUIDES: readonly McpClientGuide[] = [
     // Custom connectors sign in through the server (OAuth) and offer nowhere
     // to paste a token, so this guide says how to connect that way instead.
     note: "Claude connects by signing in, not with a key: in Claude, open Settings, then Connectors, add a custom connector with this address, and sign in. On the approval page an owner or admin can choose this agent; anyone can connect as themselves from the Connectors page.",
+  },
+  {
+    id: "github-actions",
+    name: "GitHub Actions (CI)",
+    file: ".github/workflows/deploy.yml",
+    server: true,
+    hint: "Save one of the agent's keys as the repository secret MESHPLOY_TOKEN, replace the service and project with yours, and grant the agent view and deploy on that project, which covers all its levels, production included. If the service already deploys on every push, turn auto-deploy off on it, or each push deploys twice. The CLI talks to the API, not MCP: no AI is involved.",
+    snippet: (url, _token, edge) =>
+      [
+        "on:",
+        "  push:",
+        "    branches: [main]",
+        "jobs:",
+        "  deploy:",
+        "    runs-on: ubuntu-latest",
+        "    env:",
+        `      MESHPLOY_URL: ${url}`,
+        "      MESHPLOY_TOKEN: ${{ secrets.MESHPLOY_TOKEN }}",
+        "    steps:",
+        `      - run: ${cliInstallCommand(edge)}`,
+        "      - run: meshploy service deploy api --project shop-staging --wait",
+      ].join("\n"),
   },
 ]
 

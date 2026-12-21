@@ -71,13 +71,23 @@ func (c *Client) authorize(req *http.Request) {
 	}
 }
 
+// StatusError is an answer of the API that refuses or fails a request. The
+// decoders here return it; a method that reads its own answer (DeleteNode,
+// UploadSource) gives a plain error of the same text.
+type StatusError struct {
+	Code int
+	Body string
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Code, e.Body) }
+
 func decode[T any](resp *http.Response) (T, error) {
 	defer resp.Body.Close()
 	var out T
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
 		var zero T
-		return zero, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(b))
+		return zero, &StatusError{resp.StatusCode, string(b)}
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		var zero T
@@ -90,7 +100,7 @@ func decodePtr[T any](resp *http.Response) (*T, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(b))
+		return nil, &StatusError{resp.StatusCode, string(b)}
 	}
 	var out T
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
@@ -107,7 +117,7 @@ func (c *Client) doNoContent(method, path string) error {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(b))
+		return &StatusError{resp.StatusCode, string(b)}
 	}
 	return nil
 }

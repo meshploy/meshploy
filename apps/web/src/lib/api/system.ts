@@ -256,7 +256,7 @@ export interface AgentCall {
 
 export const system = {
   /** The server's public addresses, for someone not signed in. */
-  loginInfo: () => apiFetch<{ headscale_url: string }>("/api/v1/system/login-info"),
+  loginInfo: () => apiFetch<{ api_url: string; headscale_url: string }>("/api/v1/system/login-info"),
 
   versionInfo: (token: string) =>
     apiFetch<VersionInfo>("/api/v1/system/version", {}, token),

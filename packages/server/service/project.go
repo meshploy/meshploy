@@ -42,7 +42,7 @@ type ProjectWithCounts struct {
 	Levels []LevelSummary `json:"levels,omitempty"`
 	// Limited is a member with no grant on the project who was granted things
 	// inside it: the counts are of those alone, and the project's own views
-	// (its levels, map, board, settings) are not theirs.
+	// (its map, board, settings) are not theirs.
 	Limited bool `json:"limited,omitempty"`
 	// Can is what the caller may do to the project itself, on a single
 	// project's read, so its pages offer only what will be allowed.
@@ -54,6 +54,7 @@ type LevelSummary struct {
 	ProjectID uuid.UUID `json:"project_id"`
 	Name      string    `json:"name"`
 	Level     int       `json:"level"`
+	Namespace string    `json:"namespace"`
 }
 
 // ProjectListOptions narrows and orders a project list.
@@ -177,13 +178,13 @@ func (s *ProjectService) ListWithCounts(ctx context.Context, orgID uuid.UUID, op
 	}
 
 	var children []db.Project
-	if err := s.db.WithContext(ctx).Select("id", "parent_project_id", "env_name", "env_level").
+	if err := s.db.WithContext(ctx).Select("id", "parent_project_id", "env_name", "env_level", "slug").
 		Where("parent_project_id IN ?", projectIDs).Order("env_level").Find(&children).Error; err != nil {
 		return nil, err
 	}
 	levels := map[uuid.UUID][]LevelSummary{}
 	for _, c := range children {
-		levels[*c.ParentProjectID] = append(levels[*c.ParentProjectID], LevelSummary{ProjectID: c.ID, Name: c.EnvName, Level: c.EnvLevel})
+		levels[*c.ParentProjectID] = append(levels[*c.ParentProjectID], LevelSummary{ProjectID: c.ID, Name: c.EnvName, Level: c.EnvLevel, Namespace: c.Slug})
 	}
 
 	result := make([]ProjectWithCounts, len(projects))

@@ -72,7 +72,7 @@ Connect it in one of three ways:
   }
   ```
 
-- **With a key, as its own identity.** For CI, scripts and clients that take a pasted token: create a key under **Connectors** in the console, grant it the projects it may touch, and point your client at your gateway's `https://console.<your-domain>/mcp` with the agent's key. The console shows the configuration for each client.
+- **With a key, as its own identity.** For CI, scripts and clients that take a pasted token: create a key under **Connectors** in the console, grant it the projects it may touch, and point your client at your gateway's `https://console.<your-domain>/mcp` with the agent's key. The console shows the configuration for each client. A CI job that only deploys needs no MCP: it runs [the CLI with that key](./apps/cli/README.md#in-ci).
 
 Meshploy is self-hosted, so the agent talks to your own gateway: [install one](#self-hosting) first. See [Connect an agent](https://docs.meshploy.com/guides/scoped-agent-access/) for identities and permissions, and the [CLI reference](./apps/cli/README.md#meshploy-mcp) for the tools.
 

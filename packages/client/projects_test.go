@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/meshploy/packages/client"
@@ -116,5 +117,79 @@ func TestCreateRouteWithAnAddressTarget(t *testing.T) {
 	target := got["targets"].([]any)[0].(map[string]any)
 	if target["target_ip"] != "127.0.0.1" || target["port"] != float64(8443) || target["target_tls"] != true {
 		t.Errorf("target = %v", target)
+	}
+}
+
+// A level is named by its slug as a project is ("shop-staging"), though the
+// projects list holds projects only: a CI deploys to staging by that name.
+func TestALevelIsFoundByItsSlug(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/orgs/org/projects":
+			_ = json.NewEncoder(w).Encode([]map[string]string{{"id": "p-shop", "name": "shop", "slug": "shop"}})
+		case "/api/v1/orgs/org/projects/p-shop/environments":
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"project_id": "p-shop", "name": "production", "namespace": "shop", "production": true},
+				{"project_id": "p-shop-staging", "name": "qa", "namespace": "shop-staging", "level": 1},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	c := client.New(srv.URL, "t")
+	p, err := c.GetProjectOrLevel("org", "shop-staging")
+	if err != nil || p.ID != "p-shop-staging" || p.Slug != "shop-staging" {
+		t.Fatalf("got %+v, %v; want the staging level", p, err)
+	}
+	// The error names the levels there are: a renamed one keeps its slug.
+	if _, err := c.GetProjectOrLevel("org", "shop-qa"); err == nil || err.Error() != `project "shop-qa" not found; the levels there: shop-staging (qa)` {
+		t.Errorf("a level by its new name: %v", err)
+	}
+	// What deletes or renames a project looks here: a level is none.
+	if p, err := c.GetProjectBySlugOrID("org", "shop-staging"); err == nil {
+		t.Errorf("a level was taken for a project: %+v", p)
+	}
+}
+
+// A name that is no project's asks for no project's levels, but those its
+// slug starts with: a CI with a typo costs one request, not one a project.
+func TestALevelIsLookedForOnlyUnderItsProject(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		if r.URL.Path == "/api/v1/orgs/org/projects" {
+			_ = json.NewEncoder(w).Encode([]map[string]string{{"id": "p-shop", "name": "shop", "slug": "shop"}, {"id": "p-blog", "name": "blog", "slug": "blog"}})
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{})
+	}))
+	defer srv.Close()
+
+	c := client.New(srv.URL, "t")
+	_, _ = c.GetProjectOrLevel("org", "shop-staging")
+	if want := []string{"/api/v1/orgs/org/projects", "/api/v1/orgs/org/projects/p-shop/environments"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %v, want %v", asked, want)
+	}
+}
+
+// A project whose levels are closed to the caller does not stop the search:
+// the level is looked for under the next one its name starts with.
+func TestAProjectClosedToTheCallerIsSkipped(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/orgs/org/projects":
+			_ = json.NewEncoder(w).Encode([]map[string]string{{"id": "p-a", "slug": "shop"}, {"id": "p-b", "slug": "shop-eu"}})
+		case "/api/v1/orgs/org/projects/p-a/environments":
+			http.Error(w, `{"title":"Forbidden"}`, http.StatusForbidden)
+		case "/api/v1/orgs/org/projects/p-b/environments":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"project_id": "p-b-staging", "name": "staging", "namespace": "shop-eu-staging"}})
+		}
+	}))
+	defer srv.Close()
+	p, err := client.New(srv.URL, "t").GetProjectOrLevel("org", "shop-eu-staging")
+	if err != nil || p.ID != "p-b-staging" {
+		t.Fatalf("got %+v, %v; want the level under the project it may read", p, err)
 	}
 }

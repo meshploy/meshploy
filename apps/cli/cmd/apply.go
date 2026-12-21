@@ -161,7 +161,7 @@ func printApplyResult(r *client.ApplyResult) {
 
 func init() {
 	applyCmd.Flags().StringVarP(&applyFile, "file", "f", "", "Path to the compose manifest (required)")
-	applyCmd.Flags().StringVar(&applyProject, "project", "", "Project name or ID")
+	applyCmd.Flags().StringVar(&applyProject, "project", "", "Project or level, by ID or slug")
 	applyCmd.Flags().StringVar(&applyName, "name", "", "Stack name (default: manifest file base name)")
 	applyCmd.Flags().StringVar(&applyEnvFile, "env-file", "", "File of KEY=VALUE lines the manifest interpolates as ${KEY}")
 	applyCmd.Flags().BoolVar(&applyNoDeploy, "no-deploy", false, "Update the records without rolling anything out")

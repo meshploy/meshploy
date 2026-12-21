@@ -56,6 +56,9 @@ var serviceDeployCmd = &cobra.Command{
 			return err
 		}
 		fmt.Printf("✔  Deployment triggered: %s (status: %s)\n", d.ID, d.Status)
+		if wait, _ := cmd.Flags().GetBool("wait"); wait {
+			return followDeployment(c, pid, svc.ID, d.ID)
+		}
 		return nil
 	},
 }
@@ -576,7 +579,7 @@ func printBuildConfig(bc *client.BuildConfig) {
 }
 
 func init() {
-	serviceCmd.PersistentFlags().StringVarP(&serviceProject, "project", "p", "", "Project ID or slug")
+	serviceCmd.PersistentFlags().StringVarP(&serviceProject, "project", "p", "", "Project or level, by ID or slug")
 
 	serviceDeleteCmd.Flags().BoolP("yes", "y", false, "Skip confirmation")
 	serviceLogsCmd.Flags().IntVar(&logsTail, "tail", 0, "Number of recent lines to show (0 = server default of 200)")
@@ -599,6 +602,7 @@ func init() {
 	serviceBuildEnvSetCmd.Flags().StringP("file", "f", "", "Replace the entire build .env block from a file")
 	serviceBuildEnvCmd.AddCommand(serviceBuildEnvGetCmd, serviceBuildEnvSetCmd)
 
+	serviceDeployCmd.Flags().Bool("wait", false, "Follow the deployment to its end, and fail if it does")
 	serviceCmd.AddCommand(
 		serviceListCmd, serviceDeployCmd, serviceStartCmd, serviceStopCmd,
 		serviceLogsCmd, serviceDeleteCmd,
@@ -618,7 +622,7 @@ func resolveProjectID(flagVal string) string {
 	}
 	// Otherwise resolve slug → ID.
 	c := apiClient()
-	proj, err := c.GetProjectBySlugOrID(orgID(), ref)
+	proj, err := c.GetProjectOrLevel(orgID(), ref)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)

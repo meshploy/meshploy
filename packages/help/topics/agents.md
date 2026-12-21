@@ -21,12 +21,35 @@ An agent hands out no lasting power: only a person makes someone admin (a person
 
 An agent's key (its token) starts with `magt-` and is shown **once**, when it is made. Keep it like a password. Keys can be rotated, which replaces the old one, or revoked. They are listed on the **Connectors** page, under Keys, for owners and admins. A key suits CI, scripts and MCP clients that take a pasted token; a client that signs in needs none.
 
+## Deploying from CI {#ci}
+
+A CI job uses the CLI with an agent's key; no AI is involved. Create a key for a **member** agent, grant the agent **view** and **deploy** on the project, which covers all its levels, production included, and save the key as a secret of the repository. With GitHub Actions, in `.github/workflows/deploy.yml`:
+
+```yaml
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      MESHPLOY_URL: https://api.example.com
+      MESHPLOY_TOKEN: ${{ secrets.MESHPLOY_TOKEN }}
+    steps:
+      - run: sudo bash -c "$(curl -fsSL https://meshploy.com/install.sh)" _ --cli-only
+      - run: meshploy service deploy api --project shop-staging --wait
+```
+
+The agent's page gives it with your address filled in: under **Connect**, choose **GitHub Actions (CI)**. The **Address** there is then the API's, not the MCP address. If the service already deploys on every push, turn its auto-deploy off, or each push deploys twice.
+
+`--project` takes a project's slug, or a level's, which is the project's followed by the name the level was created with: `shop-staging` is the staging level of `shop`. `--wait` follows the deployment to its end, so the job fails when the deployment does.
+
 ## MCP {#mcp}
 
 Meshploy speaks **MCP**, the protocol AI assistants use to call tools. An assistant with an agent's token can list and deploy services, read logs, check the environments board, and more, limited to what that agent was granted.
 
 - **Remote**: the gateway serves MCP at `/mcp`. An assistant signs in to it, or uses an agent's key.
-- **Local**: `meshploy mcp` runs the same tools on your machine, as the CLI's login.
+- **Local**: `meshploy mcp` runs the same tools on your machine, as the CLI's login, or as the agent whose key is in `MESHPLOY_TOKEN`.
 
 Tools that belong to an operator, such as node tokens, system backups and querying databases directly, are left out of the remote server.
 

@@ -2,9 +2,11 @@ package cmd
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -81,7 +83,7 @@ func runLogin(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	return saveLogin(api, token)
+	return saveLogin(api, token, loginOrg(cmd))
 }
 
 // findLoginServer settles the server in the terminal, before any browser:
@@ -89,7 +91,7 @@ func runLogin(cmd *cobra.Command, _ []string) error {
 func findLoginServer(cmd *cobra.Command, sc *bufio.Scanner) (loginServer, error) {
 	typed, _ := cmd.Flags().GetString("url")
 	if typed == "" {
-		typed = cfgAPIURL // the older --api-url, still accepted
+		typed = cmp.Or(cfgAPIURL, os.Getenv("MESHPLOY_URL")) // --api-url is the older flag, still accepted
 	}
 	if typed != "" {
 		return reachServer(typed, "")
@@ -279,21 +281,66 @@ func passwordLogin(cmd *cobra.Command, sc *bufio.Scanner, apiURL string) error {
 			return fmt.Errorf("2FA verification failed: %w", err)
 		}
 	}
-	return saveLogin(apiURL, token)
+	return saveLogin(apiURL, token, loginOrg(cmd))
 }
 
-// saveLogin keeps the server and the credential, with the organisation this
-// install serves.
-func saveLogin(apiURL, token string) error {
+// loginOrg is the organisation a login names: --org, else MESHPLOY_ORG.
+func loginOrg(cmd *cobra.Command) string {
+	org, _ := cmd.Flags().GetString("org")
+	return cmp.Or(org, os.Getenv("MESHPLOY_ORG"))
+}
+
+// endLogin ends the login c holds on the server, and says when it could not.
+// One the server no longer knows has ended already.
+func endLogin(c *client.Client) {
+	var status *client.StatusError
+	if err := c.Logout(); err != nil && !(errors.As(err, &status) && status.Code == http.StatusUnauthorized) {
+		fmt.Fprintf(os.Stderr, "warning: the server did not end this login (%v); it lapses on its own: 90 days unused, or 24 hours for a password login\n", err)
+	}
+}
+
+// warnEnvToken says that logging in or out changes nothing for the commands
+// MESHPLOY_TOKEN speaks for.
+func warnEnvToken() {
+	if _, given := envToken(); given {
+		fmt.Fprintln(os.Stderr, "warning: MESHPLOY_TOKEN is set, and commands use it rather than a saved login")
+	}
+}
+
+// saveLogin keeps the server and the credential, with the organisation want
+// names (--org or MESHPLOY_ORG), or else the first the login belongs to. A
+// login not in the one named is not kept: it is revoked.
+func saveLogin(apiURL, token, want string) (err error) {
 	apiURL = strings.TrimRight(apiURL, "/")
-	orgs, err := client.New(apiURL, token).ListOrgs()
-	if err != nil || len(orgs) == 0 {
+	c := client.New(apiURL, token)
+	// A login not saved is ended on the server, not left working unseen.
+	defer func() {
+		if err != nil {
+			endLogin(c)
+		}
+	}()
+	orgs, err := c.ListOrgs()
+	if err != nil {
 		return fmt.Errorf("login succeeded but could not resolve org: %w", err)
 	}
-	if err := config.Save(&config.Config{APIURL: apiURL, Token: token, OrgID: orgs[0].ID}); err != nil {
+	if want == "" && len(orgs) > 1 {
+		want = orgs[0].ID
+		fmt.Printf("This login belongs to several organisations; another is chosen with meshploy auth login --org <slug>, or MESHPLOY_ORG=<slug> for one command.\n")
+	}
+	org, err := pickOrg(orgs, want)
+	if err != nil {
+		return err
+	}
+	if err := config.Save(&config.Config{APIURL: apiURL, Token: token, OrgID: org.ID}); err != nil {
 		return fmt.Errorf("save config: %w", err)
 	}
-	fmt.Printf("✔  Logged in to %s, organisation %s. Config saved to ~/.meshploy/config.json\n", displayHost(apiURL), orgs[0].Slug)
+	fmt.Printf("✔  Logged in to %s, organisation %s. Config saved to ~/.meshploy/config.json\n", displayHost(apiURL), org.Slug)
+	warnEnvToken()
+	// The commands compare addresses as they are written.
+	_, given := envToken()
+	if u := strings.TrimRight(os.Getenv("MESHPLOY_URL"), "/"); !given && u != "" && u != apiURL {
+		fmt.Fprintf(os.Stderr, "warning: MESHPLOY_URL names %s, and commands refuse this login there: unset it, or set MESHPLOY_URL=%s\n", u, apiURL)
+	}
 	return nil
 }
 
@@ -301,31 +348,28 @@ var logoutCmd = &cobra.Command{
 	Use:   "logout",
 	Short: "Log this CLI out and remove saved credentials",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// A browser login's token is revoked on the server too, so it stops
-		// working everywhere, not just here.
-		if saved, err := config.Load(); err == nil && strings.HasPrefix(saved.Token, "mcli-") {
-			if err := client.New(saved.APIURL, saved.Token).LogoutCLI(); err != nil {
-				fmt.Fprintf(os.Stderr, "warning: the server did not revoke this login (%v); it lapses after 90 days unused\n", err)
-			}
+		// The login ends on the server too, so it stops working everywhere,
+		// not just here.
+		if saved, err := config.Load(); err == nil && saved.Token != "" {
+			endLogin(client.New(saved.APIURL, saved.Token))
 		}
 		if err := config.Clear(); err != nil {
 			return err
 		}
 		fmt.Println("✔  Logged out.")
+		warnEnvToken()
 		return nil
 	},
 }
 
 var whoamiCmd = &cobra.Command{
 	Use:   "whoami",
-	Short: "Print the saved API URL and authentication status",
+	Short: "Print the server, token and organisation commands use",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		cfg, err := config.Load()
-		if err != nil || cfg.APIURL == "" {
-			fmt.Println("Not logged in. Run: meshploy auth login")
-			return nil
+		cfg := loadedCfg
+		if cfg.APIURL != "" {
+			fmt.Println("API URL:", cfg.APIURL)
 		}
-		fmt.Println("API URL:", cfg.APIURL)
 		if cfg.Token != "" {
 			preview := cfg.Token
 			if len(preview) > 12 {
@@ -333,12 +377,18 @@ var whoamiCmd = &cobra.Command{
 			}
 			fmt.Println("Token:  ", preview)
 		}
+		if err := checkLogin(); err != nil {
+			fmt.Println(err)
+			return nil
+		}
+		fmt.Println("Org:    ", cmp.Or(os.Getenv("MESHPLOY_ORG"), cfg.OrgID, "the token's only one, or else set MESHPLOY_ORG"))
 		return nil
 	},
 }
 
 func init() {
 	loginCmd.Flags().String("url", "", "The server: a domain, or a console, Apps or API address")
+	loginCmd.Flags().String("org", "", "The organisation to act on, by slug or id; without it, the first one (the CLI says which). Or set MESHPLOY_ORG")
 	loginCmd.Flags().Bool("password", false, "Type email, password and two-factor code here instead of approving in a browser")
 	loginCmd.Flags().Bool("no-browser", false, "Print the link without trying to open a browser")
 	loginCmd.Flags().StringP("email", "e", "", "Email address, with --password")

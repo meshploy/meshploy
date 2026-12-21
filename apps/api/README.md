@@ -260,7 +260,7 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/orgs/{orgId}/projects` | ✓ | List projects in an organization |
+| GET | `/orgs/{orgId}/projects` | ✓ | List projects in an organization, each with the levels below production the caller may open |
 | POST | `/orgs/{orgId}/projects` | ✓ | Create a project; `sandboxed` (optional) runs its apps and jobs on gVisor, and left out follows the organization's `new_projects`. Refused (409) asking for no sandbox where a rule requires one, or for one no node can run |
 | GET | `/orgs/{orgId}/projects/{projectId}` | ✓ | Get a project |
 | PATCH | `/orgs/{orgId}/projects/{projectId}` | ✓ | Update a project |
@@ -276,7 +276,7 @@ A project is its own production level; each level below it is a project of its o
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/orgs/{orgId}/projects/{projectId}/environments` | ✓ | A project's levels, production first |
+| GET | `/orgs/{orgId}/projects/{projectId}/environments` | ✓ | A project's levels, production first. Asked with the project's id, someone granted only some of them gets those; with the id of a level they may view, all of them |
 | POST | `/orgs/{orgId}/projects/{projectId}/environments` | ✓ | Add a level above or below an existing one; starts empty |
 | PATCH | `/orgs/{orgId}/projects/{projectId}/environment` | ✓ | Rename a level: its hostnames are re-derived, its namespace stays |
 | GET | `/orgs/{orgId}/projects/{projectId}/board` | ✓ | Levels, groups, and what each service runs at each level |

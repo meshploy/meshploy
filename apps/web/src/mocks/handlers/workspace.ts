@@ -732,7 +732,7 @@ export const workspaceHandlers = [
   http.get("/api/v1/nodes/join-phone", () => json({ allowed: true })),
   http.post("/api/v1/nodes/join-phone", () => json({ name: "demo-phone", tailscale_ip: "100.64.0.9" })),
   http.get("/api/v1/system/login-info", () =>
-    json({ console_url: location.origin, api_url: location.origin, headscale_url: "https://hs.demo.meshploy.app", version: "demo" })
+    json({ console_url: location.origin, api_url: "https://api.demo.meshploy.app", headscale_url: "https://hs.demo.meshploy.app", version: "demo" })
   ),
   http.get("/api/v1/notification-events", () =>
     json([

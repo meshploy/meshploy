@@ -105,7 +105,7 @@ var secretDeleteCmd = &cobra.Command{
 }
 
 func init() {
-	secretCmd.PersistentFlags().StringVarP(&secretProject, "project", "p", "", "Project ID or slug")
+	secretCmd.PersistentFlags().StringVarP(&secretProject, "project", "p", "", "Project or level, by ID or slug")
 	secretDeleteCmd.Flags().BoolP("yes", "y", false, "Skip confirmation")
 	secretCmd.AddCommand(secretListCmd, secretSetCmd, secretDeleteCmd)
 	rootCmd.AddCommand(secretCmd)

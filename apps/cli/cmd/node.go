@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -169,22 +170,10 @@ Examples:
 		// ── Download uninstall script from API ────────────────────────────────
 		fmt.Println("\nDownloading uninstall script…")
 		uninstallURL := strings.TrimRight(loadedCfg.APIURL, "/") + "/uninstall.sh"
-		req, _ := http.NewRequest("GET", uninstallURL, nil)
-		req.Header.Set("Authorization", "Bearer "+loadedCfg.Token)
-		httpClient := &http.Client{Timeout: 30 * time.Second}
-		resp, err := httpClient.Do(req)
-		if err != nil || resp.StatusCode != 200 {
-			if resp != nil {
-				resp.Body.Close()
-			}
-			return fmt.Errorf("download uninstall script: could not fetch from %s", uninstallURL)
-		}
-		scriptBytes, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
+		scriptContent, err := fetchScript(uninstallURL, "Bearer "+loadedCfg.Token)
 		if err != nil {
-			return fmt.Errorf("read uninstall script: %w", err)
+			return fmt.Errorf("download uninstall script: %w", err)
 		}
-		scriptContent := string(scriptBytes)
 
 		// ── Base SSH args ─────────────────────────────────────────────────────
 		baseArgs := []string{"-o", "StrictHostKeyChecking=accept-new"}
@@ -795,6 +784,32 @@ Examples:
 	},
 }
 
+// fetchScript downloads a script to run on a server. The console answers any
+// address with its own page, so what is no script is refused.
+func fetchScript(url, auth string) (string, error) {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", auth)
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d from %s", resp.StatusCode, url)
+	}
+	if !bytes.HasPrefix(b, []byte("#!")) {
+		return "", fmt.Errorf("no script at %s; a Meshploy server's address must be its API's, like https://api.example.com", url)
+	}
+	return string(b), nil
+}
+
 // downloadInstallScript fetches install.sh from the Meshploy API (primary,
 // authenticated) or from GitHub raw (fallback, requires --token for private repos).
 func downloadInstallScript(apiURL, apiToken, githubPAT string) (string, error) {
@@ -808,25 +823,18 @@ func downloadInstallScript(apiURL, apiToken, githubPAT string) (string, error) {
 		{"https://raw.githubusercontent.com/" + githubRepo + "/main/deploy/install.sh", githubPAT, "token"},
 	}
 
+	var failed error
 	for _, a := range attempts {
 		if a.token == "" {
 			continue
 		}
-		req, _ := http.NewRequest("GET", a.url, nil)
-		req.Header.Set("Authorization", a.auth+" "+a.token)
-		client := &http.Client{Timeout: 30 * time.Second}
-		resp, err := client.Do(req)
-		if err != nil {
-			continue
+		script, err := fetchScript(a.url, a.auth+" "+a.token)
+		if err == nil {
+			return script, nil
 		}
-		defer resp.Body.Close()
-		if resp.StatusCode != 200 {
-			continue
-		}
-		b, err := io.ReadAll(resp.Body)
-		return string(b), err
+		failed = errors.Join(failed, err)
 	}
-	return "", fmt.Errorf("could not fetch install script — ensure you are logged in or pass --token for private GitHub repos")
+	return "", fmt.Errorf("ensure you are logged in, or pass --token for private GitHub repos: %w", failed)
 }
 
 func init() {

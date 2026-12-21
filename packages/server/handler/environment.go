@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/meshploy/packages/db"
@@ -133,28 +134,32 @@ func (h *Handler) RenameEnvironment(ctx context.Context, input *RenameEnvironmen
 }
 
 func (h *Handler) ListEnvironments(ctx context.Context, input *ProjectPathInput) (*ListEnvironmentsOutput, error) {
-	r, err := h.readProject(ctx, input.OrgID, input.ProjectID)
-	if err != nil {
-		return nil, err
+	r, refused := h.readProject(ctx, input.OrgID, input.ProjectID)
+	if code, _ := scopeError(refused); refused != nil && code != http.StatusForbidden {
+		return nil, refused
 	}
 	levels, err := h.svc.Projects.Levels(ctx, r.projectID)
 	if err != nil {
 		return nil, notFound(err)
 	}
-	if r.limited() {
+	if refused != nil || r.limited() {
 		// Only the levels they may open, each of which they were granted
-		// something in or the whole of.
+		// something in or the whole of. Given a level and nothing of its
+		// project, they read it without production: how the CLI finds it.
 		visible, _, err := h.svc.Permissions.VisibleProjectIDs(ctx, r.orgID, r.userID)
 		if err != nil {
 			return nil, err
 		}
 		mine := levels[:0]
 		for _, l := range levels {
-			if visible[l.ProjectID] {
+			if visible[l.ProjectID] && (refused == nil || !l.Production) {
 				mine = append(mine, l)
 			}
 		}
 		levels = mine
+		if refused != nil && len(levels) == 0 {
+			return nil, refused
+		}
 	}
 	return &ListEnvironmentsOutput{Body: levels}, nil
 }

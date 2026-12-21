@@ -21,7 +21,7 @@ Configure Claude Code by adding to .claude/settings.json:
     }
   }
 
-Requires an active login: meshploy auth login`,
+Requires a login (meshploy auth login), or MESHPLOY_URL and MESHPLOY_TOKEN set.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		c := apiClient()
 		oid := orgID()

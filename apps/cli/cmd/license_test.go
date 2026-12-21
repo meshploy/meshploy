@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -11,17 +9,7 @@ import (
 
 func statusOutput(t *testing.T, e *client.Entitlements) string {
 	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	saved := os.Stdout
-	os.Stdout = w
-	printEntitlements(e)
-	os.Stdout = saved
-	w.Close()
-	out, _ := io.ReadAll(r)
-	return string(out)
+	return stdoutOf(t, func() error { printEntitlements(e); return nil })
 }
 
 // A licence activated on the Community image is in force but grants nothing

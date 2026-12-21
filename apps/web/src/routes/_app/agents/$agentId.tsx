@@ -23,7 +23,6 @@ import {
 } from "@/lib/api"
 import { PrincipalPermissions } from "@/components/permissions/principal-permissions"
 import { TokenRevealDialog } from "@/components/agents/token-reveal-dialog"
-import { useMcpUrl } from "@/components/agents/use-mcp-url"
 import {
   MCP_CLIENT_GUIDES,
   MCP_TOKEN_PLACEHOLDER,
@@ -33,7 +32,9 @@ import {
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore, useOrgRole } from "@/store/org-store"
 import { cn, formatRelativeTime } from "@/lib/utils"
-import { AgentSessions } from "@/components/auth/connected-sessions"
+import { AgentSessions, mcpAddress } from "@/components/auth/connected-sessions"
+import { useEdgeChannel } from "@/components/system/use-edge-channel"
+import { system } from "@/lib/api/system"
 
 export const Route = createFileRoute("/_app/agents/$agentId")({
   component: AgentDetailPage,
@@ -45,7 +46,6 @@ function AgentDetailPage() {
   const navigate = useNavigate()
   const token = useAuthStore((s) => s.token)!
   const orgId = useOrgStore((s) => s.currentOrg?.id)!
-  const mcpUrl = useMcpUrl(orgId, token)
 
   useEffect(() => {
     if (role === "member") navigate({ to: "/" })
@@ -99,7 +99,7 @@ function AgentDetailPage() {
           <PrincipalPermissions orgId={orgId} principalId={agent.id} token={token} />
 
           </div><aside className="space-y-6 min-w-0">
-          <McpConnectPanel mcpUrl={mcpUrl} />
+          <McpConnectPanel />
           <ResourcePanel title="Agent access"><p className="text-sm text-muted-foreground leading-relaxed">Connect tools using one of this agent's keys, or connect a client that signs in (Claude) as this agent from its approval page. Resource permissions determine which parts of the workspace this agent can access.</p></ResourcePanel>
           <ResourcePanel title="Connected assistants" description="Clients an owner or admin connected to act as this agent."><AgentSessions orgId={orgId} agentId={agent.id} token={token} /></ResourcePanel>
           </aside></div>
@@ -119,7 +119,7 @@ function AgentDetailPage() {
             onOpenChange={(o) => { if (!o) setRevealToken(null) }}
             token={revealToken}
             agentName={agent.name}
-            mcpUrl={mcpUrl}
+            mcpUrl={mcpAddress()}
           />
         </>
       )}
@@ -186,24 +186,28 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   )
 }
 
-function McpConnectPanel({ mcpUrl }: { mcpUrl: string }) {
+function McpConnectPanel() {
   const [clientId, setClientId] = useState<McpClientId>("claude-code")
   const guide = getMcpClientGuide(clientId)
-  const snippet = guide.snippet?.(mcpUrl, MCP_TOKEN_PLACEHOLDER) ?? ""
+  const edge = useEdgeChannel()
+  const { data: info } = useQuery({ queryKey: ["login-info"], queryFn: system.loginInfo })
+  // The console serves the API too, until the server has said its own address.
+  const address = guide.server ? (info?.api_url ?? window.location.origin) : mcpAddress()
+  const snippet = guide.snippet?.(address, MCP_TOKEN_PLACEHOLDER, edge) ?? ""
 
   return (
     <div className="rounded-lg border border-border/60 overflow-hidden">
       <div className="px-4 py-3 border-b border-border/40 bg-muted/20">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Remote MCP</p>
+        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Connect</p>
       </div>
       <div className="p-4 space-y-4">
         <div className="space-y-1.5">
-          <p className="text-xs text-muted-foreground font-medium">Connect endpoint</p>
+          <p className="text-xs text-muted-foreground font-medium">Address</p>
           <div className="flex items-center gap-2">
             <code className="flex-1 min-w-0 text-xs font-mono bg-muted/50 border border-border/40 rounded px-3 py-2 text-foreground overflow-hidden text-ellipsis whitespace-nowrap">
-              {mcpUrl}
+              {address}
             </code>
-            <CopyButton value={mcpUrl} label="Copy connect endpoint" />
+            <CopyButton value={address} label="Copy address" />
           </div>
         </div>
 
@@ -224,9 +228,10 @@ function McpConnectPanel({ mcpUrl }: { mcpUrl: string }) {
           {guide.snippet ? (
             <div className="space-y-1.5 pt-1">
               <p className="text-[11px] text-muted-foreground/60">
-                Paste this into <span className="font-mono text-muted-foreground">{guide.file}</span>, swapping{" "}
+                Paste this into <span className="font-mono text-muted-foreground">{guide.file}</span>
+                {guide.hint ? <>. {guide.hint}</> : <>, swapping{" "}
                 <span className="font-mono text-muted-foreground">{MCP_TOKEN_PLACEHOLDER}</span> for one of the
-                agent&apos;s keys below.
+                agent&apos;s keys below.</>}
               </p>
               <div className="relative">
                 <pre className="text-xs font-mono bg-muted/50 border border-border/40 rounded px-3 py-2 pr-11 text-foreground overflow-x-auto">

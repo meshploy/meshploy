@@ -34,7 +34,7 @@ func (s *srv) registerAppTools(ms *mcpsdk.MCPServer) {
 			mcp.WithDescription("Deploy a folder on this machine as a service: packs it (leaving out .git, node_modules, .env files and what .meshployignore and each folder's .gitignore name), uploads it, builds it with Railpack (or its Dockerfile when builder=dockerfile) and waits until it is up. "+
 				"Makes the service when it does not exist, named after the folder. Returns the service, the deployment and its links, or the build's error with the end of its log. "+
 				"The service has no public link until a route points at it: use create_route after, if the user wants one."),
-			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID or slug")),
+			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project or level, by ID or slug")),
 			mcp.WithString("path", mcp.Required(), mcp.Description("Folder to deploy, absolute or relative to where the MCP server runs")),
 			mcp.WithString("service", mcp.Description("Service name or ID (default: the folder's name)")),
 			mcp.WithString("port", mcp.Description("Port the app listens on, for a service made now (default 3000); it is also given as $PORT")),
@@ -49,7 +49,7 @@ func (s *srv) registerAppTools(ms *mcpsdk.MCPServer) {
 			mcp.WithDescription("Share a service's app with people by email: each gets a sign-in link, and only they (and the workspace's members) can open it. "+
 				"Meshploy signs them in: the app receives X-Meshploy-User-Id, -Email, -Name, -Teams and -Role on every request (and from GET /_meshploy/me), so it needs no login of its own. "+
 				"Needs Meshploy Enterprise or Meshploy Cloud; on Community it says so, which is worth telling the user as it is."),
-			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID or slug")),
+			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project or level, by ID or slug")),
 			mcp.WithString("service", mcp.Required(), mcp.Description("Service name or ID")),
 			mcp.WithString("emails", mcp.Required(), mcp.Description("Email addresses, comma-separated")),
 			mcp.WithString("role", mcp.Description("Their role in the app, which it is told: viewer (default), admin, or one the app declares in its sharing settings")),
@@ -63,7 +63,7 @@ func (s *srv) handleDeployFolder(ctx context.Context, req mcp.CallToolRequest) (
 	if path == "" {
 		return mcp.NewToolResultError("path is required"), nil
 	}
-	p, err := s.c.GetProjectBySlugOrID(s.orgID, mcp.ParseString(req, "project_id", ""))
+	p, err := s.c.GetProjectOrLevel(s.orgID, mcp.ParseString(req, "project_id", ""))
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -178,7 +178,7 @@ func (s *srv) serviceLinks(projectID, serviceID string) []string {
 }
 
 func (s *srv) handleShareApp(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	p, err := s.c.GetProjectBySlugOrID(s.orgID, mcp.ParseString(req, "project_id", ""))
+	p, err := s.c.GetProjectOrLevel(s.orgID, mcp.ParseString(req, "project_id", ""))
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
