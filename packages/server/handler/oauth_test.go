@@ -412,22 +412,36 @@ func TestWhoAConnectionActsAs(t *testing.T) {
 	}
 }
 
-// Connecting a client as an admin agent gives what a key of that agent's does,
-// so it asks to confirm the same.
-func TestConnectingAsAnAdminAgentAsksToConfirm(t *testing.T) {
+// Connecting a client as an admin agent, or one that may confirm, hands over
+// what a key of it would: it asks the person to confirm it is them.
+func TestConnectingAsAPowerfulAgentAsksToConfirm(t *testing.T) {
 	g := newOAuthRig(t)
-	must(t, g.db.Model(&db.ConsoleSession{}).Where("true").Update("created_at", time.Now().Add(-20*time.Minute)).Error)
-	if _, _, s := g.connect(g.owner, g.agentID.String()); s != http.StatusOK {
-		t.Errorf("as a member agent: %d, want 200", s)
+	agent := func(name string, role db.MemberRole, mayConfirm bool) string {
+		a := db.User{Username: name, Kind: db.UserAgent, MayConfirm: mayConfirm}
+		must(t, g.db.Create(&a).Error)
+		must(t, g.db.Create(&db.OrganizationMember{OrganizationID: g.org, UserID: a.ID, Role: role}).Error)
+		return a.ID.String()
 	}
-	must(t, g.db.Model(&db.OrganizationMember{}).Where("user_id = ?", g.agentID).Update("role", db.RoleAdmin).Error)
-	if _, _, s := g.connect(g.owner, g.agentID.String()); s != http.StatusForbidden {
-		t.Errorf("as an admin agent, unconfirmed: %d, want 403", s)
+	boss, trusted := agent("boss", db.RoleAdmin, false), agent("trusted", db.RoleMember, true)
+	signedIn := func(ago time.Duration) {
+		must(t, g.db.Model(&db.ConsoleSession{}).Where("1 = 1").Update("created_at", time.Now().Add(-ago)).Error)
 	}
-	if s := g.json("POST", "/api/v1/me/reauth", g.owner, map[string]any{"password": "password123"}, nil); s != http.StatusNoContent {
-		t.Fatalf("confirm: %d", s)
+
+	signedIn(20 * time.Minute)
+	for name, id := range map[string]string{"an admin agent": boss, "an agent that may confirm": trusted} {
+		if _, _, code := g.connect(g.owner, id); code != http.StatusForbidden {
+			t.Errorf("as %s, from an old sign-in: %d, want 403", name, code)
+		}
 	}
-	if _, _, s := g.connect(g.owner, g.agentID.String()); s != http.StatusOK {
-		t.Errorf("as an admin agent, confirmed: %d, want 200", s)
+	for name, id := range map[string]string{"a member agent": g.agentID.String(), "themselves": ""} {
+		if _, _, code := g.connect(g.owner, id); code != http.StatusOK {
+			t.Errorf("as %s, from an old sign-in: %d, want 200", name, code)
+		}
+	}
+	signedIn(time.Minute)
+	for _, id := range []string{boss, trusted} {
+		if _, _, code := g.connect(g.owner, id); code != http.StatusOK {
+			t.Errorf("from a fresh sign-in: %d, want 200", code)
+		}
 	}
 }

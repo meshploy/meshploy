@@ -338,7 +338,7 @@ func (h *Handler) DeleteVolume(ctx context.Context, input *VolumePathInput) (*st
 	if err := h.svc.Volumes.CheckDelete(ctx, volumeID); err != nil {
 		return nil, huma.Error400BadRequest(err.Error())
 	}
-	if err := h.requireReauthInProduction(ctx, projectID); err != nil {
+	if err := h.requireReauthInProduction(ctx, projectID, "deleted a volume"); err != nil {
 		return nil, err
 	}
 	if err := h.svc.Volumes.Delete(ctx, volumeID); err != nil {

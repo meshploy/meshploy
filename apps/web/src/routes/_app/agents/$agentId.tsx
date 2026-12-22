@@ -22,6 +22,7 @@ import {
   type AgentTokenDTO,
 } from "@/lib/api"
 import { PrincipalPermissions } from "@/components/permissions/principal-permissions"
+import { defaultExpiry, ExpiresSelect } from "@/components/forms/expires-select"
 import { TokenRevealDialog } from "@/components/agents/token-reveal-dialog"
 import {
   MCP_CLIENT_GUIDES,
@@ -368,16 +369,16 @@ function AddTokenDialog({ open, onOpenChange, orgId, agentId, token, onCreated }
 }) {
   const qc = useQueryClient()
   const [name, setName] = useState("")
-  const [expiresAt, setExpiresAt] = useState("")
+  const [expiresAt, setExpiresAt] = useState<string | undefined | null>(defaultExpiry)
 
   useEffect(() => {
-    if (open) { setName(""); setExpiresAt("") }
+    if (open) { setName(""); setExpiresAt(defaultExpiry()) }
   }, [open])
 
   const { mutate, isPending, error } = useMutation({
     mutationFn: () => agentsApi.createToken(orgId, agentId, {
       name: name.trim() || undefined,
-      expires_at: expiresAt ? new Date(expiresAt).toISOString() : undefined,
+      expires_at: expiresAt ?? undefined,
     }, token),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["agents", orgId] })
@@ -405,20 +406,15 @@ function AddTokenDialog({ open, onOpenChange, orgId, agentId, token, onCreated }
             />
           </div>
           <div className="flex flex-col gap-3">
-            <label className="text-xs font-medium text-muted-foreground">Expires <span className="text-muted-foreground/50">(optional)</span></label>
-            <Input
-              type="date"
-              value={expiresAt}
-              onChange={(e) => setExpiresAt(e.target.value)}
-              className="h-9 text-sm"
-            />
+            <label className="text-xs font-medium text-muted-foreground">Expires</label>
+            <ExpiresSelect onChange={setExpiresAt} />
           </div>
           {error && <p className="text-xs text-destructive">{(error as Error).message}</p>}
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => mutate()} disabled={isPending} className="gap-1.5">
+          <Button onClick={() => mutate()} disabled={isPending || expiresAt === null} className="gap-1.5">
             {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
             Create key
           </Button>

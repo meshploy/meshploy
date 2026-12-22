@@ -515,6 +515,7 @@ var eventCatalogue = []EventDef{
 
 	{"member.joined", "Organization", "Member joined", "Someone accepted an invitation and can now sign in to this organization.", ToneWarning, true},
 	{"member.two_factor_reset", "Organization", "Two-factor reset", "Someone's two-factor sign-in was turned off for them, by an owner or admin or on the gateway. Their password alone signs them in until they turn it on again.", ToneWarning, true},
+	{"agent.confirmed_action", "Organization", "Agent did what asks to confirm", "An agent allowed to do what asks a person to confirm it's them did it: removed a member, made someone an admin, or deleted data in production. Unexpected, its key may be in the wrong hands.", ToneWarning, true},
 	{"agent.token_created", "Organization", "Agent token created", "A token was minted for an agent. It can act on this organization until revoked.", ToneWarning, true},
 
 	{"node.joined", "Node", "Machine joined", "A machine joined the network by itself: a server, a laptop or a desktop added with a token. Whether it was expected is yours to judge.", ToneWarning, true},

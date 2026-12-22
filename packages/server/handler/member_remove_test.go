@@ -3,7 +3,10 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,11 +47,12 @@ func TestOnlyAPersonIsAskedToConfirm(t *testing.T) {
 	f := newReauthFixture(t)
 	admin := f.person(t, "admin", db.RoleAdmin)
 	bot := f.agent(t, "offboarding", db.RoleAdmin)
+	must(t, f.database.Model(&db.User{}).Where("id = ?", bot).Update("may_confirm", true).Error)
 	member := func(name string) uuid.UUID { return f.person(t, name, db.RoleMember) }
 
 	for _, c := range []middleware.Credential{middleware.CredentialAgent, middleware.CredentialOAuth} {
-		if resp := f.remove(as(bot, c), member("a-"+string(c))); resp.StatusCode != http.StatusForbidden || problemTitle(t, resp) == ReauthRequiredTitle {
-			t.Errorf("an agent through %s: %d, want a 403 it cannot answer by confirming", c, resp.StatusCode)
+		if resp := f.remove(as(bot, c), member("a-"+string(c))); resp.StatusCode != http.StatusOK {
+			t.Errorf("an agent allowed, through %s: %d, want 200", c, resp.StatusCode)
 		}
 	}
 	resp := f.remove(as(admin, middleware.CredentialOAuth), member("c"))
@@ -66,6 +70,61 @@ func TestOnlyAPersonIsAskedToConfirm(t *testing.T) {
 	ctx, header = f.cliToken(t, other, time.Minute)
 	if resp := f.remove(ctx, member("e"), header); resp.StatusCode != http.StatusForbidden || problemTitle(t, resp) != ReauthRequiredTitle {
 		t.Errorf("a CLI login made a minute ago, never confirmed: %d, want 403 %q", resp.StatusCode, ReauthRequiredTitle)
+	}
+}
+
+func TestAnAgentDoesWhatAsksToConfirmOnlyOnceAllowed(t *testing.T) {
+	f := newReauthFixture(t)
+	admin := f.person(t, "admin", db.RoleAdmin)
+	bot := f.agent(t, "offboarding", db.RoleAdmin)
+	member := func(name string) uuid.UUID { return f.person(t, name, db.RoleMember) }
+	var told []string
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		told = append(told, string(body))
+	}))
+	t.Cleanup(hook.Close)
+	_, err := f.svc.Notifications.Create(context.Background(), f.org.ID, service.CreateNotificationInput{
+		Name: "ops", Type: db.NotificationWebhook, Config: map[string]string{"url": hook.URL},
+		Events: []string{"agent.confirmed_action"},
+	})
+	must(t, err)
+
+	resp := f.remove(as(bot, middleware.CredentialAgent), member("a"))
+	if resp.StatusCode != http.StatusForbidden || problemTitle(t, resp) == ReauthRequiredTitle {
+		t.Fatalf("an agent not allowed: %d, want a 403 that confirming cannot answer", resp.StatusCode)
+	}
+
+	path := "/api/v1/orgs/" + f.org.ID.String() + "/agents/" + bot.String()
+	allow := map[string]any{"may_confirm": true}
+	if resp := f.api.PatchCtx(f.session(t, admin, 20*time.Minute), path, allow).Result(); resp.StatusCode != http.StatusForbidden || problemTitle(t, resp) != ReauthRequiredTitle {
+		t.Fatalf("allowing it from an old sign-in: %d, want 403 %q", resp.StatusCode, ReauthRequiredTitle)
+	}
+	if code := f.api.PatchCtx(f.session(t, admin, time.Minute), path, allow).Code; code != http.StatusNoContent {
+		t.Fatalf("allowing it from a fresh sign-in: %d, want 204", code)
+	}
+	if code := f.api.GetCtx(f.session(t, admin, time.Minute), "/api/v1/orgs/"+f.org.ID.String()+"/agents").Code; code != http.StatusOK {
+		t.Fatalf("listing agents: %d", code)
+	}
+	var listed []AgentDTO
+	_ = json.NewDecoder(f.api.GetCtx(f.session(t, admin, time.Minute), "/api/v1/orgs/"+f.org.ID.String()+"/agents").Result().Body).Decode(&listed)
+	if len(listed) != 1 || !listed[0].MayConfirm {
+		t.Errorf("the agent's page does not show it allowed: %+v", listed)
+	}
+
+	// A removal that fails tells no one: the channels hear of what was done.
+	notTheirs := map[string]any{"remove_nodes": []string{uuid.NewString()}}
+	if resp := f.remove(as(bot, middleware.CredentialAgent), member("c"), notTheirs); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("an agent naming a machine not theirs: %d, want 422", resp.StatusCode)
+	}
+	if len(told) != 0 {
+		t.Errorf("a failed removal was told: %v", told)
+	}
+	if resp := f.remove(as(bot, middleware.CredentialAgent), member("b")); resp.StatusCode != http.StatusOK {
+		t.Fatalf("an agent allowed: %d, want 204", resp.StatusCode)
+	}
+	if len(told) != 1 || !strings.Contains(told[0], "offboarding") {
+		t.Errorf("the workspace was not told which agent did it: %v", told)
 	}
 }
 

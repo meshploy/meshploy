@@ -855,7 +855,7 @@ func (h *Handler) DeleteOrphanWorkload(ctx context.Context, input *DeleteOrphanI
 			if p.Slug != input.Namespace {
 				continue
 			}
-			if err := h.requireReauthInProduction(ctx, p.ID); err != nil {
+			if err := h.requireReauthInProduction(ctx, p.ID, "deleted a workload no service owns, and its data"); err != nil {
 				return nil, err
 			}
 		}

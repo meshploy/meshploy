@@ -18,6 +18,8 @@ export interface AgentDTO {
   id: string
   name: string
   role: AgentRole
+  /** Whether it may do the actions that ask a person to confirm it's them. */
+  may_confirm?: boolean
   created_at: string
   tokens: AgentTokenDTO[]
 }
@@ -78,6 +80,12 @@ export const agents = {
   revokeToken: (orgId: string, agentId: string, tokenId: string, token: string) =>
     apiFetch<void>(`/api/v1/orgs/${orgId}/agents/${agentId}/tokens/${tokenId}`, {
       method: "DELETE",
+    }, token),
+
+  update: (orgId: string, agentId: string, body: { may_confirm: boolean }, token: string) =>
+    apiFetch<void>(`/api/v1/orgs/${orgId}/agents/${agentId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
     }, token),
 
   remove: (orgId: string, agentId: string, token: string) =>

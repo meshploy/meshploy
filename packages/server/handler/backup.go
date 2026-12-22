@@ -127,7 +127,7 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		if loses, err := h.svc.Backups.CreateLosesBackups(ctx, serviceID, create); err != nil {
 			return nil, err
 		} else if loses {
-			if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+			if err := h.requireReauthInProduction(ctx, *projectID, "cut back a database's backups"); err != nil {
 				return nil, err
 			}
 		}
@@ -169,7 +169,7 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		if loses, err := h.svc.Backups.UpdateLosesBackups(ctx, id, serviceID, update); err != nil {
 			return nil, err
 		} else if loses {
-			if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+			if err := h.requireReauthInProduction(ctx, *projectID, "cut back a database's backups"); err != nil {
 				return nil, err
 			}
 		}
@@ -199,7 +199,7 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		}
 		// Its backups stay, but a new config could then keep them for less long
 		// with nothing to compare it to.
-		if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+		if err := h.requireReauthInProduction(ctx, *projectID, "deleted a database's backup config"); err != nil {
 			return nil, err
 		}
 		return nil, h.svc.Backups.Delete(ctx, id, serviceID)
@@ -275,7 +275,7 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+		if err := h.requireReauthInProduction(ctx, *projectID, "restored a backup over a database"); err != nil {
 			return nil, err
 		}
 		id, err := uuid.Parse(in.ID)
@@ -389,7 +389,7 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		if loses, err := h.svc.Backups.UpsertSystemLosesBackups(ctx, orgID, upsert); err != nil {
 			return nil, err
 		} else if loses {
-			if err := h.requireReauth(ctx); err != nil {
+			if err := h.requireReauth(ctx, "cut back the system backups"); err != nil {
 				return nil, err
 			}
 		}
@@ -463,7 +463,7 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		if err := h.requireReauth(ctx); err != nil {
+		if err := h.requireReauth(ctx, "restored the system database"); err != nil {
 			return nil, err
 		}
 		return nil, h.svc.Backups.RestoreSystem(ctx, orgID, in.Body.Key)
@@ -485,7 +485,7 @@ func (h *Handler) registerBackupRoutes(api huma.API) {
 			return nil, err
 		}
 		// As for a database's: a new config could then keep them for less long.
-		if err := h.requireReauth(ctx); err != nil {
+		if err := h.requireReauth(ctx, "deleted the system backup config"); err != nil {
 			return nil, err
 		}
 		return nil, h.svc.Backups.DeleteSystem(ctx, orgID)

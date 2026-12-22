@@ -33,6 +33,7 @@ func newReauthFixture(t *testing.T) *reauthFixture {
 	_, api := humatest.New(t)
 	svc := service.New(database, cfg)
 	h := New(cfg, svc)
+	api.UseMiddleware(h.tellConfirmed)
 	h.registerOrgRoutes(api)
 	h.registerReauthRoutes(api)
 	h.registerAgentRoutes(api)

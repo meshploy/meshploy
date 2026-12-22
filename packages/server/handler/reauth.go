@@ -14,21 +14,33 @@ import (
 // recognises it, asks, and tries again; the CLI says to run meshploy auth confirm.
 const ReauthRequiredTitle = "Reauthentication required"
 
-// requireReauth lets an action with impact through only for a person who signed
-// in to the console, or confirmed it was them, within service.ReauthWindow,
-// through the console session or the CLI token it came with. An agent cannot
-// confirm, and an assistant acting as a person, connected through MCP or
-// Meshploy Cloud, cannot type their password, so both are refused.
-func (h *Handler) requireReauth(ctx context.Context) error {
+// requireReauth lets an action with impact (what, as the notification names
+// it) through only for a person who signed in to the console, or confirmed it
+// was them, within service.ReauthWindow, through the console session or the
+// CLI token it came with. An agent cannot confirm: it is let through only when
+// allowed on its page, and the organization is told. An assistant acting as a
+// person, connected through MCP or Meshploy Cloud, cannot type their password,
+// so it is refused.
+func (h *Handler) requireReauth(ctx context.Context, what string) error {
 	principal, _ := middleware.UserFromContext(ctx)
 	if agent, err := h.isAgent(ctx, principal); err != nil {
 		return err
 	} else if agent {
-		return huma.Error403Forbidden("an agent cannot do this: it asks a person to confirm it's them")
+		if !h.svc.Agents.MayConfirm(ctx, principal) {
+			return huma.Error403Forbidden("this agent may not do this: an owner or admin allows it on the agent's page, under Actions that ask to confirm")
+		}
+		// Where the organization would not be told of it, it is not done.
+		done, ok := ctx.Value(confirmedKey{}).(*confirmedAction)
+		orgID, err := h.svc.Agents.AgentOrg(ctx, principal)
+		if !ok || err != nil {
+			return huma.Error403Forbidden("this route cannot tell the organization what an agent did, so an agent may not do this here")
+		}
+		*done = confirmedAction{orgID: orgID, agentID: principal, what: what}
+		return nil
 	}
 	sid := middleware.SessionFromContext(ctx)
 	if middleware.CredentialFromContext(ctx) == middleware.CredentialOAuth || h.svc.Auth.IsAppSession(ctx, sid) {
-		return huma.Error403Forbidden("an assistant acting as you cannot do this: do it in the console")
+		return huma.Error403Forbidden("an assistant acting as you cannot do this: do it in the console, or connect the assistant as an agent")
 	}
 	if h.svc.Auth.Confirmed(ctx, sid, middleware.CLITokenFromContext(ctx)) {
 		return nil
@@ -40,22 +52,41 @@ func (h *Handler) requireReauth(ctx context.Context) error {
 
 // requireConfirmedPersonFor is requirePersonFor, then requireReauth: what
 // hands lasting power is a person's, and one who confirmed it is them. what
-// finishes the refusal.
-func (h *Handler) requireConfirmedPersonFor(ctx context.Context, gives bool, what string) error {
+// finishes the refusal; did is what they did, for requireReauth.
+func (h *Handler) requireConfirmedPersonFor(ctx context.Context, gives bool, what, did string) error {
 	if err := h.requirePersonFor(ctx, gives, what); err != nil || !gives {
 		return err
 	}
-	return h.requireReauth(ctx)
+	return h.requireReauth(ctx, did)
+}
+
+type confirmedKey struct{}
+
+// confirmedAction is what an agent was let through, for tellConfirmed to tell
+// once it is done.
+type confirmedAction struct {
+	orgID, agentID uuid.UUID
+	what           string
+}
+
+// tellConfirmed tells the organization what an agent did that asks to
+// confirm, once the request has succeeded: one that fails tells no one.
+func (h *Handler) tellConfirmed(ctx huma.Context, next func(huma.Context)) {
+	done := &confirmedAction{}
+	next(huma.WithValue(ctx, confirmedKey{}, done))
+	if done.what != "" && ctx.Status() < http.StatusBadRequest {
+		h.svc.Agents.TellConfirmed(ctx.Context(), done.orgID, done.agentID, done.what)
+	}
 }
 
 // requireReauthInProduction asks to confirm only what is in production (a
 // project of level 0): a level below is made to be thrown away, as a CI does
 // with a review environment.
-func (h *Handler) requireReauthInProduction(ctx context.Context, projectID uuid.UUID) error {
+func (h *Handler) requireReauthInProduction(ctx context.Context, projectID uuid.UUID, what string) error {
 	if p, err := h.svc.Projects.Get(ctx, projectID); err == nil && p.EnvLevel > 0 {
 		return nil
 	}
-	return h.requireReauth(ctx)
+	return h.requireReauth(ctx, what)
 }
 
 // agentDeletesProjects says whether an agent's own key is acting where the

@@ -7,7 +7,7 @@ pages: [connectors, agents]
 
 ## Connecting an assistant {#assistants}
 
-Claude, Cursor, VS Code and other MCP clients connect to your gateway's MCP address, `https://console.<your-domain>/mcp`, shown on the **Connectors** page with each client's one step to add it, and **sign in**: the application sends you to the console to approve it, and it then works with **your** access, apart from server administration and what asks you to [confirm it's you](/concepts/users#confirm), such as deleting a production database. An owner or admin can instead let it act as one of the workspace's agents, which for an admin agent asks them to [confirm it's you](/concepts/users#confirm). Each connection is listed on the **Connectors** page under Connected sessions, with your signed-in CLIs; admins also see it on your member page and on the **Access** page's Sessions tab. It can be disconnected from any of them, and one unused for 90 days stops working.
+Claude, Cursor, VS Code and other MCP clients connect to your gateway's MCP address, `https://console.<your-domain>/mcp`, shown on the **Connectors** page with each client's one step to add it, and **sign in**: the application sends you to the console to approve it, and it then works with **your** access, apart from server administration and what asks you to [confirm it's you](/concepts/users#confirm), such as deleting a production database. An owner or admin can instead let it act as one of the workspace's agents. As an admin agent, or one allowed the [actions that ask to confirm](#confirm), approving it asks you to [confirm it's you](/concepts/users#confirm) first. Each connection is listed on the **Connectors** page under Connected sessions, with your signed-in CLIs; admins also see it on your member page and on the **Access** page's Sessions tab. It can be disconnected from any of them, and one unused for 90 days stops working.
 
 Claude on the web connects from the internet, so the console has to be reachable from it over HTTPS.
 
@@ -17,11 +17,15 @@ An **agent** is a member of your workspace that is not a person: an AI assistant
 
 An agent hands out no lasting power: only a person makes someone admin (a person or an agent), gives an admin agent a key, or grants an agent access, and from the console or the CLI, not through an assistant connected over MCP. A key that leaks cannot make an admin, or an agent with access, that outlives it.
 
-Nor can an agent [confirm it's you](/concepts/users#confirm), so it is refused the actions that ask to, such as removing a member or deleting a production database.
+## Actions that ask to confirm {#confirm}
+
+Some actions ask a person to [confirm it's them](/concepts/users#confirm): removing a member, or deleting a production database. An agent cannot, so it is refused them unless an owner or admin switches on **Actions that ask to confirm** on its page. It is off by default. Leave it off unless the agent needs it: anyone holding one of its keys could do them too.
+
+It opens nothing else: the agent still needs the role or the permission for each action, and what only an owner can do, such as deleting the workspace, stays theirs. Switching it on, and giving a key to an agent that has it, is a person's alone too, as above. Each time the agent has done one of these actions, the channels that follow **Agent did what asks to confirm** are told which. If you did not expect it, revoke its keys.
 
 ## Tokens {#tokens}
 
-An agent's key (its token) starts with `magt-` and is shown **once**, when it is made. Keep it like a password. Keys can be rotated, which replaces the old one, or revoked. They are listed on the **Connectors** page, under Keys, for owners and admins. A key suits CI, scripts and MCP clients that take a pasted token; a client that signs in needs none.
+An agent's key (its token) starts with `magt-` and is shown **once**, when it is made. Keep it like a password. It ends after **90 days** unless you choose otherwise when making it: 30 days, 1 year, a date of your own, or never. Keys can be rotated, which replaces the old one, or revoked. They are listed on the **Connectors** page, under Keys, for owners and admins. A key suits CI, scripts and MCP clients that take a pasted token; a client that signs in needs none.
 
 ## Deploying from CI {#ci}
 
@@ -59,5 +63,6 @@ Tools that belong to an operator, such as node tokens, system backups and queryi
 
 - **Agent** {#agent -> agents}: A workspace member that is not a person, granted access like one and signing in with a token.
 - **Agent token** {#token -> tokens}: The agent's credential, starting magt-. Shown once; rotate or revoke it from the agent's page.
+- **Actions that ask to confirm** {#may-confirm -> confirm}: Switched on, lets this agent do what a person must confirm it's them for. Off by default; the notification channels are told each time it does one.
 - **MCP** {#mcp -> mcp}: The protocol AI assistants use to call tools. Meshploy serves it at /mcp.
 - **Connected assistant** {#connection -> assistants}: An MCP client someone signed in, acting as them or as an agent they chose, until it is disconnected.

@@ -152,6 +152,8 @@ func TestAnotherOrganisationsThingsAreNotReached(t *testing.T) {
 
 	require.ErrorIs(t, svcs.Orgs.RemoveMember(ctx, org, leaving.ID, service.MemberLeaving{Nodes: []uuid.UUID{elsewhere.ID}}), service.ErrNotTheirs, "a machine of theirs in another organisation")
 	require.ErrorIs(t, svcs.Orgs.RemoveMember(ctx, org, leaving.ID, service.MemberLeaving{AgentTokens: []uuid.UUID{token.ID}}), service.ErrNotTheirs, "a token they made in another organisation")
+	require.Error(t, svcs.Agents.SetMayConfirm(ctx, org, theirBot.ID, true), "an agent of another organisation")
+	require.False(t, svcs.Agents.MayConfirm(ctx, theirBot.ID))
 }
 
 // What is theirs in another organisation stays theirs, unnamed as well.

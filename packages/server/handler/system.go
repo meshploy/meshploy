@@ -263,7 +263,7 @@ func (h *Handler) RequestDokployMigration(ctx context.Context, in *struct {
 		if err := h.requireServerOwner(ctx, "migrate it"); err != nil {
 			return nil, err
 		}
-		if err := h.requireReauth(ctx); err != nil {
+		if err := h.requireReauth(ctx, "gave the migration an admin agent's key"); err != nil {
 			return nil, err
 		}
 	}

@@ -136,13 +136,13 @@ curl -H "Authorization: Bearer <token>" https://api.<your-domain>/openapi.json
 Some actions with a lasting impact need a person who confirmed it was them (`POST /me/reauth`) within the last 15 minutes, through the same console session or CLI token. A console session that began within them counts too, one opened by a sign-in link included; a CLI token just approved does not, nor does a session opened by an app linked through Meshploy Cloud. Otherwise they answer 403 titled `Reauthentication required`: confirm, then send the request again.
 
 - Removing a member, or leaving; making a member an admin; adding or inviting an admin.
-- Creating an admin agent, or minting a token for one, which the Dokploy migration's `credential` and `prepare` do; approving an OAuth client that acts as one.
+- Creating an admin agent, setting an agent's `may_confirm`, or minting a token for either, or approving an OAuth client as either (`POST /oauth/authorize`). The Dokploy migration's `credential` and `prepare` mint one. A person only: an agent gets 403 even with `may_confirm`.
 - Deleting the organization.
 - Turning the mesh policy on or off.
 - Removing a storage integration, restoring the system backup, or deleting its config, lowering its `retention_days` or pausing it.
 - In production (a project with `env_level` 0) only: resetting, restoring or writing to a database (`db/query` without `read_only`); deleting a backup config, lowering its `retention_days`, pausing one that has run, or adding or moving one that keeps for less long than another of the same database; removing an orphan workload with `delete_data`; deleting a database, a volume or a project; destroying a stack that holds a database, or with `delete_volumes`. A level below never asks, and nor does deleting it.
 
-An agent cannot confirm, nor can an app acting as a person, through OAuth or Meshploy Cloud: both get a plain 403. `AGENT_DELETES_PROJECTS` lets an agent's own key delete a project all the same, for an operator whose program does so for the people it hosts.
+An agent cannot confirm: it gets a plain 403, unless it has `may_confirm`, and each action it then completes sends the `agent.confirmed_action` notification. Making someone admin, and what concerns agents (above), stay a person's: an agent gets 403 for them even with `may_confirm`. An app acting as a person, through OAuth or Meshploy Cloud, always gets a plain 403; an OAuth connection acting as an agent follows the agent's. `AGENT_DELETES_PROJECTS` lets an agent's own key delete a project all the same, for an operator whose program does so for the people it hosts.
 
 ### Auth & identity
 
@@ -201,7 +201,7 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | POST | `/oauth/register` | public | RFC 7591 dynamic client registration. Redirect URIs must be `https`, or `http` to loopback |
 | POST | `/oauth/token` | public | `authorization_code` with `code_verifier`, or `refresh_token` (form-encoded) |
 | GET | `/oauth/authorize` | ✓ | What a client asking to connect is, for the approval page. A browser session only |
-| POST | `/oauth/authorize` | ✓ | Approve (in `org_id`, as yourself or as `agent_id`) or deny; answers where to send the browser. A browser session only. As an admin agent, [asks to confirm](#actions-that-ask-to-confirm) |
+| POST | `/oauth/authorize` | ✓ | Approve (in `org_id`, as yourself or as `agent_id`) or deny; answers where to send the browser. A browser session only. As an admin agent or one with `may_confirm`, it [asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/oauth/connections` | ✓ | Your connections; `?user_id=`, `?agent_id=` or `?all=true` for an owner or admin. Disconnected ones stay listed |
 | GET | `/orgs/{orgId}/cli-sessions` | ✓ admin | CLIs signed in as the organisation's members (`?user_id=` for one); `elsewhere` marks one whose person also belongs to another organisation |
 | DELETE | `/orgs/{orgId}/cli-sessions/{id}` | ✓ admin | Sign out a member's CLI. Refused (409) while they also belong to another organisation, where it acts as them too |
@@ -255,9 +255,10 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/orgs/{orgId}/agents` | ✓ | List agent principals in an org, with their tokens' metadata; `created_by` is the person who made each token |
-| POST | `/orgs/{orgId}/agents` | ✓ | Create an agent principal and mint its first token. An admin one: a person only. An admin one [asks to confirm](#actions-that-ask-to-confirm) |
+| POST | `/orgs/{orgId}/agents` | ✓ | Create an agent principal and mint its first token. An admin one: a person only, and it [asks to confirm](#actions-that-ask-to-confirm). `expires_at` ends the token; left out, it never ends (the console sends 90 days) |
 | DELETE | `/orgs/{orgId}/agents/{agentId}` | ✓ | Delete an agent principal and all its tokens/grants |
-| POST | `/orgs/{orgId}/agents/{agentId}/tokens` | ✓ | Mint an additional token for an agent (rotation). For an admin one: a person only. For an admin one, [asks to confirm](#actions-that-ask-to-confirm) |
+| PATCH | `/orgs/{orgId}/agents/{agentId}` | ✓ admin | `{"may_confirm": true}` lets the agent do the [actions that ask to confirm](#actions-that-ask-to-confirm); off by default. Switching it on: a person only, and it asks to confirm. 204 |
+| POST | `/orgs/{orgId}/agents/{agentId}/tokens` | ✓ admin | Mint an additional token for an agent (rotation); `expires_at` as above. For an admin agent, or one with `may_confirm`: a person only, and it asks to confirm |
 | DELETE | `/orgs/{orgId}/agents/{agentId}/tokens/{tokenId}` | ✓ | Revoke an agent token |
 
 ### Licence & entitlements

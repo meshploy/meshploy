@@ -80,7 +80,7 @@ What did not go with them is named at the end, whether you left it out or the se
 
 Naming yourself leaves the organisation, and the CLI no longer acts on it. A plain member is offered only their own machines, since only owners and admins see agent tokens, and is told that any they created still work. With no organisation left, they are signed out of the console and the CLI everywhere.
 
-It asks for a code from your authenticator app, or your password if you do not use two-factor, unless you confirmed in the last 15 minutes; approving a login does not count. Outside a terminal it cannot ask, and says to run `meshploy auth confirm` first.
+It asks for a code from your authenticator app, or your password if you do not use two-factor, unless you confirmed in the last 15 minutes; approving a login does not count. Outside a terminal it cannot ask, and stops: in CI, pass `--yes` and use the key of an admin agent allowed, on its page, to do the actions that ask to confirm ([In CI](#in-ci)).
 
 ### `meshploy link`
 
@@ -664,7 +664,7 @@ The environment takes the place of the file. `MESHPLOY_TOKEN` alone replaces the
 | `MESHPLOY_TOKEN` | An agent's key (`magt-`) or a CLI token (`mcli-`). Set, it is used even empty, so a missing secret fails rather than act as the saved login. A node's registration token (`mreg-`, `mprov-`), which its install keeps under the same name, is ignored |
 | `MESHPLOY_ORG` | The organisation to act on, by id or slug. Needed only with a `MESHPLOY_TOKEN` that belongs to several: the CLI then lists them and stops rather than pick one. An agent belongs to one |
 
-An agent is a service account, no AI needed: make one on the console's **Connectors** page, under **Keys**, and grant it **view** and **deploy** on the project, which covers all its levels, production included.
+An agent is a service account, no AI needed: make one on the console's **Connectors** page, under **Keys**, and grant it **view** and **deploy** on the project, which covers all its levels, production included. It cannot confirm it's you, so it is refused the actions that ask to, unless **Actions that ask to confirm** is switched on, on its page. A CLI token (`mcli-`) is refused them too, until someone runs `meshploy auth confirm` with it.
 
 ```yaml
 # .github/workflows/deploy.yml

@@ -13,8 +13,8 @@ import (
 
 // What the API asks a person to confirm, said before the call is made.
 const (
-	confirms             = " Refused until the person has confirmed it's them (meshploy auth confirm), and always for an agent."
-	confirmsInProduction = " In production, refused until the person has confirmed it's them (meshploy auth confirm), and always for an agent."
+	confirms             = " Refused until the person has confirmed it's them (meshploy auth confirm), and for an agent not allowed, on its page, to do what asks to confirm."
+	confirmsInProduction = " In production, refused until the person has confirmed it's them (meshploy auth confirm), and for an agent not allowed, on its page, to do what asks to confirm."
 )
 
 func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {

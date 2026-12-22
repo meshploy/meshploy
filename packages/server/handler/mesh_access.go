@@ -151,7 +151,7 @@ func (h *Handler) SetMeshEnforced(ctx context.Context, input *SetMeshEnforcedInp
 	if err := h.requireServerOwner(ctx, "enforce the mesh's access policy"); err != nil {
 		return nil, err
 	}
-	if err := h.requireReauth(ctx); err != nil {
+	if err := h.requireReauth(ctx, "changed whether the mesh policy is enforced"); err != nil {
 		return nil, err
 	}
 	if h.svc.Headscale == nil {

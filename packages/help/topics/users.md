@@ -54,7 +54,7 @@ Some actions have a lasting impact, so the console asks you to **confirm it's yo
 
 - removing a member, or leaving;
 - making someone an admin, adding one or inviting one;
-- creating an admin agent, giving it a key or letting an application act as it, as preparing a [migration](/concepts/migration) does;
+- creating an admin agent, allowing an agent the actions on this list, giving a key to either, as preparing a [migration](/concepts/migration) does, or connecting an AI assistant as either;
 - deleting the workspace;
 - turning the mesh policy on or off;
 - removing a storage integration, where backups go, restoring the system backup, no longer making it or pausing it, or keeping its backups for fewer days;
@@ -62,7 +62,7 @@ Some actions have a lasting impact, so the console asks you to **confirm it's yo
 
 If you use two-factor sign-in and lost your phone, sign out and in again with a recovery code: that counts as confirming. An account that signs in by a link only, with no password, confirms by opening the console from its link again, and does these in the console, not in the CLI.
 
-In the CLI, `meshploy auth confirm` asks in the terminal. An agent cannot confirm, nor can an AI assistant acting as you, so both are refused these.
+In the CLI, `meshploy auth confirm` asks in the terminal. An AI assistant acting as you cannot confirm, so it is refused these; an agent does them only when [allowed to](/concepts/agents#confirm), and never those that make an admin or concern agents, which are a person's alone.
 
 ## Agents {#agents}
 

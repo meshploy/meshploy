@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { defaultExpiry, ExpiresSelect } from "@/components/forms/expires-select"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
@@ -135,11 +136,11 @@ function CreateAgentDialog({ open, onOpenChange, orgId, token, onCreated }: {
   const [name, setName] = useState("")
   const [role, setRole] = useState<AgentRole>("member")
   const [tokenName, setTokenName] = useState("")
-  const [expiresAt, setExpiresAt] = useState("")
+  const [expiresAt, setExpiresAt] = useState<string | undefined | null>(defaultExpiry)
 
   useEffect(() => {
     if (open) {
-      setName(""); setRole("member"); setTokenName(""); setExpiresAt("")
+      setName(""); setRole("member"); setTokenName(""); setExpiresAt(defaultExpiry())
     }
   }, [open])
 
@@ -148,7 +149,7 @@ function CreateAgentDialog({ open, onOpenChange, orgId, token, onCreated }: {
       name: name.trim(),
       role,
       token_name: tokenName.trim() || undefined,
-      expires_at: expiresAt ? new Date(expiresAt).toISOString() : undefined,
+      expires_at: expiresAt ?? undefined,
     }, token),
     onSuccess: (res) => onCreated(res.agent.name, res.token),
   })
@@ -199,13 +200,8 @@ function CreateAgentDialog({ open, onOpenChange, orgId, token, onCreated }: {
               />
             </div>
             <div className="flex flex-col gap-3">
-              <label className="text-xs font-medium text-muted-foreground">Expires <span className="text-muted-foreground/50">(optional)</span></label>
-              <Input
-                type="date"
-                value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
-                className="h-9 text-sm"
-              />
+              <label className="text-xs font-medium text-muted-foreground">Expires</label>
+              <ExpiresSelect onChange={setExpiresAt} />
             </div>
           </div>
 
@@ -216,7 +212,7 @@ function CreateAgentDialog({ open, onOpenChange, orgId, token, onCreated }: {
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => mutate()} disabled={isPending || !name.trim()} className="gap-1.5">
+          <Button onClick={() => mutate()} disabled={isPending || !name.trim() || expiresAt === null} className="gap-1.5">
             {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
             Create key
           </Button>
