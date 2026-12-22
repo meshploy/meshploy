@@ -1,12 +1,39 @@
 package client
 
-import "strings"
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+)
 
 type Project struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Slug      string `json:"slug"`
 	CreatedAt string `json:"created_at"`
+	// Levels are those below production, on the list alone.
+	Levels []EnvironmentLevel `json:"levels,omitempty"`
+}
+
+// level is one of p's levels, as the project it is to every other call.
+func (p Project) level(l EnvironmentLevel) Project {
+	return Project{ID: l.ProjectID, Name: p.Name + " (" + l.Name + ")", Slug: l.Namespace}
+}
+
+// WithLevels lists each project followed by its levels. A server too old to
+// send their slugs has its projects alone listed.
+func WithLevels(projects []Project) []Project {
+	var all []Project
+	for _, p := range projects {
+		all = append(all, p)
+		for _, l := range p.Levels {
+			if l.Namespace != "" {
+				all = append(all, p.level(l))
+			}
+		}
+	}
+	return all
 }
 
 func (c *Client) ListProjects(orgID string) ([]Project, error) {
@@ -72,7 +99,6 @@ func (c *Client) DeleteProject(orgID, projectID string) error {
 	return c.doNoContent("DELETE", "/api/v1/orgs/"+orgID+"/projects/"+projectID)
 }
 
-// GetProjectBySlugOrID resolves a project by ID or slug.
 func (c *Client) UpdateProject(orgID, projectID, name string) (*Project, error) {
 	resp, err := c.do("PATCH", "/api/v1/orgs/"+orgID+"/projects/"+projectID, map[string]string{"name": name})
 	if err != nil {
@@ -81,15 +107,81 @@ func (c *Client) UpdateProject(orgID, projectID, name string) (*Project, error) 
 	return decodePtr[Project](resp)
 }
 
+// GetProjectBySlugOrID resolves a project by ID or slug, and no level: what
+// deletes or renames a project must not reach one. GetProjectOrLevel does.
 func (c *Client) GetProjectBySlugOrID(orgID, ref string) (*Project, error) {
 	projects, err := c.ListProjects(orgID)
 	if err != nil {
 		return nil, err
 	}
+	return findProject(projects, ref)
+}
+
+func findProject(projects []Project, ref string) (*Project, error) {
 	for i, p := range projects {
 		if p.ID == ref || p.Slug == ref {
 			return &projects[i], nil
 		}
+	}
+	return nil, ErrNotFound("project", ref)
+}
+
+// EnvironmentLevel is one level of a project; ProjectID is the level's own.
+type EnvironmentLevel struct {
+	ProjectID string `json:"project_id"`
+	Name      string `json:"name"`
+	Namespace string `json:"namespace"`
+}
+
+// ListEnvironments lists the levels of a project the caller may open,
+// production first; a 403 when there is none.
+func (c *Client) ListEnvironments(orgID, projectID string) ([]EnvironmentLevel, error) {
+	resp, err := c.do("GET", "/api/v1/orgs/"+orgID+"/projects/"+projectID+"/environments", nil)
+	if err != nil {
+		return nil, err
+	}
+	return decode[[]EnvironmentLevel](resp)
+}
+
+// GetProjectOrLevel resolves a project, or an environment level of one, by ID
+// or slug.
+func (c *Client) GetProjectOrLevel(orgID, ref string) (*Project, error) {
+	projects, err := c.ListProjects(orgID)
+	if err != nil {
+		return nil, err
+	}
+	if p, err := findProject(WithLevels(projects), ref); err == nil {
+		return p, nil
+	}
+	// An older server lists its levels without their slugs. A level's slug is its namespace, made of
+	// its project's slug and the name it was created with, which a rename
+	// leaves as it is.
+	var seen []string
+	for _, p := range projects {
+		if !strings.HasPrefix(ref, p.Slug+"-") {
+			continue
+		}
+		levels, err := c.ListEnvironments(orgID, p.ID)
+		// One closed to the caller holds none of theirs: look under the next.
+		var status *StatusError
+		if errors.As(err, &status) && status.Code == http.StatusForbidden {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range levels {
+			if l.Namespace == ref {
+				level := p.level(l)
+				return &level, nil
+			}
+			if l.Namespace != p.Slug {
+				seen = append(seen, l.Namespace+" ("+l.Name+")")
+			}
+		}
+	}
+	if len(seen) > 0 {
+		return nil, fmt.Errorf("%w; the levels there: %s", ErrNotFound("project", ref), strings.Join(seen, ", "))
 	}
 	return nil, ErrNotFound("project", ref)
 }

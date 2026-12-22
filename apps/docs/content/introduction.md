@@ -51,7 +51,7 @@ The interfaces work with the same platform resources, although their operation c
 | REST API | Connect your own tools and workflows to Meshploy. |
 | MCP | Let a compatible AI agent inspect and operate platform resources. |
 
-For agent access, choose an identity deliberately. Local `meshploy mcp` uses your saved CLI credentials and acts as your user. Remote MCP uses an agent token with the project and resource permissions you grant it. Use a dedicated agent when it needs narrower access than your account.
+For agent access, choose an identity deliberately. Local `meshploy mcp` uses your saved CLI credentials and acts as your user, or as an agent when `MESHPLOY_TOKEN` holds its key. Remote MCP uses an agent token with the project and resource permissions you grant it. Use a dedicated agent when it needs narrower access than your account.
 
 Meshploy provides the operational interface for an agent to deploy and manage applications on your infrastructure. You still decide its access and review policy; confirmation behavior depends on the agent client and its configuration.
 

@@ -156,7 +156,7 @@ var stackDeleteCmd = &cobra.Command{
 }
 
 func init() {
-	stackCmd.PersistentFlags().StringVarP(&stackProject, "project", "p", "", "Project ID or slug")
+	stackCmd.PersistentFlags().StringVarP(&stackProject, "project", "p", "", "Project or level, by ID or slug")
 	stackDeleteCmd.Flags().BoolP("yes", "y", false, "Skip confirmation")
 	stackCmd.AddCommand(stackListCmd, stackGetCmd, stackServicesCmd, stackApplyCmd, stackDeleteCmd)
 	rootCmd.AddCommand(stackCmd)

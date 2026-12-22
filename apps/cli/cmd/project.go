@@ -5,6 +5,7 @@ import (
 	"os"
 	"text/tabwriter"
 
+	"github.com/meshploy/packages/client"
 	"github.com/spf13/cobra"
 )
 
@@ -15,7 +16,7 @@ var projectCmd = &cobra.Command{
 
 var projectListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List all projects",
+	Short: "List all projects and their environment levels",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		c := apiClient()
 		projects, err := c.ListProjects(orgID())
@@ -28,7 +29,7 @@ var projectListCmd = &cobra.Command{
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(w, "ID\tNAME\tSLUG")
-		for _, p := range projects {
+		for _, p := range client.WithLevels(projects) {
 			fmt.Fprintf(w, "%s\t%s\t%s\n", p.ID, p.Name, p.Slug)
 		}
 		return w.Flush()

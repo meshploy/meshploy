@@ -174,7 +174,7 @@ var volumeDeleteCmd = &cobra.Command{
 }
 
 func init() {
-	volumeCmd.PersistentFlags().StringVarP(&volumeProject, "project", "p", "", "Project ID or slug")
+	volumeCmd.PersistentFlags().StringVarP(&volumeProject, "project", "p", "", "Project or level, by ID or slug")
 	volumeCreateCmd.Flags().StringP("size", "s", "5", "Size in GB")
 	volumeAttachCmd.Flags().String("service", "", "Service name or ID")
 	volumeAttachCmd.Flags().String("mount", "", "Mount path inside the container")

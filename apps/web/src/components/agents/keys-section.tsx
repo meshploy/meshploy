@@ -23,7 +23,7 @@ import {
   type AgentRole,
 } from "@/lib/api"
 import { TokenRevealDialog } from "@/components/agents/token-reveal-dialog"
-import { useMcpUrl } from "@/components/agents/use-mcp-url"
+import { mcpAddress } from "@/components/auth/connected-sessions"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { formatRelativeTime } from "@/lib/utils"
@@ -38,7 +38,6 @@ export function KeysSection() {
   const token = useAuthStore((s) => s.token)!
   const orgId = useOrgStore((s) => s.currentOrg?.id)!
   const qc = useQueryClient()
-  const mcpUrl = useMcpUrl(orgId, token)
 
   const [search, setSearch] = useState("")
   const [showCreate, setShowCreate] = useState(false)
@@ -95,7 +94,7 @@ export function KeysSection() {
       </div>
 
       <CreateAgentDialog open={showCreate} onOpenChange={setShowCreate} orgId={orgId} token={token} onCreated={onCreated} />
-      <TokenRevealDialog open={!!revealToken} onOpenChange={(o) => { if (!o) setRevealToken(null) }} token={revealToken} agentName={revealName} mcpUrl={mcpUrl} />
+      <TokenRevealDialog open={!!revealToken} onOpenChange={(o) => { if (!o) setRevealToken(null) }} token={revealToken} agentName={revealName} mcpUrl={mcpAddress()} />
     </Section>
   )
 }

@@ -12,7 +12,7 @@ const configFileName = "config.json"
 type Config struct {
 	APIURL string `json:"api_url"` // e.g. https://meshploy.example.com
 	Token  string `json:"token"`   // an mcli- token from `meshploy auth login`, or a JWT from --password
-	OrgID  string `json:"org_id"`  // auto-resolved on login (single org per CE install)
+	OrgID  string `json:"org_id"`  // chosen at login: --org or MESHPLOY_ORG, else the first
 }
 
 func dir() (string, error) {

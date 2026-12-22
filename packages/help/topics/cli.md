@@ -11,13 +11,15 @@ pages: [account, cli-login]
 
 The CLI finds your server on its own when it runs on one of your Meshploy machines, or from its last login, and says which server it chose. Elsewhere it asks for your domain, or takes it from `--url`.
 
+If you belong to several workspaces, the CLI acts on the first and says so. Choose another with `meshploy auth login --org <slug>`, or with `MESHPLOY_ORG=<slug>` for one command.
+
 ## Checking the code {#code}
 
 Approve only when the code on the page matches the one your terminal shows. A different code means someone else's terminal asked, and approving it would let them act as you: deny it instead. A code lasts ten minutes and works once.
 
 ## What it can do {#access}
 
-A logged-in CLI can do anything you can, with your permissions, until you sign it out or it goes **90 days unused**. An agent or an automation should not use your login: give it an agent and its own token instead, so it has only the access it needs.
+A logged-in CLI can do anything you can, with your permissions, until you sign it out or it goes **90 days unused**. An agent or an automation should not use your login: give it an agent and its own token instead, so it has only the access it needs. In CI, the key goes in the environment instead of a login: see [Deploying from CI](/concepts/agents#ci).
 
 ## CLI sessions {#sessions}
 

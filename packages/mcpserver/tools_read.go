@@ -5,12 +5,13 @@ import (
 
 	"github.com/mark3labs/mcp-go/mcp"
 	mcpsdk "github.com/mark3labs/mcp-go/server"
+	"github.com/meshploy/packages/client"
 )
 
 func (s *srv) registerReadTools(ms *mcpsdk.MCPServer) {
 	ms.AddTool(
 		mcp.NewTool("list_resources",
-			mcp.WithDescription("List resources. type=projects|nodes need no project_id; all others require project_id."),
+			mcp.WithDescription("List resources. type=projects|nodes need no project_id; all others require project_id. projects lists each project's environment levels after it."),
 			mcp.WithString("type",
 				mcp.Required(),
 				mcp.Description("Resource type"),
@@ -33,7 +34,7 @@ func (s *srv) registerReadTools(ms *mcpsdk.MCPServer) {
 			),
 			mcp.WithString("id",
 				mcp.Required(),
-				mcp.Description("Resource ID or name"),
+				mcp.Description("Resource ID or name; a project or level, by ID or slug"),
 			),
 			mcp.WithString("project_id",
 				mcp.Description("Project ID — required for services, jobs, volumes, stacks, routes"),
@@ -119,7 +120,7 @@ func (s *srv) handleListResources(_ context.Context, req mcp.CallToolRequest) (*
 			return mcp.NewToolResultError(err.Error()), nil
 		}
 		out := make([]MCPProject, 0, len(items))
-		for _, p := range items {
+		for _, p := range client.WithLevels(items) {
 			out = append(out, MCPProject{ID: p.ID, Name: p.Name, Slug: p.Slug})
 		}
 		return jsonResult(out)
@@ -395,7 +396,7 @@ func (s *srv) handleGetResource(_ context.Context, req mcp.CallToolRequest) (*mc
 
 	switch resType {
 	case "projects":
-		p, err := s.c.GetProjectBySlugOrID(s.orgID, id)
+		p, err := s.c.GetProjectOrLevel(s.orgID, id)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}

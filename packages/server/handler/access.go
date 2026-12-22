@@ -24,7 +24,8 @@ func (r projectReader) limited() bool { return r.inner != nil }
 
 // readProject lets in whoever may see a project: view on it, or a grant on
 // something inside it, which is what puts a project on a member's list. Any
-// other caller is refused as checkAccess refuses them.
+// other caller is refused as checkAccess refuses them, with the ids still
+// filled in: ListEnvironments reads them after a refusal.
 func (h *Handler) readProject(ctx context.Context, orgIDStr, projectIDStr string) (projectReader, error) {
 	userID, orgID, projectID, _, err := h.checkAccess(ctx, orgIDStr, projectIDStr, db.ResourceProject, db.ActionView, "")
 	r := projectReader{userID: userID, orgID: orgID, projectID: projectID}

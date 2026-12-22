@@ -5,16 +5,18 @@ import (
 	"os"
 
 	"github.com/meshploy/apps/cli/internal/config"
+	"github.com/meshploy/packages/client"
 	"github.com/spf13/cobra"
 )
 
 var linkCmd = &cobra.Command{
 	Use:   "link [project-id|slug]",
-	Short: "Link current directory to a Meshploy project",
+	Short: "Link current directory to a Meshploy project or level",
 	Long: `Creates a .meshploy file in the current directory that stores the project ID.
 Commands like "service list", "secret set", etc. will use this project by default.
 
   meshploy link my-project-slug
+  meshploy link my-project-slug-staging   (one of its levels)
   meshploy link 0193abcd-1234-...`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -36,12 +38,13 @@ Commands like "service list", "secret set", etc. will use this project by defaul
 		if err != nil {
 			return err
 		}
+		projects = client.WithLevels(projects)
 
 		if ref == "" {
 			if len(projects) == 0 {
 				return fmt.Errorf("no projects found — create one with: meshploy project create <name>")
 			}
-			fmt.Println("Select a project to link:")
+			fmt.Println("Select a project or level to link:")
 			for i, p := range projects {
 				fmt.Printf("  [%d] %s (%s)\n", i+1, p.Name, p.Slug)
 			}
@@ -55,11 +58,12 @@ Commands like "service list", "secret set", etc. will use this project by defaul
 		} else {
 			// Resolve slug → ID if needed.
 			if !isUUID(ref) {
-				proj, err := c.GetProjectBySlugOrID(orgID(), ref)
+				proj, err := c.GetProjectOrLevel(orgID(), ref)
 				if err != nil {
 					return err
 				}
 				ref = proj.ID
+				projects = append(projects, *proj) // an older server lists no level, and it is named below
 			}
 		}
 

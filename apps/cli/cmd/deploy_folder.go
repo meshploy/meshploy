@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -78,15 +79,36 @@ another; one that does not exist yet is created.`,
 	},
 }
 
+var (
+	followEvery    = 3 * time.Second
+	followPatience = 2 * time.Minute
+)
+
 // followDeployment prints each status a deployment passes through, and
 // returns an error when it fails.
+//
+// The deployment goes on without the CLI, so a server that does not answer (a
+// network cut, its own upgrade) is asked again for followPatience. A refusal is
+// an answer, and ends it at once.
 func followDeployment(c *client.Client, pid, serviceID, deploymentID string) error {
 	last := ""
+	var cut time.Time // when the server stopped answering
 	for {
 		d, err := c.GetDeployment(orgID(), pid, serviceID, deploymentID)
 		if err != nil {
-			return err
+			var status *client.StatusError
+			refused := errors.As(err, &status) && status.Code < 500 && status.Code != http.StatusTooManyRequests
+			if refused || (!cut.IsZero() && time.Since(cut) > followPatience) {
+				return fmt.Errorf("lost sight of the deployment, which may still be running: %w", err)
+			}
+			if cut.IsZero() {
+				cut = time.Now()
+				fmt.Println("   the server does not answer, trying again")
+			}
+			time.Sleep(followEvery)
+			continue
 		}
+		cut = time.Time{}
 		if d.Status != last {
 			fmt.Printf("   %s\n", d.Status)
 			last = d.Status
@@ -98,7 +120,7 @@ func followDeployment(c *client.Client, pid, serviceID, deploymentID string) err
 		case "failed", "cancelled":
 			return errors.New("the deployment " + d.Status + ": see its log with meshploy service deployments, or in the console")
 		}
-		time.Sleep(3 * time.Second)
+		time.Sleep(followEvery)
 	}
 }
 
@@ -129,7 +151,7 @@ func firstN(list []string, n int) []string {
 
 func init() {
 	deployCmd.Flags().StringVar(&deployFolderService, "service", "", "Service to deploy to (default: the folder's name)")
-	deployCmd.Flags().StringVarP(&deployFolderProject, "project", "p", "", "Project slug or ID")
+	deployCmd.Flags().StringVarP(&deployFolderProject, "project", "p", "", "Project or level, by ID or slug")
 	deployCmd.Flags().IntVar(&deployFolderPort, "port", 3000, "Port the app listens on, for a service created now")
 	deployCmd.Flags().BoolVar(&deployFolderNoWait, "no-wait", false, "Return once the deploy has started")
 	deployCmd.Flags().BoolVar(&deployFolderOnly, "upload-only", false, "Upload without deploying")

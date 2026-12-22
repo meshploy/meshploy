@@ -296,7 +296,7 @@ var routeDeleteCmd = &cobra.Command{
 }
 
 func init() {
-	routeCmd.PersistentFlags().StringVarP(&routeProject, "project", "p", "", "Project ID or slug")
+	routeCmd.PersistentFlags().StringVarP(&routeProject, "project", "p", "", "Project or level, by ID or slug")
 
 	routeCreateCmd.Flags().String("hostname", "", "Full hostname for the route (required)")
 	routeCreateCmd.Flags().String("service", "", "Meshploy service name or ID (target mode)")

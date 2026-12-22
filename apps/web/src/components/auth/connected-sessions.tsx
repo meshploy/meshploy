@@ -2,10 +2,12 @@ import { Link } from "@tanstack/react-router"
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowUpRight, Loader2, Monitor, PlugZap, Search, TerminalSquare } from "lucide-react"
+import { cliInstallCommand } from "@/components/agents/mcp-clients"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Section } from "@/components/services/form-primitives"
+import { useEdgeChannel } from "@/components/system/use-edge-channel"
 import { CopyValue } from "@/components/domains/dns-records"
 import { OptionSelect } from "@/components/layout/option-select"
 import { SegmentedControl } from "@/components/ui/segmented-control"
@@ -302,7 +304,7 @@ function clientSetup(client: Client, url: string, edge: boolean): { commands?: s
     case "cli":
       return {
         commands: [
-          `sudo bash -c "$(curl -fsSL https://meshploy.com/install.sh)" _ --cli-only${edge ? " --edge" : ""}`,
+          cliInstallCommand(edge),
           `meshploy auth login --url ${new URL(url).host}`,
         ],
         steps: [
@@ -340,10 +342,7 @@ function clientSetup(client: Client, url: string, edge: boolean): { commands?: s
 export function ConnectionDetails() {
   const url = mcpAddress()
   const [client, setClient] = useState<Client>("claude-code")
-  const token = useAuthStore((s) => s.token)
-  // The CLI to install is the one on this server's channel.
-  const { data: ver } = useQuery({ queryKey: ["system-version"], queryFn: () => system.versionInfo(token!), enabled: !!token, staleTime: 60 * 1000, retry: false })
-  const setup = clientSetup(client, url, ver?.channel === "edge")
+  const setup = clientSetup(client, url, useEdgeChannel())
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs">

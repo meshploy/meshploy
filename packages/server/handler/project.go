@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
@@ -219,6 +220,7 @@ func (h *Handler) ListProjects(ctx context.Context, input *ListProjectsInput) (*
 					return nil, err
 				}
 				p.ProjectCounts, p.Stats, p.Limited = mine.ProjectCounts, nil, true
+				p.Levels = slices.DeleteFunc(p.Levels, func(l svc.LevelSummary) bool { return !visibleIDs[l.ProjectID] })
 			}
 			filtered = append(filtered, p)
 		}

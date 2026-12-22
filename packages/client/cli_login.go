@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -83,4 +84,12 @@ func (c *Client) PollCLILogin(deviceCode string) (CLILoginStatus, error) {
 // LogoutCLI revokes the CLI token this client holds.
 func (c *Client) LogoutCLI() error {
 	return c.doNoContent("DELETE", "/api/v1/cli/session")
+}
+
+// Logout ends the client's login, a CLI one or a console session's.
+func (c *Client) Logout() error {
+	if strings.HasPrefix(c.token, "mcli-") {
+		return c.LogoutCLI()
+	}
+	return c.doNoContent("POST", "/api/v1/auth/logout")
 }
