@@ -566,6 +566,20 @@ export const demoLaptop = {
   owner_id: DEMO_MEMBER_ID as string | undefined,
 }
 
+// Ravi's old Mac, already leaving the mesh: removing Ravi has nothing left
+// to choose for it.
+export const demoLeavingMac = {
+  ...demoLaptop,
+  id: "00000000-0000-0000-0000-000000000015",
+  name: "ravi-old-mac",
+  needs_review: false,
+  status: "offline",
+  tailscale_ip: "100.64.0.9",
+  headscale_id: "5",
+  headscale_fqdn: "ravi-old-mac.meshploy.ts.net",
+  removal_requested_at: demoAt(-HOUR) as string | undefined,
+}
+
 // Ravi's phone, added by signing in on it. Away for now, which is an ordinary
 // day for a phone: nothing asks for attention.
 export const demoPhone = {

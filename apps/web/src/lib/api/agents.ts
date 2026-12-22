@@ -10,6 +10,8 @@ export interface AgentTokenDTO {
   expires_at?: string
   revoked_at?: string
   created_at: string
+  /** The person who made it. */
+  created_by: string
 }
 
 export interface AgentDTO {

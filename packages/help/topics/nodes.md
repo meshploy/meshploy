@@ -42,7 +42,7 @@ An Android phone or an iPhone joins with Tailscale's app, to reach your internal
 2. The admin sends the link, or shows its QR code. It holds no secret, and opens the steps on the phone.
 3. The person pastes the server's address in Tailscale's app. Their browser opens on the console, they sign in, and confirm. The phone is on the network, as theirs.
 
-Choosing the same person again before they have added it gives them another day, not a second phone. Someone removed from the organisation takes their phone off the network within a minute; their computers stay. A phone going offline raises no alert, and it reports no metrics. What it may reach is what its owner's machines may reach, once the mesh policy is enforced on the **Access** page; until then it reaches every machine on the mesh.
+Choosing the same person again before they have added it gives them another day, not a second phone. Someone removed from the organisation takes their phone off the network within a minute; whoever removes them chooses which of their computers leave too. See [Removing someone](/concepts/users#removing). A phone going offline raises no alert, and it reports no metrics. What it may reach is what its owner's machines may reach, once the mesh policy is enforced on the **Access** page; until then it reaches every machine on the mesh.
 
 Confirm only when Tailscale's app has just brought you to the page. If someone sent you a link to it with a key, it would add their device as yours.
 

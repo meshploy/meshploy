@@ -1,6 +1,54 @@
 import { http, HttpResponse } from "msw"
-import { demoAt, demoOrg, demoOrgMember, demoOrgMemberRavi, DEMO_ORG_ID } from "../data"
-import { db } from "../state"
+import { demoAt, demoOrg, demoOrgMember, demoOrgMemberRavi, DEMO_ORG_ID, DEMO_USER_ID } from "../data"
+import { db, now } from "../state"
+import { REAUTH_REQUIRED } from "@/store/reauth-store"
+
+// Whether the demo user confirmed it was them, which removing someone asks for.
+let confirmed = false
+
+// Whether the demo user's sessions ended, as the API ends them when they are
+// left in no workspace: every request then answers 401 until they sign in.
+let signedOut = false
+
+// What the API refuses before the generic CRUD answers: anything once signed
+// out, and removing a member or a project without confirming it's them.
+export const guardHandlers = [
+  http.post("/api/v1/auth/login", () => {
+    signedOut = false
+  }),
+  // Signing in, and what the sign-in page reads, stay open to anyone.
+  http.all("/api/v1/*", ({ request }) => {
+    const path = new URL(request.url).pathname
+    if (signedOut && !path.startsWith("/api/v1/auth/") && !path.startsWith("/api/v1/brand")) return HttpResponse.json({ title: "Unauthorized", status: 401, detail: "valid Bearer token required" }, { status: 401 })
+  }),
+  http.delete(`/api/v1/orgs/:orgId/members/:userId`, async ({ params, request }) => {
+    if (!confirmed) {
+      return HttpResponse.json({ title: REAUTH_REQUIRED, status: 403, detail: "confirm it's you: enter a code from your authenticator app, or your password if you do not use two-factor" }, { status: 403 })
+    }
+    db.members = db.members.filter((m) => m.user_id !== params.userId)
+    db.permissions = db.permissions.filter((p) => p.user_id !== params.userId)
+    const take = (await request.json().catch(() => ({}))) as { remove_nodes?: string[]; revoke_agent_tokens?: string[] }
+    const removed = take.remove_nodes ?? [], revoked = take.revoke_agent_tokens ?? []
+    for (const n of db.nodes.filter((n) => n.owner_id === params.userId)) {
+      if (n.os === "phone" || removed.includes(n.id)) n.removal_requested_at ??= now()
+      n.owner_id = undefined
+    }
+    for (const t of db.agents.flatMap((a) => a.tokens)) if (revoked.includes(t.id)) t.revoked_at = now()
+    signedOut = params.userId === DEMO_USER_ID
+    return HttpResponse.json({ removed_nodes: removed, revoked_agent_tokens: revoked })
+  }),
+  // Deleting a project in production asks too: what giving up shows is the same everywhere.
+  http.delete(`/api/v1/orgs/:orgId/projects/:projectId`, ({ params }) => {
+    const project = db.projects.find((p) => p.id === params.projectId)
+    if (!confirmed && project && !project.parent_project_id) {
+      return HttpResponse.json({ title: REAUTH_REQUIRED, status: 403, detail: "confirm it's you" }, { status: 403 })
+    }
+  }),
+  http.post("/api/v1/me/reauth", () => {
+    confirmed = true
+    return new HttpResponse(null, { status: 204 })
+  }),
+]
 
 export const orgsHandlers = [
   http.get("/api/v1/orgs", () => HttpResponse.json([demoOrg])),

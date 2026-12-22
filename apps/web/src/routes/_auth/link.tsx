@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useEffect, useRef, useState } from "react"
 import { Loader2, LinkIcon } from "lucide-react"
 import { auth, orgs, ApiError } from "@/lib/api"
+import { toOrg } from "@/lib/api/orgs"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { Button } from "@/components/ui/button"
@@ -42,7 +43,7 @@ function SignInLinkPage() {
         const payload = JSON.parse(atob(session.split(".")[1]))
         setAuth(session, payload.uid as string)
         const orgList = await orgs.list(session)
-        setOrgs(orgList.map((o) => ({ id: o.id, name: o.name, slug: o.slug })))
+        setOrgs(orgList.map(toOrg))
         if (next) navigate({ href: next, replace: true })
         else navigate({ to: "/", replace: true })
       } catch (err) {

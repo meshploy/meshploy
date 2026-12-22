@@ -3,7 +3,7 @@ import { domainsHandlers } from "./domains"
 import { workspaceHandlers } from "./workspace"
 import { streamHandlers } from "./streams"
 import { authHandlers } from "./auth"
-import { orgsHandlers } from "./orgs"
+import { guardHandlers, orgsHandlers } from "./orgs"
 import { nodesHandlers } from "./nodes"
 import { projectsHandlers } from "./projects"
 import { servicesHandlers } from "./services"
@@ -21,6 +21,7 @@ export const handlers = [
   // Ahead of the generic CRUD, which would otherwise answer the domain list and
   // delete without the rules the real API enforces.
   ...domainsHandlers,
+  ...guardHandlers,
   ...workspaceHandlers,
   ...streamHandlers,
   ...authHandlers,

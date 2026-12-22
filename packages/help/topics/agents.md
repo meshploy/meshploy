@@ -17,7 +17,7 @@ An **agent** is a member of your workspace that is not a person: an AI assistant
 
 An agent hands out no lasting power: only a person makes someone admin (a person or an agent), gives an admin agent a key, or grants an agent access, and from the console or the CLI, not through an assistant connected over MCP. A key that leaks cannot make an admin, or an agent with access, that outlives it.
 
-Nor can an agent [confirm it's you](/concepts/users#confirm), so it is refused the actions that ask to, such as deleting a production database.
+Nor can an agent [confirm it's you](/concepts/users#confirm), so it is refused the actions that ask to, such as removing a member or deleting a production database.
 
 ## Tokens {#tokens}
 

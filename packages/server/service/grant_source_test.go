@@ -90,7 +90,7 @@ func TestDerivedGrantsAreReadLikeDirectOnes(t *testing.T) {
 	require.Equal(t, []string{"view"}, lines[0].Actions)
 
 	// A person leaving takes their derived grants, and tells the edition.
-	require.NoError(t, svcs.Orgs.RemoveMember(ctx, orgID, people[1].ID))
+	require.NoError(t, svcs.Orgs.RemoveMember(ctx, orgID, people[1].ID, service.MemberLeaving{}))
 	require.Equal(t, 1, forgotMembers)
 	gdb.Model(&meshdb.ResourcePermission{}).Where("user_id = ?", people[1].ID).Count(&n)
 	require.Zero(t, n)

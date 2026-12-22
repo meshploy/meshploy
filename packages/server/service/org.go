@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +32,8 @@ type OrgService struct {
 	// email sends invitations. Nil sends none, as does an org with no SMTP
 	// settings: the inviter passes the link on.
 	email *EmailConfigService
+	// sessions signs out someone removed from their last organisation.
+	sessions *ConsoleSessionService
 }
 
 type CreateOrgInput struct {
@@ -206,10 +209,74 @@ func (s *OrgService) UpdateMemberRole(ctx context.Context, orgID, userID uuid.UU
 	})
 }
 
-func (s *OrgService) RemoveMember(ctx context.Context, orgID, userID uuid.UUID) error {
-	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+// MemberLeaving is what an admin chose to take away with someone who leaves:
+// their machines that leave the mesh, and the agent tokens they created that
+// stop working.
+type MemberLeaving struct {
+	Nodes       []uuid.UUID `json:"remove_nodes,omitempty" doc:"Their machines on the mesh that leave it with them"`
+	AgentTokens []uuid.UUID `json:"revoke_agent_tokens,omitempty" doc:"Agent tokens they created that are revoked"`
+}
+
+// Once is what was chosen with each id named once, in order.
+func (l MemberLeaving) Once() MemberLeaving {
+	once := func(ids []uuid.UUID) []uuid.UUID {
+		out := []uuid.UUID{}
+		for _, id := range ids {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	return MemberLeaving{Nodes: once(l.Nodes), AgentTokens: once(l.AgentTokens)}
+}
+
+// ErrNotTheirs is a machine or an agent token chosen to go with someone that
+// is not theirs to take: another person's, or a machine of the cluster.
+var ErrNotTheirs = errors.New("only their own machines on the mesh, and the agent tokens they created, can go with them")
+
+// ErrAgentMembership refuses removing an agent as one removes a person, which
+// would leave its account and its keys behind, out of anyone's reach.
+var ErrAgentMembership = errors.New("an agent is not removed as a member: delete it on the Connectors page, which ends its keys too")
+
+// tookAll is ErrNotTheirs unless the update res matched each of ids.
+func tookAll(res *gorm.DB, ids []uuid.UUID) error {
+	if res.Error == nil && res.RowsAffected != int64(len(ids)) {
+		return ErrNotTheirs
+	}
+	return res.Error
+}
+
+// RemoveMember removes a person with what take names.
+func (s *OrgService) RemoveMember(ctx context.Context, orgID, userID uuid.UUID, take MemberLeaving) error {
+	take = take.Once()
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := refuseOwner(tx, orgID, userID); err != nil {
 			return err
+		}
+		var agents int64
+		if err := tx.Model(&db.User{}).Where("id = ? AND kind = ?", userID, db.UserAgent).Count(&agents).Error; err != nil {
+			return err
+		}
+		if agents > 0 {
+			return ErrAgentMembership
+		}
+		if len(take.Nodes) > 0 {
+			if err := tookAll(tx.Model(&db.Node{}).
+				// One already leaving is theirs too, and keeps when it was asked.
+				Where("id IN ? AND organization_id = ? AND owner_id = ? AND mesh_role = ?", take.Nodes, orgID, userID, db.MeshRoleMesh).
+				Update("removal_requested_at", gorm.Expr("COALESCE(removal_requested_at, ?)", time.Now())), take.Nodes); err != nil {
+				return err
+			}
+		}
+		if len(take.AgentTokens) > 0 {
+			if err := tookAll(tx.Model(&db.AgentToken{}).
+				// One revoked meanwhile is theirs too, and keeps when it was.
+				Where("id IN ? AND created_by = ? AND agent_id IN (?)", take.AgentTokens, userID,
+					tx.Model(&db.OrganizationMember{}).Select("user_id").Where("organization_id = ?", orgID)).
+				Update("revoked_at", gorm.Expr("COALESCE(revoked_at, ?)", time.Now())), take.AgentTokens); err != nil {
+				return err
+			}
 		}
 		if err := tx.Where("organization_id = ? AND user_id = ?", orgID, userID).
 			Delete(&db.OrganizationMember{}).Error; err != nil {
@@ -221,15 +288,53 @@ func (s *OrgService) RemoveMember(ctx context.Context, orgID, userID uuid.UUID) 
 		}
 		// Their phones leave the network with them, through the removal worker,
 		// which retries until Headscale drops the peer. Their other machines
-		// stay, for an admin to give to someone else.
+		// stay as the organisation's, for an admin to give to someone else. One
+		// leaving is no longer theirs either, should its removal be cancelled.
 		if err := tx.Model(&db.Node{}).
 			Where("organization_id = ? AND owner_id = ? AND os = ? AND removal_requested_at IS NULL", orgID, userID, db.NodeOSPhone).
 			Update("removal_requested_at", time.Now()).Error; err != nil {
 			return err
 		}
+		if err := tx.Model(&db.Node{}).
+			Where("organization_id = ? AND owner_id = ?", orgID, userID).
+			Update("owner_id", nil).Error; err != nil {
+			return err
+		}
+		// Left with no organisation, their sign-ins open nothing: they end.
+		elsewhere, err := belongsElsewhere(tx, userID, orgID)
+		if err != nil {
+			return err
+		}
+		if !elsewhere {
+			if _, err := s.sessions.revokeOthers(ctx, tx, userID, uuid.Nil); err != nil {
+				return err
+			}
+			// Before the tokens: a login being collected right now has made its
+			// token by the time this returns, or never will.
+			if err := tx.Where("user_id = ? AND status = ?", userID, db.CLILoginApproved).Delete(&db.CLILogin{}).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&db.CLIToken{}).Where("user_id = ? AND revoked_at IS NULL", userID).Update("revoked_at", time.Now()).Error; err != nil {
+				return err
+			}
+		}
+		// Their assistants here, as them or as an agent they chose, would
+		// otherwise keep acting after they left.
+		var grants []uuid.UUID
+		if err := tx.Model(&db.OAuthGrant{}).Where("organization_id = ? AND (approved_by = ? OR principal_id = ?) AND revoked_at IS NULL", orgID, userID, userID).
+			Pluck("id", &grants).Error; err != nil {
+			return err
+		}
+		if err := revokeGrants(tx, grants); err != nil {
+			return err
+		}
 		// Clean up all resource grants so re-invitation starts with a clean slate.
 		return forgetMemberGrants(ctx, tx, orgID, userID)
 	})
+	// Again now that it is committed: a request made meanwhile still found
+	// their sessions live, and kept that check.
+	s.sessions.forgetUser(userID)
+	return err
 }
 
 // StoreHeadscalePreAuthKey encrypts and persists a Headscale preauth key on the org record.

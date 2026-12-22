@@ -38,10 +38,21 @@ If you lose a device you trusted, use **Forget trusted devices** on your **Accou
 
 If someone lost both their phone and their recovery codes, open their page under **Users** and **Reset** their two-factor sign-in. The owner can do it for anyone else, an admin for a member, and it takes your own password and two-factor code, so your own account needs two-factor on. Check first that it is really them asking. Their password does not change: they sign in with it alone, then turn two-factor on again. They are signed out of the console everywhere, and channels that follow **Two-factor reset** are told. Someone who also belongs to another workspace, and the owner, are reset on the gateway: `sudo meshploy reset-2fa <email>`.
 
+## Removing someone {#removing}
+
+On a member's page under **Users**, **Remove** ends their access to the workspace: the owner removes anyone else, an admin removes a member, and anyone but the owner can **Leave the workspace** from their own **Account** page; the console then opens another of their workspaces, if they have one. The owner cannot be removed. They lose every project here and the grants they were given are deleted; their account and their other workspaces are kept, and inviting them back starts them with no grants. A terminal they already have open, on a node or in a service, stays open until it is closed.
+
+Their AI assistants connected here are disconnected, whether they act as them or as an agent they chose. Their phones leave the network with them. Their other machines on the mesh, and the agent tokens they created, are listed for you to choose, all checked at first: a checked machine leaves the mesh within a minute, or once Headscale answers, and a TCP port forwarded to it is paused; a checked token stops working. A machine left unchecked, and any machine of the cluster, stays as the workspace's own, acting as no one, for an admin to give to someone else. It does not go back to them if they are invited again. An unchecked token carries on. Only owners and admins see agent tokens: a member who leaves is told that any they created keep working. An agent is not removed here but deleted on the **Connectors** page.
+
+If they have the console open, it says **You no longer have access to** the workspace as soon as a page is refused or they come back to the tab, and offers their other ones to carry on in. If it was their last one, whether they were removed or left, they are signed out of the console and the CLI everywhere; signing in again, they are told they're not in any workspace, and to ask an admin for an invitation. Their **Account** page still opens.
+
+Removing someone asks you to [confirm it's you](#confirm). From a terminal, `meshploy member remove` does the same, for yourself too.
+
 ## Confirming it's you {#confirm}
 
 Some actions have a lasting impact, so the console asks you to **confirm it's you** first: with a code from your authenticator app if you use two-factor sign-in, or else with your password. It is never a choice between the two. Each confirmation is good for **15 minutes**, in that browser or that CLI. Signing in to the console counts as one, through a sign-in link too; approving a CLI login does not, nor does a console opened by an agent app through Meshploy Cloud. These ask:
 
+- removing a member, or leaving;
 - making someone an admin, adding one or inviting one;
 - creating an admin agent, giving it a key or letting an application act as it, as preparing a [migration](/concepts/migration) does;
 - deleting the workspace;
