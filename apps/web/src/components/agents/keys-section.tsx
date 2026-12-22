@@ -1,3 +1,5 @@
+import { AgentAccessTable, useFreshProjects } from "@/components/agents/agent-access"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Link } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -14,9 +16,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { defaultExpiry, ExpiresSelect } from "@/components/forms/expires-select"
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select"
 import {
   agents as agentsApi,
   isTokenActive,
@@ -137,6 +136,7 @@ function CreateAgentDialog({ open, onOpenChange, orgId, token, onCreated }: {
   const [role, setRole] = useState<AgentRole>("member")
   const [tokenName, setTokenName] = useState("")
   const [expiresAt, setExpiresAt] = useState<string | undefined | null>(defaultExpiry)
+  const projects = useFreshProjects(orgId, token)
 
   useEffect(() => {
     if (open) {
@@ -156,7 +156,7 @@ function CreateAgentDialog({ open, onOpenChange, orgId, token, onCreated }: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-[820px]">
         <DialogHeader>
           <DialogTitle>New key</DialogTitle>
           <DialogDescription>
@@ -178,15 +178,16 @@ function CreateAgentDialog({ open, onOpenChange, orgId, token, onCreated }: {
 
           <div className="flex flex-col gap-3">
             <label className="text-xs font-medium text-muted-foreground">Role</label>
-            <Select value={role} onValueChange={(v) => v && setRole(v as AgentRole)}>
-              <SelectTrigger className="w-full h-9 text-sm bg-muted/20 border-border/60">
-                <SelectValue>{role}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="member">member</SelectItem>
-                <SelectItem value="admin">admin</SelectItem>
-              </SelectContent>
-            </Select>
+            <SegmentedControl variant="track" value={role} onValueChange={setRole}
+              options={[{ value: "member", label: "member" }, { value: "admin", label: "admin" }]} />
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-baseline justify-between gap-3">
+              <h3 className="text-[13px] font-semibold">What this agent can do</h3>
+              <p className="text-xs text-muted-foreground">{role === "admin" ? "Everything in the workspace" : "Sees the workspace; works only in projects granted on its page"}</p>
+            </div>
+            <AgentAccessTable role={role} projects={projects} mayConfirm={false} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">

@@ -132,7 +132,7 @@ export const MCP_CLIENT_GUIDES: readonly McpClientGuide[] = [
     name: "GitHub Actions (CI)",
     file: ".github/workflows/deploy.yml",
     server: true,
-    hint: "Save one of the agent's keys as the repository secret MESHPLOY_TOKEN, replace the service and project with yours, and grant the agent view and deploy on that project, which covers all its levels, production included. If the service already deploys on every push, turn auto-deploy off on it, or each push deploys twice. The CLI talks to the API, not MCP: no AI is involved.",
+    hint: "Save one of the agent's keys as the repository secret MESHPLOY_TOKEN, replace the service and project with yours, and grant the agent view and deploy on that project, which covers all its levels, production included, or on one level or the service alone. If the service already deploys on every push, turn auto-deploy off on it, or each push deploys twice. The CLI talks to the API, not MCP: no AI is involved.",
     snippet: (url, _token, edge) =>
       [
         "on:",

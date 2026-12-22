@@ -1,3 +1,4 @@
+import { ConfigSaveBar } from "@/components/layout/config-save-bar"
 import { ResourceIntro, ResourcePanel } from "@/components/layout/resource-workbench"
 import { createFileRoute, useParams } from "@tanstack/react-router"
 import { useAuthStore } from "@/store/auth-store"
@@ -35,12 +36,13 @@ function ServicePermissionsTab() {
       projectId={projectId}
       resourceType="service"
       resourceId={serviceId}
+      resourceName={svc?.name}
       token={token}
     />
   )
 
   return (
-    <div className="console-page space-y-6">
+    <ConfigSaveBar key={serviceId}><div className="console-page space-y-6">
       {Outside && (
         <>
           <ResourceIntro title="Access" description="Who can open this service, and who can manage it in the console" />
@@ -57,6 +59,6 @@ function ServicePermissionsTab() {
           {manage}
         </>
       )}
-    </div>
+    </div></ConfigSaveBar>
   )
 }

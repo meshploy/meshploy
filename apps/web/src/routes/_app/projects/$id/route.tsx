@@ -2,10 +2,10 @@ import { useEffect, useRef } from "react"
 import { OptionSelect } from "@/components/layout/option-select"
 import { createFileRoute, Link, Outlet, useParams, useRouterState, useNavigate } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
-import { Box, Database, Globe, Layers, HardDrive, Variable, FileCog, Clock, Settings, Home, Plus, ArrowLeft, Loader2, Network, GitPullRequest } from "lucide-react"
+import { Box, Database, Globe, Layers, HardDrive, Variable, FileCog, Clock, Settings, Home, Plus, ArrowLeft, Loader2, Network, GitPullRequest, ShieldCheck } from "lucide-react"
 import { projects as projectsApi, services as servicesApi, toProject } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
-import { useOrgStore } from "@/store/org-store"
+import { useIsAdmin, useOrgStore } from "@/store/org-store"
 import { Button } from "@/components/ui/button"
 import { livePoll } from "@/lib/live-poll"
 import { EnvironmentSwitcher, LevelDot } from "@/components/projects/environment-switcher"
@@ -21,6 +21,7 @@ function ProjectLayout() {
   const { id } = useParams({ from: "/_app/projects/$id" })
   const token = useAuthStore(s => s.token)!
   const orgId = useOrgStore(s => s.currentOrg?.id)
+  const isAdmin = useIsAdmin()
   const pathname = useRouterState({ select: s => s.location.pathname })
   const navigate = useNavigate()
   const { data, isPending, error, refetch } = useQuery({ queryKey: ["project", orgId, id], queryFn: () => projectsApi.get(orgId!, id, token), enabled: !!orgId, refetchInterval: livePoll(() => false) })
@@ -43,9 +44,12 @@ function ProjectLayout() {
     { segment: "variables", label: "Variable groups", icon: Variable, count: project.variablesCount },
     { segment: "config-files", label: "Config files", icon: FileCog, count: project.configFilesCount },
     { segment: "jobs", label: "Jobs", icon: Clock, count: project.jobsCount },
+    { segment: "access", label: "Access", icon: ShieldCheck, count: null },
     { segment: "settings", label: "Settings", icon: Settings, count: null },
   ].filter(t => !data.limited || t.segment === "" || (LIMITED_SECTIONS.includes(t.segment) && (t.count ?? 0) > 0))
     .filter(t => t.segment !== "settings" || (may("update") && !data.preview_of))
+    // Who may do what is an owner's or an admin's to change, and not on a preview: it goes with its pull request.
+    .filter(t => t.segment !== "access" || (isAdmin && !data.preview_of))
   let active = pathname.split(`/projects/${id}`)[1]?.split("/").filter(Boolean)[0] ?? ""
   if (service?.type === "database" && active === "services") active = "databases"
   const destination = (segment: string) => `/projects/${id}${segment ? `/${segment}` : "/"}`

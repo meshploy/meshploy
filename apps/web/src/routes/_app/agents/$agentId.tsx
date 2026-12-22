@@ -21,7 +21,8 @@ import {
   type AgentRole,
   type AgentTokenDTO,
 } from "@/lib/api"
-import { PrincipalPermissions } from "@/components/permissions/principal-permissions"
+import { AgentAccess } from "@/components/agents/agent-access"
+import { ConfigSaveBar } from "@/components/layout/config-save-bar"
 import { defaultExpiry, ExpiresSelect } from "@/components/forms/expires-select"
 import { TokenRevealDialog } from "@/components/agents/token-reveal-dialog"
 import {
@@ -68,7 +69,7 @@ function AgentDetailPage() {
   }
 
   return (
-    <div className="console-page space-y-6">
+    <ConfigSaveBar key={agentId}><div className="console-page space-y-6">
       <div className="space-y-4">
         <Link
           to="/connectors"
@@ -97,7 +98,7 @@ function AgentDetailPage() {
             onAddToken={() => setShowAddToken(true)}
           />
 
-          <PrincipalPermissions orgId={orgId} principalId={agent.id} token={token} />
+          <AgentAccess orgId={orgId} agent={agent} token={token} />
 
           </div><aside className="space-y-6 min-w-0">
           <McpConnectPanel />
@@ -124,7 +125,7 @@ function AgentDetailPage() {
           />
         </>
       )}
-    </div>
+    </div></ConfigSaveBar>
   )
 }
 

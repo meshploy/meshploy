@@ -17,7 +17,18 @@ People join by **invitation**, which an admin sends from this page. With **Email
 
 ## Granting access {#grants}
 
-A member's access is granted **per project** or **per resource** (a service, a stack, a job), each at a level: **view**, **deploy**, **create**, **update** or **delete**. A grant on a project covers its environment levels too. A member sees only the projects they were given; the overview and activity feed show nothing else. A member given only a service, a stack or a job sees its project too, and it opens showing just what they were given. On their page, an action granted on some of a project's resources and not the whole project shows as an outlined pill; clicking it grants the whole project. A grant can also come from somewhere other than this page, shown as **via** its source with a lock: it is given and removed there.
+A member's access is granted **per project** or **per resource** (a service, a stack, a job), each at a level: **view**, **deploy**, **create**, **update** or **delete**. A grant on a project covers all its environments, production and the levels below. A grant on a level covers that level only. Production is the project itself, so it cannot be given without its levels. A member sees only the projects they were given; the overview and activity feed show nothing else. A member given only a service, a stack or a job sees its project too, and it opens showing just what they were given.
+
+Volumes, variable groups and config files have no grants of their own: they follow the project. So do routes in the console; a grant on one route can be given only through the API.
+
+An owner or admin changes grants from either side. Nothing changes until you **Save**.
+
+- **From the person**: their page under **Users** has a table of every project. Tick an action on a project's row for all its environments, or open the project with its arrow to tick it on one level, service, database, stack or job. A solid check is granted right there; a faint, dotted one comes from the project or the level above, and is changed on that row. Ticking an action on a project or a level replaces the same action granted on anything inside it, which added nothing: untick it later and nothing is left of that action there. A circle on a project's row means the action is granted on some of it only. An agent's page has [the same table](/concepts/agents#access).
+- **From the resource**: the **Access** tab of a project, a service, a stack or a job lists who was granted something there. What comes from the project above is locked. A name leads to that member's or agent's own page.
+
+On the **Access** tab, **Give access** adds someone not listed yet, a member or an agent, with what you pick (**view** to begin with), and takes effect at once. On a service, a stack or a job, they need no grant on the project and get nothing else in it. On a project, it covers everything in it and its levels; on a level, that level alone. **From their machines**, on the same tab, also takes effect at once. Owners and admins are not offered: they already have access.
+
+A grant can also come from somewhere other than these pages, shown as **via** its source: it is given and removed there.
 
 ## From their machines {#mesh}
 

@@ -1083,7 +1083,9 @@ html:has(.console-shell) {
   background-image: linear-gradient(125deg, color-mix(in oklch, var(--primary) 5%, transparent), transparent 52%);
   box-shadow: inset 0 1px 0 color-mix(in oklch, var(--primary) 9%, transparent), 0 3px 10px oklch(0 0 0 / 8%);
 }
-.config-draft-page { padding-bottom:90px; }
+/* As tall as the visible page at least, so the save bar sits at the bottom of the window even on a short page. */
+.config-draft-page { display:flex; flex-direction:column; min-height:100%; flex:1 0 auto; }
+.config-draft-page > fieldset { flex:1 0 auto; padding-bottom:90px; }
 .config-save-position { position:sticky; bottom:24px; z-index:30; display:flex; justify-content:center; padding:0 18px; pointer-events:none; height:0; }
 .config-save-bar { pointer-events:auto; align-self:flex-end; display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 12px; max-width:640px; min-width:340px; border-radius:12px; border:1px solid color-mix(in oklch,var(--primary) 25%,var(--border)); background:linear-gradient(180deg,color-mix(in oklch,var(--primary) 8%,var(--card)),var(--card)); box-shadow:inset 0 1px 0 oklch(1 0 0 / 8%),0 12px 35px oklch(0 0 0 / 35%); animation:console-enter 180ms ease-out; }
 .config-save-error { flex-basis:100%; color:var(--destructive); font-size:12px; line-height:1.6; overflow-wrap:anywhere; }

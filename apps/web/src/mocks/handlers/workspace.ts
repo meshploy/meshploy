@@ -1900,12 +1900,13 @@ workspaceHandlers.push(
   http.get(`${O}/:resourceType/:resourceId/permissions`, ({ params }) =>
     json(
       // Members only, as the API: a share's grant is no say in the console.
+      // An agent is a member too.
       db.permissions
-        .filter((p) => p.resource_id === params.resourceId && db.members.some((m) => m.user_id === p.user_id))
-        .map((p) => ({
-          ...p,
-          ...db.members.find((m) => m.user_id === p.user_id),
-        }))
+        .filter((p) => p.resource_id === params.resourceId && (db.members.some((m) => m.user_id === p.user_id) || db.agents.some((a) => a.id === p.user_id)))
+        .map((p) => {
+          const agent = db.agents.find((a) => a.id === p.user_id)
+          return agent ? { ...p, user_name: agent.name, user_email: "" } : { ...p, ...db.members.find((m) => m.user_id === p.user_id) }
+        })
     )
   )
 )

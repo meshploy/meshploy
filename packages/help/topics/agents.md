@@ -17,9 +17,17 @@ An **agent** is a member of your workspace that is not a person: an AI assistant
 
 An agent hands out no lasting power: only a person makes someone admin (a person or an agent), gives an admin agent a key, or grants an agent access, and from the console or the CLI, not through an assistant connected over MCP. A key that leaks cannot make an admin, or an agent with access, that outlives it.
 
+## What an agent can do {#access}
+
+**What this agent can do**, on the agent's page, shows it in one table, from its role and its permissions: each action on each project, what it sees and changes in the workspace, and the actions that ask to confirm. Nothing changes until you **Save**.
+
+Tick an action on a project's row for all its environments, or open the project with its arrow to tick it on one level, service, database, stack or job. A project with levels opens on its environments first, each with an arrow of its own. It works as a member's page does, and the same access can be given from the resource's **Access** tab: see [Granting access](/concepts/users#grants).
+
+The **New key** dialog shows the same table for the role you pick, before the agent exists: a **member** starts with no project, an **admin** has them all.
+
 ## Actions that ask to confirm {#confirm}
 
-Some actions ask a person to [confirm it's them](/concepts/users#confirm): removing a member, or deleting a production database. An agent cannot, so it is refused them unless an owner or admin switches on **Actions that ask to confirm** on its page. It is off by default. Leave it off unless the agent needs it: anyone holding one of its keys could do them too.
+Some actions ask a person to [confirm it's them](/concepts/users#confirm): removing a member, or deleting a production database. An agent cannot, so it is refused them unless an owner or admin switches on **Actions that ask to confirm**, in the table on its page, and saves. The rows under the switch group these actions; point at one to see what it holds. The switch shows only when it would change something: for an admin agent, or for a member with **deploy**, **update** or **delete** on a project in production, or on something in it. Once on, it stays shown so you can switch it off. It is off by default. Leave it off unless the agent needs it: anyone holding one of its keys could do them too.
 
 It opens nothing else: the agent still needs the role or the permission for each action, and what only an owner can do, such as deleting the workspace, stays theirs. Switching it on, and giving a key to an agent that has it, is a person's alone too, as above. Each time the agent has done one of these actions, the channels that follow **Agent did what asks to confirm** are told which. If you did not expect it, revoke its keys.
 
@@ -29,7 +37,7 @@ An agent's key (its token) starts with `magt-` and is shown **once**, when it is
 
 ## Deploying from CI {#ci}
 
-A CI job uses the CLI with an agent's key; no AI is involved. Create a key for a **member** agent, grant the agent **view** and **deploy** on the project, which covers all its levels, production included, and save the key as a secret of the repository. With GitHub Actions, in `.github/workflows/deploy.yml`:
+A CI job uses the CLI with an agent's key; no AI is involved. Create a key for a **member** agent, grant the agent **view** and **deploy** on the project, which covers all its levels, production included, or on one level such as staging, or on the service alone with **Give access** on its **Access** tab, and save the key as a secret of the repository. With GitHub Actions, in `.github/workflows/deploy.yml`:
 
 ```yaml
 on:
