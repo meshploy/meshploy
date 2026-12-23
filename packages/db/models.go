@@ -1273,6 +1273,11 @@ type DatabaseConfig struct {
 	// Set by the service layer after loading from DB.
 	NodePortMeshOnly bool `gorm:"-" json:"nodeport_mesh_only"`
 
+	// PasswordHidden is computed (not stored): true when DBPassword was left
+	// out because the caller may see the database but not change it. The
+	// password is its superuser's, so it is a secret like any other.
+	PasswordHidden bool `gorm:"-" json:"password_hidden,omitempty"`
+
 	Service Service `gorm:"foreignKey:ServiceID" json:"-"`
 }
 

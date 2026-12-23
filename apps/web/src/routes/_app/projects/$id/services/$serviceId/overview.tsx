@@ -104,12 +104,12 @@ const ENGINE_LABELS: Record<string, string> = {
 
 function buildConnectionString(dc: ApiDatabaseConfig, host: string, port?: number): string {
   const portStr = port ? `:${port}` : ""
-  const pass = encodeURIComponent(dc.db_password)
+  const pass = dc.db_password ? `:${encodeURIComponent(dc.db_password)}` : ""
   switch (dc.engine) {
-    case "postgres":  return `postgres://${dc.db_user}:${pass}@${host}${portStr}/${dc.db_name}`
-    case "mysql":     return `mysql://${dc.db_user}:${pass}@${host}${portStr}/${dc.db_name}`
-    case "redis":     return dc.db_password ? `redis://:${pass}@${host}${portStr}` : `redis://${host}${portStr}`
-    case "mongodb":   return `mongodb://${dc.db_user}:${pass}@${host}${portStr}/${dc.db_name}`
+    case "postgres":  return `postgres://${dc.db_user}${pass}@${host}${portStr}/${dc.db_name}`
+    case "mysql":     return `mysql://${dc.db_user}${pass}@${host}${portStr}/${dc.db_name}`
+    case "redis":     return pass ? `redis://${pass}@${host}${portStr}` : `redis://${host}${portStr}`
+    case "mongodb":   return `mongodb://${dc.db_user}${pass}@${host}${portStr}/${dc.db_name}`
     default:          return `${host}${portStr}`
   }
 }
@@ -287,7 +287,14 @@ function ServiceOverviewTab() {
               <div className="px-4 py-1">
                 {dc.engine !== "redis" && <CopyRow label="Database" value={dc.db_name} />}
                 {dc.engine !== "redis" && <CopyRow label="Username" value={dc.db_user} />}
-                <CopyRow label="Password" value={dc.db_password} secret />
+                {dc.password_hidden
+                  ? (
+                    <div className="flex items-center justify-between py-2 border-b border-border/30 last:border-0">
+                      <span className="text-xs text-muted-foreground">Password</span>
+                      <span className="text-xs text-muted-foreground/60">Shown to people who can change this database</span>
+                    </div>
+                  )
+                  : <CopyRow label="Password" value={dc.db_password} secret />}
                 <CopyRow label="Slug" value={dc.slug} />
                 {internalConnStr && <CopyRow label="Internal" value={internalConnStr} mask={dc.db_password} />}
                 {publicConnStr && <CopyRow label="Public" value={publicConnStr} mask={dc.db_password} />}

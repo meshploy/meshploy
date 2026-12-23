@@ -141,6 +141,8 @@ export interface ApiDatabaseConfig {
   node_port: number
   /** True when the cluster binds NodePorts to the mesh range alone. */
   nodeport_mesh_only: boolean
+  /** True when db_password was left out: the caller may see this database but not change it. */
+  password_hidden?: boolean
 }
 
 export interface ApiSchemaColumn {

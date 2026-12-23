@@ -775,14 +775,22 @@ type GetDatabaseConfigOutput struct {
 	Body *db.DatabaseConfig
 }
 
+// GetDatabaseConfig gives the password only to whoever may change the
+// database, as revealing a secret asks: it is the database superuser's, and
+// whoever holds it can do anything to the data.
 func (h *Handler) GetDatabaseConfig(ctx context.Context, input *WorkloadPathInput) (*GetDatabaseConfigOutput, error) {
-	_, _, serviceID, _, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionView, input.ProjectID)
+	userID, orgID, serviceID, projectID, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionView, input.ProjectID)
 	if err != nil {
 		return nil, err
 	}
 	dc, err := h.svc.Workloads.GetDatabaseConfig(ctx, serviceID)
 	if err != nil {
 		return nil, notFound(err)
+	}
+	if h.svc.Permissions.CheckAccess(ctx, orgID, userID, serviceID, db.ResourceService, db.ActionUpdate, projectID) != nil {
+		hidden := *dc
+		hidden.DBPassword, hidden.PasswordHidden = "", true
+		dc = &hidden
 	}
 	return &GetDatabaseConfigOutput{Body: dc}, nil
 }
@@ -862,14 +870,27 @@ type DBQueryOutput struct {
 	Body *svc.QueryResult
 }
 
+// DBQuery asks for update unless the query is read-only, and always on
+// Postgres: its user is a superuser, so even a SELECT can read the server's
+// files (pg_read_file), which a read-only transaction does not stop.
 func (h *Handler) DBQuery(ctx context.Context, input *DBQueryInput) (*DBQueryOutput, error) {
 	action := db.ActionView
 	if !input.Body.ReadOnly {
 		action = db.ActionUpdate
 	}
-	_, _, serviceID, _, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, action, input.ProjectID)
+	userID, orgID, serviceID, projectID, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, action, input.ProjectID)
 	if err != nil {
 		return nil, err
+	}
+	if action == db.ActionView {
+		dc, err := h.svc.Workloads.GetDatabaseConfig(ctx, serviceID)
+		if err != nil {
+			return nil, notFound(err)
+		}
+		if dc.Engine == db.DatabasePostgres &&
+			h.svc.Permissions.CheckAccess(ctx, orgID, userID, serviceID, db.ResourceService, db.ActionUpdate, projectID) != nil {
+			return nil, huma.Error403Forbidden("Querying a Postgres database needs permission to change it, because its user can read the server's files even with a SELECT")
+		}
 	}
 	result, err := h.svc.DBExplorer.Query(ctx, serviceID, input.Body.Query, input.Body.ReadOnly)
 	if err != nil {
