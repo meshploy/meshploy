@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -336,7 +338,7 @@ func (s *DBExplorerService) Query(ctx context.Context, serviceID uuid.UUID, quer
 	case db.DatabaseMySQL:
 		return s.mysqlQuery(ctx, dc, addr, query, readOnly)
 	case db.DatabaseRedis, db.DatabaseDragonfly:
-		return s.redisQuery(ctx, dc, addr, query)
+		return s.redisQuery(ctx, dc, addr, query, readOnly)
 	case db.DatabaseMongoDB:
 		return nil, fmt.Errorf("mongodb query not yet supported")
 	default:
@@ -344,7 +346,27 @@ func (s *DBExplorerService) Query(ctx context.Context, serviceID uuid.UUID, quer
 	}
 }
 
+// pgFirstWord finds a statement's first word, past spaces, comments and opening
+// brackets. A block comment with a * or a / in it is not skipped: Postgres
+// nests them, so what follows it could still be inside.
+var pgFirstWord = regexp.MustCompile(`^(?:[\s(]|--[^\r\n]*[\r\n]|/\*[^*/]*\*/)*([A-Za-z]+)`)
+
+// pgReads are the statements a read-only query may be. The database's user is a
+// superuser, so a transaction that only reads still lets COPY run a program on
+// the server.
+// shortcut: a SELECT can still call a superuser's functions (pg_read_file), until
+// these queries run as a role that only reads.
+var pgReads = []string{"SELECT", "WITH", "TABLE", "VALUES", "SHOW", "EXPLAIN"}
+
 func (s *DBExplorerService) pgQuery(ctx context.Context, dc *db.DatabaseConfig, addr, query string, readOnly bool) (*QueryResult, error) {
+	mode := pgx.TxOptions{}
+	if readOnly {
+		word := pgFirstWord.FindStringSubmatch(query)
+		if word == nil || !slices.Contains(pgReads, strings.ToUpper(word[1])) {
+			return nil, fmt.Errorf("a read-only query starts with one of %s: turn read-only off to run anything else", strings.Join(pgReads, ", "))
+		}
+		mode.AccessMode = pgx.ReadOnly
+	}
 	dsn := fmt.Sprintf("postgres://%s:%s@%s/%s?sslmode=disable",
 		dc.DBUser, string(dc.DBPassword), addr, dc.DBName)
 	conn, err := pgx.Connect(ctx, dsn)
@@ -353,7 +375,7 @@ func (s *DBExplorerService) pgQuery(ctx context.Context, dc *db.DatabaseConfig, 
 	}
 	defer conn.Close(ctx)
 
-	tx, err := conn.Begin(ctx)
+	tx, err := conn.BeginTx(ctx, mode)
 	if err != nil {
 		return nil, fmt.Errorf("begin transaction: %w", err)
 	}
@@ -387,6 +409,11 @@ func (s *DBExplorerService) pgQuery(ctx context.Context, dc *db.DatabaseConfig, 
 func (s *DBExplorerService) mysqlQuery(ctx context.Context, dc *db.DatabaseConfig, addr, query string, readOnly bool) (*QueryResult, error) {
 	dsn := fmt.Sprintf("%s:%s@tcp(%s)/%s",
 		dc.DBUser, string(dc.DBPassword), addr, dc.DBName)
+	if readOnly {
+		// A rollback does not undo a DROP or a TRUNCATE: a session that only
+		// reads refuses them.
+		dsn += "?transaction_read_only=1"
+	}
 	sqlDB, err := sql.Open("mysql", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("connect: %w", err)
@@ -423,7 +450,7 @@ func (s *DBExplorerService) mysqlQuery(ctx context.Context, dc *db.DatabaseConfi
 	return result, nil
 }
 
-func (s *DBExplorerService) redisQuery(ctx context.Context, dc *db.DatabaseConfig, addr, command string) (*QueryResult, error) {
+func (s *DBExplorerService) redisQuery(ctx context.Context, dc *db.DatabaseConfig, addr, command string, readOnly bool) (*QueryResult, error) {
 	rdb := redis.NewClient(&redis.Options{
 		Addr:     addr,
 		Password: string(dc.DBPassword),
@@ -433,6 +460,21 @@ func (s *DBExplorerService) redisQuery(ctx context.Context, dc *db.DatabaseConfi
 	parts := strings.Fields(command)
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("empty command")
+	}
+	// There is no transaction to roll back: the server says which of its
+	// commands only read. PING and INFO read no key, so it does not list them.
+	if name := strings.ToLower(parts[0]); readOnly && name != "ping" && name != "info" {
+		commands, err := rdb.Command(ctx).Result()
+		if err != nil {
+			return nil, fmt.Errorf("list the commands that only read: %w", err)
+		}
+		c := commands[name]
+		if c == nil {
+			c = commands[strings.ToUpper(name)] // as Dragonfly lists them
+		}
+		if c == nil || !c.ReadOnly {
+			return nil, fmt.Errorf("%s is not a command that only reads: turn read-only off to run it", strings.ToUpper(name))
+		}
 	}
 	args := make([]interface{}, len(parts))
 	for i, p := range parts {
@@ -476,6 +518,9 @@ func pgxRowsToResult(rows pgx.Rows) (*QueryResult, error) {
 	}
 	if allRows == nil {
 		allRows = [][]interface{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return &QueryResult{Columns: cols, Rows: allRows, Count: len(allRows)}, nil
 }
@@ -532,6 +577,9 @@ func sqlRowsToResult(rows *sql.Rows) (*QueryResult, error) {
 	}
 	if allRows == nil {
 		allRows = [][]interface{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return &QueryResult{Columns: cols, Rows: allRows, Count: len(allRows)}, nil
 }
