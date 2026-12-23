@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.32.0](https://github.com/meshploy/meshploy/compare/v0.31.0...v0.32.0) (2026-12-23)
+
+
+### Features
+
+* **cli:** run from CI, choose the org, name a level by slug ([#73](https://github.com/meshploy/meshploy/issues/73)) ([b99d9fd](https://github.com/meshploy/meshploy/commit/b99d9fd0c467a315c33c6f4c84a23357677a4c2e))
+
+
+### Bug Fixes
+
+* **security:** a database's password only for who may change it ([e3ddc9d](https://github.com/meshploy/meshploy/commit/e3ddc9dd6a4397a0624e943eee779f1f4e781435))
+* **security:** keep the Explorer's read-only queries from writing ([0ad8b9f](https://github.com/meshploy/meshploy/commit/0ad8b9f2d91daf35f69d2a153c39a659335bd1ba))
+
 ## [0.31.0](https://github.com/meshploy/meshploy/compare/v0.30.0...v0.31.0) (2026-12-21)
 
 
