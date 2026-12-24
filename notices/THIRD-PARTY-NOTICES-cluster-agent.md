@@ -1213,7 +1213,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - golang.org/x/sys v0.51.0
 - golang.org/x/term v0.49.0
 - golang.org/x/text v0.45.0
-- golang.org/x/time v0.11.0
+- golang.org/x/time v0.14.0
 - The Go standard library go1.26.12
 
 ```

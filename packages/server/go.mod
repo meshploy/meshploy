@@ -21,7 +21,7 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
-	github.com/mark3labs/mcp-go v0.52.0
+	github.com/mark3labs/mcp-go v1.10.0
 	github.com/meshploy/packages/client v0.0.0
 	github.com/meshploy/packages/db v0.0.0-00010101000000-000000000000
 	github.com/meshploy/packages/mcpserver v0.0.0-00010101000000-000000000000
@@ -34,7 +34,7 @@ require (
 	github.com/testcontainers/testcontainers-go v0.42.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.42.0
 	golang.org/x/crypto v0.62.0
-	golang.org/x/time v0.11.0
+	golang.org/x/time v0.14.0
 	gopkg.in/yaml.v3 v3.0.1
 	gorm.io/driver/postgres v1.6.0
 	gorm.io/gorm v1.31.1

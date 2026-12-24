@@ -63,6 +63,10 @@ func (h *Handler) MCPHandler(w http.ResponseWriter, r *http.Request) {
 	sh := mcpsdk.NewStreamableHTTPServer(ms,
 		mcpsdk.WithStateLess(true),
 		mcpsdk.WithEndpointPath("/mcp"),
+		// A proxy on this host reaches the API over loopback with the public
+		// hostname, which the SDK would refuse as DNS rebinding. That guards a
+		// server without credentials, and every request here carries one.
+		mcpsdk.WithDisableLocalhostProtection(true),
 	)
 	sh.ServeHTTP(w, r)
 }
