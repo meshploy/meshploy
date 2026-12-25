@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.0](https://github.com/meshploy/meshploy/compare/v0.32.0...v0.33.0) (2026-12-25)
+
+
+### Features
+
+* **api:** let an operator's agent key delete projects ([54f6317](https://github.com/meshploy/meshploy/commit/54f6317b3bb4f058968b2edd4b26f0d53e035d5b))
+* confirm it's you before giving admin power or losing production data ([#75](https://github.com/meshploy/meshploy/issues/75)) ([2a4f943](https://github.com/meshploy/meshploy/commit/2a4f943e86ffefb8e804467e0476c2e9b552028e))
+
 ## [0.32.0](https://github.com/meshploy/meshploy/compare/v0.31.0...v0.32.0) (2026-12-23)
 
 
