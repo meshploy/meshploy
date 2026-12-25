@@ -142,7 +142,7 @@ Some actions with a lasting impact need a person who confirmed it was them (`POS
 - Removing a storage integration, restoring the system backup, or deleting its config, lowering its `retention_days` or pausing it.
 - In production (a project with `env_level` 0) only: resetting, restoring or writing to a database (`db/query` without `read_only`); deleting a backup config, lowering its `retention_days`, pausing one that has run, or adding or moving one that keeps for less long than another of the same database; removing an orphan workload with `delete_data`; deleting a database, a volume or a project; destroying a stack that holds a database, or with `delete_volumes`. A level below never asks, and nor does deleting it.
 
-An agent cannot confirm, nor can an app acting as a person, through OAuth or Meshploy Cloud: both get a plain 403.
+An agent cannot confirm, nor can an app acting as a person, through OAuth or Meshploy Cloud: both get a plain 403. `AGENT_DELETES_PROJECTS` lets an agent's own key delete a project all the same, for an operator whose program does so for the people it hosts.
 
 ### Auth & identity
 

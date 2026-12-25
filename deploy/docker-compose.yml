@@ -171,6 +171,7 @@ services:
       # An install hosting many people's projects side by side keeps their
       # connected machines apart (mesh policy pool mode). Unset is off.
       MESH_POOL: ${MESH_POOL:-}
+      AGENT_DELETES_PROJECTS: ${AGENT_DELETES_PROJECTS:-}
       # The mesh's relays: empty for Tailscale's, own or own-only for the
       # gateway's. Shown on the Mesh page and carried in the edge snapshot.
       MESH_RELAY: ${MESH_RELAY:-}

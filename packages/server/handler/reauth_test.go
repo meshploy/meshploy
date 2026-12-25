@@ -351,3 +351,45 @@ func TestEscalatingOrLosingDataAsksToConfirm(t *testing.T) {
 		t.Errorf("another organisation's owner stops enforcing the mesh policy: %d, want 403", resp.StatusCode)
 	}
 }
+
+// AGENT_DELETES_PROJECTS lets an agent's key delete a project: where it is
+// set only, that key only, and a project only.
+func TestAnAgentsKeyDeletesAProjectWhereTheOperatorLetsIt(t *testing.T) {
+	f := newReauthFixture(t)
+	_, f.api = humatest.New(t)
+	f.h.Register(f.api)
+	owner := f.person(t, "owner", db.RoleOwner)
+	bot := f.agent(t, "operator", db.RoleAdmin)
+	viewer := f.agent(t, "viewer", db.RoleMember)
+	org := "/api/v1/orgs/" + f.org.ID.String()
+	project := db.Project{OrganizationID: f.org.ID, Name: "space", Slug: "space"}
+	must(t, f.database.Create(&project).Error)
+	database := db.Service{ProjectID: project.ID, Name: "pg", Type: db.ServiceTypeDatabase}
+	must(t, f.database.Create(&database).Error)
+	path := org + "/projects/" + project.ID.String()
+	key := as(bot, middleware.CredentialAgent)
+
+	if code := f.api.DeleteCtx(key, path).Code; code != http.StatusForbidden {
+		t.Fatalf("an agent's key without the setting: %d, want 403", code)
+	}
+
+	f.h.cfg.AgentDeletesProjects = true
+	for name, ctx := range map[string]context.Context{
+		"an application connected as the agent": as(bot, middleware.CredentialOAuth),
+		"a person on an old sign-in":            f.session(t, owner, 20*time.Minute),
+		"an agent with no right to it":          as(viewer, middleware.CredentialAgent),
+	} {
+		if code := f.api.DeleteCtx(ctx, path).Code; code != http.StatusForbidden && code != http.StatusNotFound {
+			t.Errorf("%s, with the setting: %d, want a refusal", name, code)
+		}
+	}
+	if code := f.api.DeleteCtx(key, path+"/services/"+database.ID.String()).Code; code != http.StatusForbidden {
+		t.Errorf("deleting only a database with the key: %d, want 403", code)
+	}
+	if resp := f.api.DeleteCtx(key, path); resp.Code != http.StatusNoContent {
+		t.Fatalf("an agent's key with the setting: %d, want 204: %s", resp.Code, resp.Body)
+	}
+	if n := f.database.First(&db.Project{}, "id = ?", project.ID).RowsAffected; n != 0 {
+		t.Error("the project is still there")
+	}
+}

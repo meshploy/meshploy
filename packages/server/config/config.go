@@ -128,6 +128,11 @@ type Config struct {
 	// for an install whose organisations are its own people.
 	MeshPool bool // MESH_POOL
 
+	// AgentDeletesProjects lets an agent's key delete a project in production,
+	// which otherwise takes a person who confirmed it is them: for an operator
+	// whose program makes and deletes projects for the people it hosts.
+	AgentDeletesProjects bool // AGENT_DELETES_PROJECTS
+
 	// MeshRelay is which relays the mesh's machines are handed when they
 	// cannot reach each other directly: hostagent.EdgeRelayTailscale (empty,
 	// Tailscale's public ones), EdgeRelayOwn or EdgeRelayOwnOnly (the
@@ -269,6 +274,8 @@ func Load() (*Config, error) {
 			}
 			return time.Hour
 		}(),
+
+		AgentDeletesProjects: envBool("AGENT_DELETES_PROJECTS"),
 	}
 
 	if len(missing) > 0 {

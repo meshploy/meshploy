@@ -58,6 +58,14 @@ func (h *Handler) requireReauthInProduction(ctx context.Context, projectID uuid.
 	return h.requireReauth(ctx)
 }
 
+// agentDeletesProjects says whether an agent's own key is acting where the
+// operator lets one delete projects (AGENT_DELETES_PROJECTS), with no one
+// there to confirm. An application connected as an agent does not count: what
+// it is asked may come from a prompt.
+func (h *Handler) agentDeletesProjects(ctx context.Context) bool {
+	return h.cfg.AgentDeletesProjects && middleware.CredentialFromContext(ctx) == middleware.CredentialAgent
+}
+
 type ReauthInput struct {
 	Body struct {
 		Password string `json:"password,omitempty" doc:"Your password, without two-factor"`

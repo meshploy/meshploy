@@ -381,8 +381,10 @@ func (h *Handler) DeleteProject(ctx context.Context, input *ProjectPathInput) (*
 	if err := h.svc.Promotions.CheckDeleteProject(ctx, projectID); err != nil {
 		return nil, deleteProjectError(err)
 	}
-	if err := h.requireReauthInProduction(ctx, projectID); err != nil {
-		return nil, err
+	if !h.agentDeletesProjects(ctx) {
+		if err := h.requireReauthInProduction(ctx, projectID); err != nil {
+			return nil, err
+		}
 	}
 	// Out of the cluster first, then the rows; a level also leaves every
 	// group's path.
