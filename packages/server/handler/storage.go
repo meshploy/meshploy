@@ -100,6 +100,9 @@ func (h *Handler) registerStorageRoutes(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
+		if err := h.requireReauth(ctx); err != nil {
+			return nil, err
+		}
 		return nil, h.svc.Storage.Delete(ctx, id, orgID)
 	})
 }

@@ -392,6 +392,50 @@ func init() {
 	loginCmd.Flags().Bool("password", false, "Type email, password and two-factor code here instead of approving in a browser")
 	loginCmd.Flags().Bool("no-browser", false, "Print the link without trying to open a browser")
 	loginCmd.Flags().StringP("email", "e", "", "Email address, with --password")
-	authCmd.AddCommand(loginCmd, logoutCmd, whoamiCmd)
+	authCmd.AddCommand(loginCmd, logoutCmd, whoamiCmd, confirmCmd)
 	rootCmd.AddCommand(authCmd)
+}
+
+// confirmedFor is how long confirming it's you lasts: the server's
+// service.ReauthWindow, which the CLI does not import.
+const confirmedFor = "15 minutes"
+
+var confirmCmd = &cobra.Command{
+	Use:   "confirm",
+	Short: "Confirm it's you, for the next " + confirmedFor + " of this login",
+	Long: `Asks for a code from your authenticator app, or your password without
+two-factor, so that the actions that ask again (making someone an admin,
+deleting a project) go through for the next ` + confirmedFor + `, from this CLI and from
+meshploy mcp.`,
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := confirmItsYou(apiClient(), bufio.NewScanner(os.Stdin)); err != nil {
+			return err
+		}
+		fmt.Println("Confirmed for the next " + confirmedFor + ".")
+		return nil
+	},
+}
+
+// confirmItsYou asks for a code from the authenticator app of someone who
+// uses two-factor, or else for the password, and confirms it to the API, for
+// the next 15 minutes of this login.
+func confirmItsYou(c *client.Client, sc *bufio.Scanner) error {
+	me, err := c.Me()
+	if err != nil {
+		return err
+	}
+	fmt.Println("Confirm it's you.")
+	if me.TOTPEnabled {
+		code, err := readSecret(sc, "Code from your authenticator app")
+		if err != nil {
+			return err
+		}
+		return c.Reauth("", code)
+	}
+	password, err := readSecret(sc, "Password")
+	if err != nil {
+		return err
+	}
+	return c.Reauth(password, "")
 }

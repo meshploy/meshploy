@@ -190,13 +190,25 @@ func (s *VolumeService) getVolumeByID(ctx context.Context, volumeID uuid.UUID) (
 	return &v, err
 }
 
-func (s *VolumeService) Delete(ctx context.Context, volumeID uuid.UUID) error {
+// CheckDelete refuses a volume a service still mounts.
+func (s *VolumeService) CheckDelete(ctx context.Context, volumeID uuid.UUID) error {
 	var volume db.Volume
 	if err := s.db.WithContext(ctx).Preload("Mounts").First(&volume, "id = ?", volumeID).Error; err != nil {
 		return err
 	}
 	if len(volume.Mounts) > 0 {
 		return fmt.Errorf("volume is still attached to %d service(s) — detach before deleting", len(volume.Mounts))
+	}
+	return nil
+}
+
+func (s *VolumeService) Delete(ctx context.Context, volumeID uuid.UUID) error {
+	if err := s.CheckDelete(ctx, volumeID); err != nil {
+		return err
+	}
+	var volume db.Volume
+	if err := s.db.WithContext(ctx).First(&volume, "id = ?", volumeID).Error; err != nil {
+		return err
 	}
 
 	// Delete K8s PVC if available.
@@ -340,7 +352,7 @@ func (s *VolumeService) UpsertBackupConfig(ctx context.Context, volumeID uuid.UU
 		VolumeID:             volumeID,
 		StorageIntegrationID: input.StorageIntegrationID,
 		Schedule:             input.Schedule,
-		RetentionDays:        input.RetentionDays,
+		RetentionDays:        retentionOrDefault(input.RetentionDays),
 		PathPrefix:           prefix,
 		Enabled:              input.Enabled,
 	}

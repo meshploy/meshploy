@@ -119,6 +119,10 @@ func TestAgentAppsActAsTheLinkedPersonOnly(t *testing.T) {
 	require.Equal(t, person.ID.String(), answer["uid"])
 	require.Equal(t, "Claude via Meshploy Cloud", answer["agent"])
 	require.Equal(t, []string{"GET /api/v1/orgs/x/projects?limit=5"}, seen())
+	// Its session, just begun, is no one's confirming it is them.
+	var session meshdb.ConsoleSession
+	require.NoError(t, gdb.Where("user_id = ?", person.ID).First(&session).Error)
+	require.False(t, svc.Auth.Confirmed(ctx, session.ID, ""))
 
 	// Refused: an unknown account, a forged call, the never list.
 	require.Equal(t, http.StatusForbidden, call("acc-2", "GET", "/api/v1/orgs/x/projects", true).Status)

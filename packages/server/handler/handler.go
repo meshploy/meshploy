@@ -23,6 +23,7 @@ func (h *Handler) Register(api huma.API) {
 	api.UseMiddleware(h.scopePath(api))
 	h.registerHealthRoute(api)
 	h.registerAuthRoutes(api)
+	h.registerReauthRoutes(api)
 	h.registerOrgRoutes(api)
 	h.registerProjectRoutes(api)
 	h.registerEnvironmentRoutes(api)

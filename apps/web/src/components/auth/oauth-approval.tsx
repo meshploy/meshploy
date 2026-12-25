@@ -5,6 +5,8 @@ import { Bot, Loader2, PlugZap, XCircle } from "lucide-react"
 import { agents as agentsApi, ApiError, oauth, orgs as orgsApi, type OAuthRequest } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
+import { ReauthCancelled } from "@/store/reauth-store"
+import { ReauthDialog } from "@/components/auth/reauth-dialog"
 import { Button } from "@/components/ui/button"
 import { OptionSelect } from "@/components/layout/option-select"
 
@@ -74,6 +76,7 @@ export function OAuthApproval({ request, href, signIn }: { request: OAuthRequest
   const agentName = agentList.data?.find((a) => a.id === as)?.name
   return (
     <div className={card}>
+      <ReauthDialog />
       <Heading
         icon={<PlugZap className="h-5 w-5 text-primary" />}
         title={`Connect ${name} to Meshploy`}
@@ -100,7 +103,7 @@ export function OAuthApproval({ request, href, signIn }: { request: OAuthRequest
           : "It can do what you can do in this organisation, through Meshploy's tools, apart from server administration."}
         {" "}It stays connected until it is disconnected on the Connectors page, or goes 90 days unused.
       </p>
-      {decide.error && (
+      {decide.error && !(decide.error instanceof ReauthCancelled) && (
         <p role="alert" className="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
           {decide.error.message}
         </p>

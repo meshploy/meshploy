@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
@@ -553,9 +554,20 @@ func (h *Handler) ApplyManifest(ctx context.Context, input *ApplyManifestInput) 
 }
 
 func (h *Handler) DestroyStack(ctx context.Context, input *DestroyStackInput) (*DestroyResultOutput, error) {
-	_, _, stackID, _, err := h.checkAccess(ctx, input.OrgID, input.StackID, db.ResourceStack, db.ActionDeploy, input.ProjectID)
+	_, _, stackID, projectID, err := h.checkAccess(ctx, input.OrgID, input.StackID, db.ResourceStack, db.ActionDeploy, input.ProjectID)
 	if err != nil {
 		return nil, err
+	}
+	services, err := h.svc.Stacks.ListServices(ctx, stackID)
+	if err != nil {
+		return nil, err
+	}
+	// Its databases go with it, which DeleteWorkload asks to confirm too.
+	hasDatabase := slices.ContainsFunc(services, func(s db.Service) bool { return s.Type == db.ServiceTypeDatabase })
+	if input.Body.DeleteVolumes || hasDatabase {
+		if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+			return nil, err
+		}
 	}
 	result, err := h.svc.Stacks.Destroy(ctx, stackID, service.DestroyOptions{
 		DeleteVolumes: input.Body.DeleteVolumes,

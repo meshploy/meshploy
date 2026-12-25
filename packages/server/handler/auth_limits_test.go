@@ -20,7 +20,9 @@ func TestTooManyTriesWhileSignedInIs429(t *testing.T) {
 	database := newAuthzTestDB(t)
 	cfg := &config.Config{JWTSecret: "test-secret"}
 	_, api := humatest.New(t)
-	New(cfg, service.New(database, cfg)).registerAuthRoutes(api)
+	h := New(cfg, service.New(database, cfg))
+	h.registerAuthRoutes(api)
+	h.registerReauthRoutes(api)
 	hash, err := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +41,9 @@ func TestTooManyTriesWhileSignedInIs429(t *testing.T) {
 		{http.MethodPost, "/api/v1/me/totp/enable", code, false, 400},
 		{http.MethodPost, "/api/v1/me/recovery-codes/regenerate", code, true, 400},
 		{http.MethodDelete, "/api/v1/me/totp", code, true, 400},
+		// Confirming it's you: the password without two-factor, the code with.
+		{http.MethodPost, "/api/v1/me/reauth", map[string]any{"password": "wrong"}, false, 422},
+		{http.MethodPost, "/api/v1/me/reauth", code, true, 422},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			// A person each, so each has every try.

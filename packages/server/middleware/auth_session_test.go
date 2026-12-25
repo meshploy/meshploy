@@ -65,3 +65,17 @@ func TestOnlyAFullSessionSignsIn(t *testing.T) {
 		t.Error("a token whose session is not live signed in")
 	}
 }
+
+// A CLI request carries its token on, for a confirmation recorded against it.
+func TestACLIRequestCarriesItsToken(t *testing.T) {
+	person := uuid.New()
+	resolve := func(_ context.Context, token string) (uuid.UUID, bool) { return person, token == "mcli-abc" }
+	var got string
+	h := Auth("s", nil, nil, resolve, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = CLITokenFromContext(r.Context()) }))
+	req := httptest.NewRequest("GET", "/", nil)
+	req.Header.Set("Authorization", "Bearer mcli-abc")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if got != "mcli-abc" {
+		t.Errorf("got %q, want the CLI token", got)
+	}
+}

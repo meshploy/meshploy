@@ -19,6 +19,7 @@ const (
 	userIDKey     contextKey = "userID"
 	credentialKey contextKey = "credential"
 	sessionKey    contextKey = "session"
+	cliTokenKey   contextKey = "cli-token"
 )
 
 // AgentTokenPrefix identifies a Meshploy agent token in the Authorization header.
@@ -122,6 +123,9 @@ func Auth(secret string, resolveSession SessionResolver, resolveAgent, resolveCL
 				if resolve != nil {
 					if id, ok := resolve(r.Context(), tokenStr); ok {
 						ctx := context.WithValue(ContextWithUser(r.Context(), id), credentialKey, kind)
+						if kind == CredentialCLI {
+							ctx = ContextWithCLIToken(ctx, tokenStr)
+						}
 						next.ServeHTTP(w, r.WithContext(ctx))
 						return
 					}
@@ -219,6 +223,18 @@ func SessionFromContext(ctx context.Context) uuid.UUID {
 // session, for tests.
 func ContextWithSession(ctx context.Context, sid uuid.UUID) context.Context {
 	return context.WithValue(ctx, sessionKey, sid)
+}
+
+// CLITokenFromContext is the CLI token a request came with, or empty for any
+// other credential: what a confirmation is recorded against.
+func CLITokenFromContext(ctx context.Context) string {
+	token, _ := ctx.Value(cliTokenKey).(string)
+	return token
+}
+
+// ContextWithCLIToken returns a copy of ctx carrying the CLI token it came with.
+func ContextWithCLIToken(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, cliTokenKey, token)
 }
 
 // UserFromContext returns the authenticated user ID from the request context.

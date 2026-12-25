@@ -43,6 +43,8 @@ export const authHandlers = [
 
   http.patch("/api/v1/me/password", () => new HttpResponse(null, { status: 204 })),
 
+  http.post("/api/v1/me/reauth", () => new HttpResponse(null, { status: 204 })),
+
   http.post("/api/v1/me/totp/setup", () =>
     HttpResponse.json({ otp_url: "otpauth://totp/demo?secret=DEMO", secret: "DEMO" })
   ),

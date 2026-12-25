@@ -11,6 +11,12 @@ import (
 	"github.com/meshploy/packages/client"
 )
 
+// What the API asks a person to confirm, said before the call is made.
+const (
+	confirms             = " Refused until the person has confirmed it's them (meshploy auth confirm), and always for an agent."
+	confirmsInProduction = " In production, refused until the person has confirmed it's them (meshploy auth confirm), and always for an agent."
+)
+
 func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 	// ── Projects ──────────────────────────────────────────────────────────────
 
@@ -25,7 +31,7 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("delete_project",
-			mcp.WithDescription("DESTRUCTIVE — delete a project and all its resources. Confirm with the user before calling."),
+			mcp.WithDescription("DESTRUCTIVE — delete a project and all its resources. Confirm with the user before calling."+confirmsInProduction),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID or slug")),
 		),
 		s.handleDeleteProject,
@@ -169,7 +175,7 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("delete_service",
-			mcp.WithDescription("DESTRUCTIVE — permanently delete a service and all deployment history. Confirm with the user before calling."),
+			mcp.WithDescription("DESTRUCTIVE — permanently delete a service and all deployment history. Confirm with the user before calling."+confirmsInProduction+" A service that is not a database goes without."),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("service_id", mcp.Required(), mcp.Description("Service ID or name")),
 		),
@@ -397,7 +403,7 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("delete_volume",
-			mcp.WithDescription("DESTRUCTIVE — permanently delete a volume. The volume must not be attached. Confirm with the user before calling."),
+			mcp.WithDescription("DESTRUCTIVE — permanently delete a volume. The volume must not be attached. Confirm with the user before calling."+confirmsInProduction),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
 			mcp.WithString("volume_id", mcp.Required(), mcp.Description("Volume ID or name")),
 		),

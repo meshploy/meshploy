@@ -281,7 +281,7 @@ A few things to keep in mind:
 
 **Every tool call is shown for approval.** Claude Code's permission system displays every MCP tool call before executing it — you can review and deny anything that looks wrong.
 
-**Destructive operations require explicit confirmation.** Tools like `delete_service`, `restore_backup`, and `cancel_deployment` are labelled as destructive. Claude will ask you in chat before calling them, in addition to the permission prompt.
+**Destructive operations require explicit confirmation.** Tools like `delete_service`, `restore_backup`, and `cancel_deployment` are labelled as destructive. Claude will ask you in chat before calling them, in addition to the permission prompt. Some, such as deleting a production database, are also refused until you confirm it's you with `meshploy auth confirm`, and always refused to an agent.
 
 **Access is scoped to whoever the tools run as.** Locally, `meshploy mcp` acts as the logged-in user. Remotely, it acts as an agent, which has only the permissions you grant it, so an agent is how you give Claude a narrower slice than your own account.
 

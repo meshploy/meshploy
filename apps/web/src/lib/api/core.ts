@@ -1,3 +1,5 @@
+import { askReauth, REAUTH_REQUIRED, ReauthCancelled } from "@/store/reauth-store"
+
 declare global {
   interface Window {
     __MESHPLOY_CONFIG__?: { apiUrl: string }
@@ -50,6 +52,11 @@ export async function apiFetch<T>(
     } catch {
       // A body that is not JSON leaves the status and default detail, which is
       // what the caller shows.
+    }
+    // An action that asks again: once the person confirmed it's them, it is tried again.
+    if (res.status === 403 && title === REAUTH_REQUIRED) {
+      if (await askReauth()) return apiFetch<T>(path, options, token)
+      throw new ReauthCancelled()
     }
     throw new ApiError(res.status, detail, title)
   }

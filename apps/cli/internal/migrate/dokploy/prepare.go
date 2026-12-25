@@ -412,7 +412,7 @@ func Prepare(d PrepareDeps) (PrepareResult, error) {
 			spec := BackupSpec{
 				ServiceID: serviceID, StorageID: storageID,
 				Schedule:  r.Str("schedule"),
-				Retention: retentionDays(r.Str("schedule"), atoiOr(r.Str("keepLatestCount"), 0)),
+				Retention: backupRetention(r),
 				Prefix:    backupPrefix(r, it.Name),
 				Enabled:   r.Str("enabled") != "false",
 			}

@@ -479,9 +479,19 @@ func (h *Handler) GetWorkload(ctx context.Context, input *WorkloadPathInput) (*G
 }
 
 func (h *Handler) DeleteWorkload(ctx context.Context, input *WorkloadPathInput) (*struct{}, error) {
-	_, _, serviceID, _, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionDelete, input.ProjectID)
+	_, _, serviceID, projectID, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionDelete, input.ProjectID)
 	if err != nil {
 		return nil, err
+	}
+	// Its data stays in the cluster, but with no service to reach it.
+	s, err := h.svc.Workloads.Get(ctx, serviceID, *projectID)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	if s.Type == db.ServiceTypeDatabase {
+		if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+			return nil, err
+		}
 	}
 	return nil, h.svc.Workloads.Delete(ctx, serviceID)
 }
@@ -827,8 +837,11 @@ type ResetDatabaseOutput struct {
 }
 
 func (h *Handler) ResetDatabase(ctx context.Context, input *WorkloadPathInput) (*ResetDatabaseOutput, error) {
-	_, _, serviceID, _, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionDeploy, input.ProjectID)
+	_, _, serviceID, projectID, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionDeploy, input.ProjectID)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
 		return nil, err
 	}
 	dep, err := h.svc.Deployments.ResetDatabase(ctx, serviceID)
@@ -891,6 +904,8 @@ func (h *Handler) DBQuery(ctx context.Context, input *DBQueryInput) (*DBQueryOut
 			h.svc.Permissions.CheckAccess(ctx, orgID, userID, serviceID, db.ResourceService, db.ActionUpdate, projectID) != nil {
 			return nil, huma.Error403Forbidden("Querying a Postgres database needs permission to change it, because its user can read the server's files even with a SELECT")
 		}
+	} else if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+		return nil, err
 	}
 	result, err := h.svc.DBExplorer.Query(ctx, serviceID, input.Body.Query, input.Body.ReadOnly)
 	if err != nil {

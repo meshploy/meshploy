@@ -76,6 +76,10 @@ export const auth = {
   revokeOtherSessions: (token: string) =>
     apiFetch<{ ended: number }>("/api/v1/me/sessions", { method: "DELETE" }, token),
 
+  /** Confirms it's you, for the actions that ask again: a code from the authenticator app with two-factor on, else the password. */
+  reauth: (body: { password: string } | { code: string }, token: string) =>
+    apiFetch<void>("/api/v1/me/reauth", { method: "POST", body: JSON.stringify(body) }, token),
+
   getMe: (token: string) =>
     apiFetch<{ id: string; username: string; email: string; totp_enabled: boolean }>(
       "/api/v1/me", {}, token

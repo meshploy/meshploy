@@ -397,7 +397,7 @@ func (s *FleetService) tokenFor(ctx context.Context, userID uuid.UUID, app strin
 	if ok && time.Now().Before(t.expires) {
 		return t.token, nil
 	}
-	token, err := s.auth.SignInAs(ctx, userID, Client{UserAgent: appLabel(app), IP: "Meshploy Cloud"}, s.jwtSecret)
+	token, err := s.auth.SignInForApp(ctx, userID, Client{UserAgent: appLabel(app), IP: "Meshploy Cloud"}, s.jwtSecret)
 	if err != nil {
 		return "", err
 	}

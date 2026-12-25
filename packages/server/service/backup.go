@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -70,19 +71,67 @@ func (s *BackupService) List(ctx context.Context, serviceID uuid.UUID) ([]db.Bac
 	return items, err
 }
 
+// retentionOrDefault is how long a new config keeps backups when asked for days.
+func retentionOrDefault(days int) int {
+	if days <= 0 {
+		return 30
+	}
+	return days
+}
+
+// keepsLess says whether keeping backups for days instead of current deletes
+// some that would have been kept: 0 keeps them all.
+func keepsLess(current, days int) bool {
+	return days > 0 && (current <= 0 || days < current)
+}
+
+// pauses says whether enabled stops a config that has run: its backups go on
+// being deleted as they age, with none made to replace them. One that never
+// ran has none to lose.
+func pauses(wasEnabled, enabled bool, lastBackupAt *time.Time) bool {
+	return wasEnabled && !enabled && lastBackupAt != nil
+}
+
+// anyKeepsLonger says whether one of a service's configs keeps its backups for
+// longer than days. Wherever it writes: another can be the same place.
+func anyKeepsLonger(configs []db.BackupConfig, days int) bool {
+	return slices.ContainsFunc(configs, func(c db.BackupConfig) bool { return keepsLess(c.RetentionDays, days) })
+}
+
+// CreateLosesBackups says whether adding a config deletes backups another of
+// the service's keeps.
+func (s *BackupService) CreateLosesBackups(ctx context.Context, serviceID uuid.UUID, in CreateBackupInput) (bool, error) {
+	configs, err := s.List(ctx, serviceID)
+	return anyKeepsLonger(configs, retentionOrDefault(in.RetentionDays)), err
+}
+
+// UpdateLosesBackups says whether a change to a config deletes backups that
+// would have been kept, or stops making them.
+func (s *BackupService) UpdateLosesBackups(ctx context.Context, id, serviceID uuid.UUID, in UpdateBackupInput) (bool, error) {
+	configs, err := s.List(ctx, serviceID)
+	n := slices.IndexFunc(configs, func(c db.BackupConfig) bool { return c.ID == id })
+	if err != nil || n < 0 {
+		return false, err
+	}
+	current := configs[n]
+	days := current.RetentionDays
+	if in.RetentionDays != nil {
+		days = *in.RetentionDays
+	}
+	moved := in.PathPrefix != nil && *in.PathPrefix != current.PathPrefix
+	return keepsLess(current.RetentionDays, days) || moved && anyKeepsLonger(configs, days) ||
+		in.Enabled != nil && pauses(current.Enabled, *in.Enabled, current.LastBackupAt), nil
+}
+
 func (s *BackupService) Create(ctx context.Context, orgID, serviceID uuid.UUID, in CreateBackupInput) (*db.BackupConfig, error) {
 	if err := storageScope.inOrg(ctx, s.db, orgID, &in.StorageIntegrationID, "storage integration"); err != nil {
 		return nil, err
-	}
-	retentionDays := in.RetentionDays
-	if retentionDays <= 0 {
-		retentionDays = 30
 	}
 	item := &db.BackupConfig{
 		ServiceID:            serviceID,
 		StorageIntegrationID: in.StorageIntegrationID,
 		Schedule:             in.Schedule,
-		RetentionDays:        retentionDays,
+		RetentionDays:        retentionOrDefault(in.RetentionDays),
 		PathPrefix:           in.PathPrefix,
 		Enabled:              true,
 	}
@@ -175,14 +224,21 @@ func (s *BackupService) GetSystem(ctx context.Context, orgID uuid.UUID) (*db.Sys
 	return &item, err
 }
 
+// UpsertSystemLosesBackups is UpdateLosesBackups for the system backup.
+func (s *BackupService) UpsertSystemLosesBackups(ctx context.Context, orgID uuid.UUID, in UpsertSystemBackupInput) (bool, error) {
+	current, err := s.GetSystem(ctx, orgID)
+	if err != nil || current == nil {
+		return false, err
+	}
+	return keepsLess(current.RetentionDays, retentionOrDefault(in.RetentionDays)) ||
+		pauses(current.Enabled, in.Enabled, current.LastBackupAt), nil
+}
+
 func (s *BackupService) UpsertSystem(ctx context.Context, orgID uuid.UUID, in UpsertSystemBackupInput) (*db.SystemBackupConfig, error) {
 	if err := storageScope.inOrg(ctx, s.db, orgID, &in.StorageIntegrationID, "storage integration"); err != nil {
 		return nil, err
 	}
-	retentionDays := in.RetentionDays
-	if retentionDays <= 0 {
-		retentionDays = 30
-	}
+	retentionDays := retentionOrDefault(in.RetentionDays)
 
 	var item db.SystemBackupConfig
 	err := s.db.WithContext(ctx).Where("organization_id = ?", orgID).First(&item).Error

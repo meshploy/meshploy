@@ -366,18 +366,28 @@ func (h *Handler) SetProjectSandbox(ctx context.Context, input *SetProjectSandbo
 	return &ProjectSandboxOutput{Body: state}, nil
 }
 
+func deleteProjectError(err error) error {
+	if errors.Is(err, svc.ErrProjectHasLevels) || errors.Is(err, svc.ErrProjectHasDomain) {
+		return huma.Error409Conflict(err.Error())
+	}
+	return notFound(err)
+}
+
 func (h *Handler) DeleteProject(ctx context.Context, input *ProjectPathInput) (*struct{}, error) {
 	userID, orgID, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionDelete, "")
 	if err != nil {
 		return nil, err
 	}
+	if err := h.svc.Promotions.CheckDeleteProject(ctx, projectID); err != nil {
+		return nil, deleteProjectError(err)
+	}
+	if err := h.requireReauthInProduction(ctx, projectID); err != nil {
+		return nil, err
+	}
 	// Out of the cluster first, then the rows; a level also leaves every
 	// group's path.
 	if err := h.svc.Promotions.DeleteProject(ctx, projectID); err != nil {
-		if errors.Is(err, svc.ErrProjectHasLevels) || errors.Is(err, svc.ErrProjectHasDomain) {
-			return nil, huma.Error409Conflict(err.Error())
-		}
-		return nil, notFound(err)
+		return nil, deleteProjectError(err)
 	}
 	h.publishProjectNames(ctx, orgID, userID)
 	return nil, nil

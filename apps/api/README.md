@@ -36,6 +36,7 @@ packages/server/
 │   ├── handler.go          # Handler struct, Register(), RegisterRaw()
 │   ├── access.go           # checkAccess(), checkOrgAdminAccess(), checkOrgMemberAccess() helpers
 │   ├── auth.go             # /auth/register, /auth/login, /me, TOTP, 2FA
+│   ├── reauth.go           # Confirm it's you (POST /me/reauth), and the check of the actions that ask for it
 │   ├── agent.go            # Agent principals: create, list, token mint/rotate/revoke, delete
 │   ├── mcp.go              # Remote MCP (Streamable HTTP) at /mcp — agent-token authed, permission-scoped
 │   ├── org.go              # Org CRUD, member management, invitations
@@ -74,6 +75,7 @@ packages/server/
 ├── service/        # Business logic — one file per domain
 │   ├── service.go          # Services aggregate struct + New()
 │   ├── auth.go             # Register (user + default org in tx), Login, TOTP
+│   ├── reauth.go           # What counts as confirmed, and for how long (ReauthWindow)
 │   ├── agent.go            # Agent principals + agent_tokens; ResolveToken() for the auth middleware
 │   ├── org.go              # Org CRUD, member management, invitations
 │   ├── project.go          # Project CRUD
@@ -129,6 +131,19 @@ The OpenAPI spec is at `/openapi.json` and Huma's docs page at `/docs`. Both nee
 curl -H "Authorization: Bearer <token>" https://api.<your-domain>/openapi.json
 ```
 
+### Actions that ask to confirm
+
+Some actions with a lasting impact need a person who confirmed it was them (`POST /me/reauth`) within the last 15 minutes, through the same console session or CLI token. A console session that began within them counts too, one opened by a sign-in link included; a CLI token just approved does not, nor does a session opened by an app linked through Meshploy Cloud. Otherwise they answer 403 titled `Reauthentication required`: confirm, then send the request again.
+
+- Making a member an admin; adding or inviting an admin.
+- Creating an admin agent, or minting a token for one, which the Dokploy migration's `credential` and `prepare` do; approving an OAuth client that acts as one.
+- Deleting the organization.
+- Turning the mesh policy on or off.
+- Removing a storage integration, restoring the system backup, or deleting its config, lowering its `retention_days` or pausing it.
+- In production (a project with `env_level` 0) only: resetting, restoring or writing to a database (`db/query` without `read_only`); deleting a backup config, lowering its `retention_days`, pausing one that has run, or adding or moving one that keeps for less long than another of the same database; removing an orphan workload with `delete_data`; deleting a database, a volume or a project; destroying a stack that holds a database, or with `delete_volumes`. A level below never asks, and nor does deleting it.
+
+An agent cannot confirm, nor can an app acting as a person, through OAuth or Meshploy Cloud: both get a plain 403.
+
 ### Auth & identity
 
 | Method | Path | Auth | Description |
@@ -140,6 +155,7 @@ curl -H "Authorization: Bearer <token>" https://api.<your-domain>/openapi.json
 | GET | `/auth/status` | public | Check whether registration is open (no users exist yet) |
 | POST | `/auth/totp` | public | Complete login with TOTP code |
 | GET | `/me` | ✓ | Get current user |
+| POST | `/me/reauth` | ✓ | Confirm it's you: `code` from your authenticator app with two-factor on, else your `password`. The console session or CLI token the request came with then counts as confirmed for 15 minutes. 204; 422 for a wrong one, 429 after too many wrong codes or passwords. See [Actions that ask to confirm](#actions-that-ask-to-confirm) |
 | PATCH | `/me/password` | ✓ | Change current user password |
 | POST | `/me/recovery-codes/regenerate` | ✓ | Regenerate 2FA recovery codes (requires current TOTP code) |
 | DELETE | `/me/totp` | ✓ | Disable 2FA (requires current TOTP code or a recovery code) |
@@ -185,7 +201,7 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | POST | `/oauth/register` | public | RFC 7591 dynamic client registration. Redirect URIs must be `https`, or `http` to loopback |
 | POST | `/oauth/token` | public | `authorization_code` with `code_verifier`, or `refresh_token` (form-encoded) |
 | GET | `/oauth/authorize` | ✓ | What a client asking to connect is, for the approval page. A browser session only |
-| POST | `/oauth/authorize` | ✓ | Approve (in `org_id`, as yourself or as `agent_id`) or deny; answers where to send the browser. A browser session only |
+| POST | `/oauth/authorize` | ✓ | Approve (in `org_id`, as yourself or as `agent_id`) or deny; answers where to send the browser. A browser session only. As an admin agent, [asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/oauth/connections` | ✓ | Your connections; `?user_id=`, `?agent_id=` or `?all=true` for an owner or admin. Disconnected ones stay listed |
 | GET | `/orgs/{orgId}/cli-sessions` | ✓ admin | CLIs signed in as the organisation's members (`?user_id=` for one); `elsewhere` marks one whose person also belongs to another organisation |
 | DELETE | `/orgs/{orgId}/cli-sessions/{id}` | ✓ admin | Sign out a member's CLI. Refused (409) while they also belong to another organisation, where it acts as them too |
@@ -210,13 +226,13 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | PUT | `/orgs/{orgId}/network-isolation` | ✓ admin | `{"enabled": true}` closes each of the organization's projects to the rest of the cluster: its pods take traffic only from the project's own pods and levels, from projects that use one of its services' published variables, and from the nodes (the proxy, published ports). Outgoing traffic is unchanged. Off (the default) removes every policy it made. Enforced by k3s's own NetworkPolicy controller |
 | GET | `/orgs/{orgId}/sandbox` | ✓ | The nodes prepared to run sandboxed pods (labelled `meshploy.com/sandbox=true` by `meshploy install sandbox`), the sandboxed projects and levels the caller can see, with `required` where a rule makes it so, and `new_projects`: whether a project created now starts sandboxed (`new_projects_required` and `new_projects_why` when a rule makes it so) |
 | PUT | `/orgs/{orgId}/sandbox` | ✓ admin | `{"new_projects": true}` starts the organization's new projects sandboxed when their creator does not say; existing projects keep their own. Refused (409) while no node can run sandboxed pods |
-| DELETE | `/orgs/{orgId}` | ✓ | Delete an organization (owner only) |
+| DELETE | `/orgs/{orgId}` | ✓ | Delete an organization (owner only). [Asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/invitations` | ✓ | List pending invitations. `emailed` says the link was emailed to the invited address, and then `token` is absent |
-| POST | `/orgs/{orgId}/invitations` | ✓ | Invite someone (an admin: a person only, not an agent). Emailed to them when the organization has an email configuration (409 when that fails, and nothing is kept), else the answer's `token` makes the link to pass on |
+| POST | `/orgs/{orgId}/invitations` | ✓ | Invite someone (an admin: a person only, not an agent). Emailed to them when the organization has an email configuration (409 when that fails, and nothing is kept), else the answer's `token` makes the link to pass on. As admin, [asks to confirm](#actions-that-ask-to-confirm) |
 | POST | `/orgs/{orgId}/invitations/{invitationId}/send` | ✓ admin | Email a pending invitation again, for another seven days. 429 within a minute of the last |
 | GET | `/orgs/{orgId}/members` | ✓ | List organization members. Owners and admins also get `totp_enabled`, except for someone who is in another organization too |
-| POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization. 409 for one who is already in it. As admin: a person only |
-| PATCH | `/orgs/{orgId}/members/{userId}` | ✓ | Update a member's role. Another admin's: the owner only. Admin: a person only, not an agent |
+| POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization. 409 for one who is already in it. As admin: a person only. As admin, [asks to confirm](#actions-that-ask-to-confirm) |
+| PATCH | `/orgs/{orgId}/members/{userId}` | ✓ | Update a member's role. Another admin's: the owner only. Admin: a person only, not an agent. To admin, [asks to confirm](#actions-that-ask-to-confirm) |
 | DELETE | `/orgs/{orgId}/members/{userId}` | ✓ | Remove a member from an organization. Another admin: the owner only. Their phones leave the network within a minute; their other machines stay |
 | POST | `/orgs/{orgId}/members/{userId}/reset-totp` | ✓ admin | Turn off the 2FA of a member who lost it, with the caller's own `password` and TOTP `code`, so the caller needs 2FA on (403 otherwise): the owner for anyone else, an admin for a plain member, never an agent. Signs them out of the console. Refused (409) while they also belong to another organisation |
 
@@ -237,9 +253,9 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/orgs/{orgId}/agents` | ✓ | List agent principals in an org |
-| POST | `/orgs/{orgId}/agents` | ✓ | Create an agent principal and mint its first token. An admin one: a person only |
+| POST | `/orgs/{orgId}/agents` | ✓ | Create an agent principal and mint its first token. An admin one: a person only. An admin one [asks to confirm](#actions-that-ask-to-confirm) |
 | DELETE | `/orgs/{orgId}/agents/{agentId}` | ✓ | Delete an agent principal and all its tokens/grants |
-| POST | `/orgs/{orgId}/agents/{agentId}/tokens` | ✓ | Mint an additional token for an agent (rotation). For an admin one: a person only |
+| POST | `/orgs/{orgId}/agents/{agentId}/tokens` | ✓ | Mint an additional token for an agent (rotation). For an admin one: a person only. For an admin one, [asks to confirm](#actions-that-ask-to-confirm) |
 | DELETE | `/orgs/{orgId}/agents/{agentId}/tokens/{tokenId}` | ✓ | Revoke an agent token |
 
 ### Licence & entitlements
@@ -267,7 +283,7 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | PUT | `/orgs/{orgId}/projects/{projectId}/network-open` | ✓ admin | `{"open": true}` exempts the project, or the level, from the organization's network isolation: any pod in the cluster may reach it again |
 | GET | `/orgs/{orgId}/projects/{projectId}/sandbox` | ✓ | Whether the project's, or the level's, apps and jobs run on gVisor: `on`, and `required` with `why` when a rule makes it so |
 | PUT | `/orgs/{orgId}/projects/{projectId}/sandbox` | ✓ admin | `{"on": true}` runs its apps and jobs on gVisor instead of the host's kernel and moves the running ones at once (services roll); its managed databases stay on the host's kernel. Refused (409) while no node can run sandboxed pods, while an app or job is pinned to one that cannot, or, switching off, while it is required. Builds are never sandboxed |
-| DELETE | `/orgs/{orgId}/projects/{projectId}` | ✓ | Delete a project |
+| DELETE | `/orgs/{orgId}/projects/{projectId}` | ✓ | Delete a project. In production, [asks to confirm](#actions-that-ask-to-confirm) |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/build-cache` | ✓ | Clear a project's build cache: its claim, every builder's folder in it |
 
 ### Environments
@@ -309,7 +325,7 @@ A project is its own production level; each level below it is a project of its o
 | GET | `/orgs/{orgId}/placement/nodes/{node}/what-if` | ✓ | Org admins. What would happen if the cluster node went down: per service, keeps running, moves (and where), or stays down and why. Nothing is stopped |
 | GET | `/orgs/{orgId}/cluster/mesh-health` | ✓ | Report whether the control plane can reach Headscale |
 | GET | `/orgs/{orgId}/cluster/orphans` | ✓ | List cluster workloads that no service owns |
-| DELETE | `/orgs/{orgId}/cluster/orphans/{namespace}/{name}` | ✓ | Remove a cluster workload that no service owns |
+| DELETE | `/orgs/{orgId}/cluster/orphans/{namespace}/{name}` | ✓ | Remove a cluster workload that no service owns. With `delete_data`, in production, [asks to confirm](#actions-that-ask-to-confirm) |
 | POST | `/orgs/{orgId}/node-provisioning-tokens` | ✓ | Create a single-use node provisioning token. `cluster_agent: true` mints the one for the node holding the cluster's server, with its cluster agent; only on a `CLUSTER_AGENT` API (422 otherwise), and only while none is registered (409) |
 | POST | `/orgs/{orgId}/phone-allowances` | ✓ admin | Let a person (`user_id`) add one phone, until the `expires_at` answered, a day later. Allowing them again extends the same leave |
 | GET | `/nodes/join-phone` | ✓ | Whether an admin has allowed the caller a phone they have not added yet (`allowed`) |
@@ -340,7 +356,7 @@ A project is its own production level; each level below it is a project of its o
 | POST | `/orgs/{orgId}/projects/{projectId}/services` | ✓ | Create a service |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}` | ✓ | Get a service |
 | PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}` | ✓ | Update a service |
-| DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}` | ✓ | Delete a service |
+| DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}` | ✓ | Delete a service. In production, a database [asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/build-config` | ✓ | Get build config for a service |
 | PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/build-config` | ✓ | Create or update build config for a service |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/build-config/deploy-token` | ✓ | Regenerate the per-service webhook deploy token |
@@ -348,13 +364,13 @@ A project is its own production level; each level below it is a project of its o
 | PUT | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/build-config/env-vars` | ✓ | Set build-time environment variables for a service |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/database-config` | ✓ | Get database config for a database service |
 | PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/database-config` | ✓ | Change a database's network access |
-| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/db/query` | ✓ | Execute a database query |
+| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/db/query` | ✓ | Execute a database query. `read_only` takes **view**; without it, **update**, and in production it [asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/db/schema` | ✓ | Introspect database schema |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/env-vars` | ✓ | Get decrypted env vars for a service |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/pods` | ✓ | List running pods for a service; `runtime_class` is `gvisor` for a sandboxed pod |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/pods/metrics` | ✓ | Live CPU and memory usage per pod (requires metrics-server) |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/metrics/history` | ✓ | `?range=` as for a node: the service's stored CPU (millicores), memory, running pods and restarts, summed over its pods |
-| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/reset` | ✓ | Wipe and re-provision a database (destructive) |
+| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/reset` | ✓ | Wipe and re-provision a database (destructive). In production, [asks to confirm](#actions-that-ask-to-confirm) |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/start` | ✓ | Start a service |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/stop` | ✓ | Stop a service |
 
@@ -395,7 +411,7 @@ A project is its own production level; each level below it is a project of its o
 | POST | `/orgs/{orgId}/projects/{projectId}/stacks/{stackId}/apply` | ✓ | Apply the stack spec - reconcile services. `deploy: false` writes the records and rolls nothing out; `files` carries what the spec names by path when the server cannot read it (a migration sending a git stack's repository files from the old checkout) |
 | GET | `/orgs/{orgId}/projects/{projectId}/stacks/{stackId}/runs` | ✓ | The stack's Syncs and Applies, newest first, each with its rollout's state |
 | GET | `/orgs/{orgId}/projects/{projectId}/stacks/{stackId}/runs/{runId}` | ✓ | One Sync or Apply: its services by `depends_on` layer, each with its deployment, and what the apply said |
-| POST | `/orgs/{orgId}/projects/{projectId}/stacks/{stackId}/destroy` | ✓ | Destroy the services this stack created, keeping the stack |
+| POST | `/orgs/{orgId}/projects/{projectId}/stacks/{stackId}/destroy` | ✓ | Destroy the services this stack created, keeping the stack. In production, one holding a database, or with `delete_volumes`, [asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/projects/{projectId}/stacks/{stackId}/services` | ✓ | List services belonging to a stack |
 | POST | `/orgs/{orgId}/projects/{projectId}/stacks/{stackId}/sync` | ✓ | Fetch spec from git source and re-apply |
 
@@ -430,7 +446,7 @@ A project is its own production level; each level below it is a project of its o
 | GET | `/orgs/{orgId}/projects/{projectId}/volumes` | ✓ | List volumes |
 | POST | `/orgs/{orgId}/projects/{projectId}/volumes` | ✓ | Create a volume |
 | GET | `/orgs/{orgId}/projects/{projectId}/volumes/{volumeId}` | ✓ | Get a volume |
-| DELETE | `/orgs/{orgId}/projects/{projectId}/volumes/{volumeId}` | ✓ | Delete a volume (must be unattached) |
+| DELETE | `/orgs/{orgId}/projects/{projectId}/volumes/{volumeId}` | ✓ | Delete a volume (must be unattached). In production, [asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/projects/{projectId}/volumes/{volumeId}/backup` | ✓ | Get a volume's backup config |
 | PUT | `/orgs/{orgId}/projects/{projectId}/volumes/{volumeId}/backup` | ✓ | Set a volume's backup config |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/volumes/{volumeId}/backup` | ✓ | Remove a volume's backup config |
@@ -539,19 +555,19 @@ Verifying a domain, changing its DNS mode or removing one records the new domain
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups` | ✓ | List backup configs for a service |
-| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups` | ✓ | Add a backup config for a service |
-| PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}` | ✓ | Update a backup config. `restore_checks` (`daily`, `weekly` or `off`) is how often its newest backup is restore-checked |
-| DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}` | ✓ | Delete a backup config |
+| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups` | ✓ | Add a backup config for a service. In production, one that keeps for less long than another of the same database [asks to confirm](#actions-that-ask-to-confirm) |
+| PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}` | ✓ | Update a backup config. `restore_checks` (`daily`, `weekly` or `off`) is how often its newest backup is restore-checked. A smaller `retention_days` deletes the older backups: in production, it [asks to confirm](#actions-that-ask-to-confirm), and so do pausing one that has run and another `path_prefix` when another of the service's configs keeps for longer |
+| DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}` | ✓ | Delete a backup config; its backups stay. In production, [asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/objects` | ✓ | List restore points for a backup config |
-| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/restore` | ✓ | Restore a database from a backup object |
+| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/restore` | ✓ | Restore a database from a backup object. In production, [asks to confirm](#actions-that-ask-to-confirm) |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/check` | ✓ | Restore the newest backup into a scratch copy and count it, without touching the database (409 while one runs) |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/restore-checks` | ✓ | A database's restore checks, newest first |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/backups/{id}/trigger` | ✓ | Manually trigger a backup |
 | GET | `/orgs/{orgId}/system-backup` | ✓ | Get system backup config for an org |
-| PUT | `/orgs/{orgId}/system-backup` | ✓ | Create or update system backup config |
-| DELETE | `/orgs/{orgId}/system-backup` | ✓ | Delete system backup config |
+| PUT | `/orgs/{orgId}/system-backup` | ✓ | Create or update system backup config. A smaller `retention_days`, or pausing one that has run, [asks to confirm](#actions-that-ask-to-confirm) |
+| DELETE | `/orgs/{orgId}/system-backup` | ✓ | Delete system backup config; its backups stay. It [asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/system-backup/objects` | ✓ | List restore points for the system backup |
-| POST | `/orgs/{orgId}/system-backup/restore` | ✓ | Restore system database from a backup object |
+| POST | `/orgs/{orgId}/system-backup/restore` | ✓ | Restore system database from a backup object. [Asks to confirm](#actions-that-ask-to-confirm) |
 | POST | `/orgs/{orgId}/system-backup/trigger` | ✓ | Manually trigger the system backup |
 
 ### Runners
@@ -612,7 +628,7 @@ CI jobs on the workspace's machines. A runners GitHub App (Self-hosted runners o
 | DELETE | `/orgs/{orgId}/registry-integrations/{id}` | ✓ | Remove a container registry integration |
 | GET | `/orgs/{orgId}/storage-integrations` | ✓ | List object storage integrations |
 | POST | `/orgs/{orgId}/storage-integrations` | ✓ | Add an object storage integration |
-| DELETE | `/orgs/{orgId}/storage-integrations/{id}` | ✓ | Remove an object storage integration |
+| DELETE | `/orgs/{orgId}/storage-integrations/{id}` | ✓ | Remove an object storage integration. [Asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/dns-providers` | ✓ | List connected DNS providers |
 | POST | `/orgs/{orgId}/dns-providers` | ✓ | Connect a DNS provider; the token must be able to write records in at least one zone |
 | POST | `/orgs/{orgId}/dns-providers/{id}/check` | ✓ | Check its token again and keep the zones it may write in |
@@ -657,7 +673,7 @@ CI jobs on the workspace's machines. A runners GitHub App (Self-hosted runners o
 | DELETE | `/me/meshploy-account` | ✓ | Stop agent apps acting as you here |
 | GET | `/me/meshploy-account/calls` | ✓ | What agent apps did here acting as you |
 | GET | `/system/migrate/dokploy` | ✓ | Instance owner: the host agent's latest Dokploy detection and plan, and the state of each request |
-| POST | `/system/migrate/dokploy/{kind}` | ✓ | Instance owner: run a stage of the migration. `detect` and `plan` are read-only on the host. `credential` mints the migration agent's token and leaves it in the inbox for the agent to take once. `prepare` is stage 1 - the Meshploy side, services stopped and routes paused, Dokploy untouched. `move` is stage 2 for one group (body: `group`) and is the first kind that stops anything. `cutover` is stage 3, handing over ports 80 and 443; with `edge_first` it runs before every group has moved, and the old edge keeps serving them from a side port. `rollback` undoes one group, or everything when no group is given; 409 when the agent is not reporting |
+| POST | `/system/migrate/dokploy/{kind}` | ✓ | Instance owner: run a stage of the migration. `detect` and `plan` are read-only on the host. `credential` mints the migration agent's token and leaves it in the inbox for the agent to take once. `prepare` is stage 1 - the Meshploy side, services stopped and routes paused, Dokploy untouched. `move` is stage 2 for one group (body: `group`) and is the first kind that stops anything. `cutover` is stage 3, handing over ports 80 and 443; with `edge_first` it runs before every group has moved, and the old edge keeps serving them from a side port. `rollback` undoes one group, or everything when no group is given; 409 when the agent is not reporting. `credential` and `prepare` ask to [confirm](#actions-that-ask-to-confirm) |
 | GET | `/system/host-agent` | ✓ | Whether the gateway's host agent is reporting, its version and the firewall it found |
 | POST | `/system/check-updates` | ✓ | Ask GitHub for the newest release or build now, past the caches; at most one real check every 30 seconds |
 

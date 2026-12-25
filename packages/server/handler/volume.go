@@ -327,11 +327,18 @@ func (h *Handler) GetVolume(ctx context.Context, input *VolumePathInput) (*GetVo
 }
 
 func (h *Handler) DeleteVolume(ctx context.Context, input *VolumePathInput) (*struct{}, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionDelete, ""); err != nil {
+	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionDelete, "")
+	if err != nil {
 		return nil, err
 	}
 	volumeID, err := parseUUID(input.VolumeID)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.svc.Volumes.CheckDelete(ctx, volumeID); err != nil {
+		return nil, huma.Error400BadRequest(err.Error())
+	}
+	if err := h.requireReauthInProduction(ctx, projectID); err != nil {
 		return nil, err
 	}
 	if err := h.svc.Volumes.Delete(ctx, volumeID); err != nil {
@@ -410,14 +417,10 @@ func (h *Handler) UpsertVolumeBackup(ctx context.Context, input *UpsertVolumeBac
 	if err != nil {
 		return nil, huma.Error400BadRequest("invalid storage_integration_id")
 	}
-	retention := input.Body.RetentionDays
-	if retention <= 0 {
-		retention = 30
-	}
 	cfg, err := h.svc.Volumes.UpsertBackupConfig(ctx, volumeID, service.VolumeBackupConfigInput{
 		StorageIntegrationID: storageID,
 		Schedule:             input.Body.Schedule,
-		RetentionDays:        retention,
+		RetentionDays:        input.Body.RetentionDays,
 		PathPrefix:           input.Body.PathPrefix,
 		Enabled:              input.Body.Enabled == nil || *input.Body.Enabled,
 	})

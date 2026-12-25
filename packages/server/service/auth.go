@@ -649,11 +649,34 @@ func (s *AuthService) SignInAs(ctx context.Context, userID uuid.UUID, client Cli
 	return s.signIn(ctx, userID, client, jwtSecret)
 }
 
+// appSessionReauthAt is the reauth_at of an app's session: a confirmation long
+// past, which Confirmed takes before the session's start.
+var appSessionReauthAt = time.Unix(0, 0)
+
+// SignInForApp is SignInAs for an app acting for its person (Meshploy
+// Cloud's): its session counts as never confirmed, so what asks a person to
+// confirm it's them is not done by the app on its own.
+func (s *AuthService) SignInForApp(ctx context.Context, userID uuid.UUID, client Client, jwtSecret string) (string, error) {
+	sid, err := startConsoleSession(ctx, s.db, userID, client)
+	if err != nil {
+		return "", err
+	}
+	if err := s.db.WithContext(ctx).Model(&db.ConsoleSession{}).Where("id = ?", sid).Update("reauth_at", appSessionReauthAt).Error; err != nil {
+		return "", err
+	}
+	return s.sessionToken(userID, sid, jwtSecret)
+}
+
 func (s *AuthService) signIn(ctx context.Context, userID uuid.UUID, client Client, jwtSecret string) (string, error) {
 	sid, err := startConsoleSession(ctx, s.db, userID, client)
 	if err != nil {
 		return "", err
 	}
+	return s.sessionToken(userID, sid, jwtSecret)
+}
+
+// sessionToken is the token that carries the console session sid of userID.
+func (s *AuthService) sessionToken(userID, sid uuid.UUID, jwtSecret string) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"uid": userID.String(),
 		"sid": sid.String(),

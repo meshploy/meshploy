@@ -1614,6 +1614,18 @@ func (s *PromotionService) DeleteProject(ctx context.Context, projectID uuid.UUI
 		_, err := s.DeleteLevel(ctx, projectID)
 		return err
 	}
+	if err := s.CheckDeleteProject(ctx, projectID); err != nil {
+		return err
+	}
+	if _, err := s.teardown(ctx, project); err != nil {
+		return err
+	}
+	return s.projects.Delete(ctx, projectID)
+}
+
+// CheckDeleteProject says why a project cannot be deleted: it still has
+// levels, or a domain reserved for it.
+func (s *PromotionService) CheckDeleteProject(ctx context.Context, projectID uuid.UUID) error {
 	var levels int64
 	if err := s.db.WithContext(ctx).Model(&db.Project{}).Where("parent_project_id = ?", projectID).Count(&levels).Error; err != nil {
 		return err
@@ -1621,11 +1633,5 @@ func (s *PromotionService) DeleteProject(ctx context.Context, projectID uuid.UUI
 	if levels > 0 {
 		return ErrProjectHasLevels
 	}
-	if err := refuseIfDomainReserved(ctx, s.db, projectID); err != nil {
-		return err
-	}
-	if _, err := s.teardown(ctx, project); err != nil {
-		return err
-	}
-	return s.projects.Delete(ctx, projectID)
+	return refuseIfDomainReserved(ctx, s.db, projectID)
 }

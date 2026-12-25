@@ -469,6 +469,9 @@ func (h *Handler) DeleteOrg(ctx context.Context, input *OrgPathInput) (*struct{}
 	if role != db.RoleOwner {
 		return nil, huma.Error403Forbidden("only the owner can delete an organization")
 	}
+	if err := h.requireReauth(ctx); err != nil {
+		return nil, err
+	}
 	return nil, h.svc.Orgs.Delete(ctx, orgID)
 }
 
@@ -513,7 +516,7 @@ func (h *Handler) AddMember(ctx context.Context, input *AddMemberInput) (*AddMem
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requirePersonFor(ctx, input.Body.Role == db.RoleAdmin, "make someone admin"); err != nil {
+	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin, "make someone admin"); err != nil {
 		return nil, err
 	}
 	member, err := h.svc.Orgs.AddMember(ctx, orgID, svc.AddMemberInput{
@@ -565,7 +568,7 @@ func (h *Handler) UpdateMember(ctx context.Context, input *UpdateMemberInput) (*
 	if callerRole == db.RoleAdmin && targetRole == db.RoleAdmin && targetID != userID {
 		return nil, huma.Error403Forbidden("only the owner can change another admin's role")
 	}
-	if err := h.requirePersonFor(ctx, input.Body.Role == db.RoleAdmin, "make someone admin"); err != nil {
+	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin && targetRole != db.RoleAdmin, "make someone admin"); err != nil {
 		return nil, err
 	}
 	err = h.svc.Orgs.UpdateMemberRole(ctx, orgID, targetID, input.Body.Role)
@@ -606,7 +609,7 @@ func (h *Handler) CreateInvitation(ctx context.Context, input *CreateInvitationI
 	if role == db.RoleMember {
 		return nil, huma.Error403Forbidden("insufficient permissions")
 	}
-	if err := h.requirePersonFor(ctx, input.Body.Role == db.RoleAdmin, "make someone admin"); err != nil {
+	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin, "make someone admin"); err != nil {
 		return nil, err
 	}
 	inv, err := h.svc.Orgs.CreateInvitation(ctx, orgID, userID, input.Body.Email, input.Body.Role)

@@ -381,6 +381,9 @@ type CLIToken struct {
 	TokenPrefix string     `gorm:"not null"                 json:"token_prefix"`
 	LastUsedAt  *time.Time `                                json:"last_used_at,omitempty"`
 	RevokedAt   *time.Time `                                json:"revoked_at,omitempty"`
+	// ReauthAt is when its person last confirmed it was them through it: empty,
+	// never, as approving a CLI does not count.
+	ReauthAt *time.Time `json:"-"`
 
 	User User `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE" json:"-"`
 }
@@ -399,6 +402,10 @@ type ConsoleSession struct {
 	LastSeenAt time.Time  `gorm:"not null"                 json:"last_seen_at"`
 	ExpiresAt  time.Time  `gorm:"not null;index"           json:"expires_at"`
 	RevokedAt  *time.Time `                                json:"revoked_at,omitempty"`
+	// ReauthAt is when the person last confirmed it was them on this sign-in,
+	// for the actions that ask again (service.ReauthWindow). Empty, the sign-in
+	// itself counts; the Unix epoch marks an app's session, which never does.
+	ReauthAt *time.Time `json:"-"`
 
 	User User `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE" json:"-"`
 }

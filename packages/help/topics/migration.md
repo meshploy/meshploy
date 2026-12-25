@@ -13,7 +13,7 @@ Every step runs on the server itself, through the **host agent** on the gateway.
 
 ## The steps {#steps}
 
-1. **Prepare** builds the Meshploy side of the plan with everything **stopped** and every route **paused**. It touches nothing of the old platform's, and can be run again.
+1. **Prepare** builds the Meshploy side of the plan with everything **stopped** and every route **paused**. It touches nothing of the old platform's, and can be run again. It asks you to [confirm it's you](/concepts/users#confirm), since it gives the host agent an admin agent's key.
 2. **Move** each **group** when you are ready. A group is what must move together so its data never lives in two places: a database with every app that uses it. Moving one stops the old copies, brings the new ones up with their data, and switches the group's domains.
 3. **Cut over** hands the web ports to Meshploy: it carries the certificates across, stops the old edge, and starts Meshploy's on 80 and 443. Expect a few seconds of refused connections. Every group that can move must have moved first, unless you [take the edge first](#edge-first).
 4. **Finish** removes what is left of the old platform.

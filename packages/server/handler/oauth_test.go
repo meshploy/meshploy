@@ -411,3 +411,23 @@ func TestWhoAConnectionActsAs(t *testing.T) {
 		t.Errorf("the logged-out CLI is still listed: %+v", clis)
 	}
 }
+
+// Connecting a client as an admin agent gives what a key of that agent's does,
+// so it asks to confirm the same.
+func TestConnectingAsAnAdminAgentAsksToConfirm(t *testing.T) {
+	g := newOAuthRig(t)
+	must(t, g.db.Model(&db.ConsoleSession{}).Where("true").Update("created_at", time.Now().Add(-20*time.Minute)).Error)
+	if _, _, s := g.connect(g.owner, g.agentID.String()); s != http.StatusOK {
+		t.Errorf("as a member agent: %d, want 200", s)
+	}
+	must(t, g.db.Model(&db.OrganizationMember{}).Where("user_id = ?", g.agentID).Update("role", db.RoleAdmin).Error)
+	if _, _, s := g.connect(g.owner, g.agentID.String()); s != http.StatusForbidden {
+		t.Errorf("as an admin agent, unconfirmed: %d, want 403", s)
+	}
+	if s := g.json("POST", "/api/v1/me/reauth", g.owner, map[string]any{"password": "password123"}, nil); s != http.StatusNoContent {
+		t.Fatalf("confirm: %d", s)
+	}
+	if _, _, s := g.connect(g.owner, g.agentID.String()); s != http.StatusOK {
+		t.Errorf("as an admin agent, confirmed: %d, want 200", s)
+	}
+}

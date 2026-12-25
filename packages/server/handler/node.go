@@ -846,6 +846,20 @@ func (h *Handler) DeleteOrphanWorkload(ctx context.Context, input *DeleteOrphanI
 	if err != nil {
 		return nil, err
 	}
+	if input.DeleteData {
+		projects, err := h.svc.Projects.List(ctx, orgID)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range projects {
+			if p.Slug != input.Namespace {
+				continue
+			}
+			if err := h.requireReauthInProduction(ctx, p.ID); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if err := h.svc.Orphans.Delete(ctx, orgID, input.Namespace, input.Name, input.DeleteData); err != nil {
 		return nil, huma.Error400BadRequest(err.Error())
 	}
