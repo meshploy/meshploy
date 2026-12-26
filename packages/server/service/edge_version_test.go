@@ -16,7 +16,7 @@ import (
 // Nothing else does.
 func TestEveryRouteChangeMovesTheProxysCount(t *testing.T) {
 	ctx := context.Background()
-	svcs, gdb, prod, _, _, _, _ := newChain(t)
+	svcs, gdb, prod, _, staging, _, _ := newChain(t)
 	count := func() int64 {
 		t.Helper()
 		v, err := meshdb.EdgeVersionOf(gdb, meshdb.EdgeRoutes)
@@ -50,6 +50,13 @@ func TestEveryRouteChangeMovesTheProxysCount(t *testing.T) {
 	})
 	moves("deleting it", func() {
 		require.NoError(t, svcs.Routes.Delete(ctx, route.ID))
+	})
+	_, err := svcs.Routes.Create(ctx, service.CreateRouteInput{OrgID: project.OrganizationID, ProjectID: staging,
+		DomainID: &domain.ID, Zone: meshdb.RouteZonePublic, Subdomain: "app", Paused: true})
+	require.NoError(t, err)
+	moves("deleting the level a route is in", func() {
+		_, err := svcs.Promotions.DeleteLevel(ctx, staging)
+		require.NoError(t, err)
 	})
 
 	before := count()

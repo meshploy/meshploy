@@ -50,6 +50,12 @@ var (
 		"mesh_policy_state":    {EdgeMesh},
 		"mesh_rules":           {EdgeMesh},
 	}
+	// edgeOwners are the tables whose deleted rows take watched ones with
+	// them: the database deletes those itself, where no callback runs.
+	edgeOwners = map[string][]string{
+		"projects":      {EdgeRoutes},
+		"organizations": {EdgeRoutes},
+	}
 )
 
 // WatchEdgeTables counts every write to tables under the count name: an
@@ -85,15 +91,18 @@ func countEdgeChanges(database *gorm.DB) error {
 	if err := cb.Update().After("gorm:update").Register(edgeCallback, bumpEdgeVersions); err != nil {
 		return err
 	}
-	return cb.Delete().After("gorm:delete").Register(edgeCallback, bumpEdgeVersions)
+	return cb.Delete().After("gorm:delete").Register(edgeCallback, func(tx *gorm.DB) {
+		bumpEdgeVersions(tx)
+		bumpCounts(tx, edgeOwners[tx.Statement.Table])
+	})
 }
 
 func bumpEdgeVersions(tx *gorm.DB) {
-	if tx.Error != nil || tx.Statement.RowsAffected == 0 || tx.Statement.Table == "" {
-		return
-	}
-	names := countsFor(tx.Statement.Table)
-	if len(names) == 0 {
+	bumpCounts(tx, countsFor(tx.Statement.Table))
+}
+
+func bumpCounts(tx *gorm.DB, names []string) {
+	if tx.Error != nil || tx.Statement.RowsAffected == 0 || len(names) == 0 {
 		return
 	}
 	// The same connection, so inside the write's transaction when it has one:
