@@ -52,6 +52,7 @@ var pathScopes = map[string]scope{
 	"projects/tcp-routes":      {model: &db.TCPRoute{}, id: "id", owner: "project_id"},
 	"projects/volumes":         {model: &db.Volume{}, id: "id", owner: "project_id"},
 	"projects/variable-groups": {model: &db.VariableGroup{}, id: "id", owner: "project_id"},
+	"projects/previews":        {model: &db.Preview{}, id: "id", owner: "project_id"},
 	"projects/config-files":    {model: &db.ConfigFile{}, id: "id", owner: "project_id"},
 
 	"services/deployments":  {model: &db.Deployment{}, id: "id", owner: "service_id"},

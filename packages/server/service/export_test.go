@@ -46,6 +46,13 @@ func UseJobsK8sForTest(s *Services, client kubernetes.Interface) {
 	s.Jobs.k8s = client
 }
 
+// UsePullsForTest has previews read list as the open pull requests.
+func UsePullsForTest(s *Services, list func(repo string) ([]PullRequest, error)) {
+	s.Previews.pulls = func(_ context.Context, _ *meshdb.GitIntegration, repo string) ([]PullRequest, error) {
+		return list(repo)
+	}
+}
+
 // CommitFromBuildLog exposes the build-log parser to tests.
 var CommitFromBuildLog = commitFromBuildLog
 

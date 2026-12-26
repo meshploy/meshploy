@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -130,6 +131,13 @@ func (s *OverviewService) Get(ctx context.Context, orgID uuid.UUID, projectIDs [
 		if err := s.db.WithContext(ctx).Where("id IN ?", projectIDs).Find(&projects).Error; err != nil {
 			return nil, err
 		}
+	}
+	// A preview is one pull request's work in progress: what fails there is its
+	// author's to see, not the workspace's.
+	projects = slices.DeleteFunc(projects, func(p db.Project) bool { return p.PreviewOf != nil })
+	projectIDs = make([]uuid.UUID, len(projects))
+	for i, p := range projects {
+		projectIDs[i] = p.ID
 	}
 	delivery, err := s.delivery(ctx, projects, time.Now().UTC())
 	if err != nil {

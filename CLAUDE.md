@@ -85,6 +85,8 @@ A level holds only what has been put in it. Across levels a service is one **lin
 
 Whatever a level does not have it **borrows** from the nearest level above: a service's published variable group is resolved at every deploy to the nearest copy at or above the consumer's level (`VariableGroupService.nearestCopies`). Databases are never promoted; a level either borrows the one above (writes reach its data, which the console says) or gets its own copy, empty or cloned from the source's latest backup (`PromotionService.OwnDatabase`, `BackupService.RestoreInto`). A level never uses anything from **below** it: a shared group belonging to a lower level, or a published one whose service has no running copy at or above, is refused with `ErrBorrowFromBelow` - at deploy, and by Promote, which skips the service (`from_below`) and says in the dialog what the target needs first (`PromotionService.Preflight`). A service leaving a group, or a group deleted, hands the copies above its entry back the entry's auto-deploy (`releaseLineages`). Promote orders images by when they were **built** (`DeploymentService.ImageOrigin`, following `from_deployment_id` through redeploys, rollbacks and promotions), so a rollback or redeploy above makes nothing newer. A level above a group's entry that runs something built there (a hotfix: `arrival` build or image on the board) is replaced only by an explicit Overwrite (`?overwrite=true`); Deploy there asks first, offering a plain redeploy (`POST .../redeploy`) instead of a build. Deleting a project or a level takes its workloads and namespace out of the cluster before its rows (`PromotionService.DeleteProject`/`DeleteLevel`). A service's delete confirmation lists who reads its published variables at any level (`VariableGroupService.Dependents`), and a job whose variables cannot be read fails its run instead of running without them. A route in a level derives its hostname (`app` in staging is `app-staging`); a subdomain ending in a level's name is refused; renaming a level re-derives its hostnames but not its namespace.
 
+A **pull request preview** (`service/preview.go`) is a project row like a level, with `projects.preview_of` naming the level it copies and `env_level` 1000. It is not in the chain: `Levels` leaves it out, and it cannot be promoted, renamed, copied into or built below (`ErrIsPreview`). `PreviewService.Sync` lists the open pull requests of the services' repositories (every three minutes, and after a push or pull request webhook) and is the only thing that makes and deletes previews; a list that could not be read closes nothing. A fork's pull request gets none. A preview borrows from the level it copies and up, but never a production database unless `preview_settings.use_production_database` says so: it gets an empty one, and `nearestCopies` and `checkTypedDatabases` refuse a deploy that would reach production's. GitHub Apps only, so far.
+
 ### Node lifecycle
 Workers self-register via `POST /api/v1/nodes/self-register` using an `mreg-<hex>` registration token or a single-use `mprov-<hex>` provisioning token. The node ID is saved to `/etc/meshploy/node.conf`, with the per-node secret (`mnode-`) a provisioning-token registration hands back; the spent `mprov-` token proves nothing later. Registration also hands a cluster node the k3s release the server runs (`k3s_version`, read from the cluster by `NodeService.ClusterVersion`), which `install.sh` installs as `INSTALL_K3S_VERSION`: left to itself `get.k3s.io` installs the day's stable, and a worker must never run a newer Kubernetes than its control plane. It hands the k3s join token too (`NodeService.ClusterJoin`): on a gateway the server's own, and through a cluster agent one the agent mints for that join with `k3s token create`, lasting an hour, with the edge as the server; the API never holds the server's own token there. The edge's public address and node-port binding reach its node row from its host agent's `state/facts.json` (`NodeService.SyncEdgeFacts`). On uninstall, `DELETE /api/v1/nodes/self-deregister` removes the node from Headscale, the k3s cluster, and the database. The cluster step goes through the driver (`Driver.RemoveNode`): through a cluster agent, the agent removes a worker and never the server.
 
@@ -195,7 +197,7 @@ Required in `.env` at the monorepo root:
 
 ---
 
-## packages/db — schema (70 CE tables)
+## packages/db — schema (72 CE tables)
 
 Full schema documented in `packages/db/README.md`. Key groups:
 
@@ -203,7 +205,7 @@ Full schema documented in `packages/db/README.md`. Key groups:
 |---|---|
 | Identity & Access | `users`, `trusted_devices`, `recovery_codes`, `dismissed_notices`, `agent_tokens`, `cli_logins`, `cli_tokens`, `sign_in_links`, `console_sessions`, `oauth_clients`, `oauth_grants`, `oauth_codes`, `oauth_tokens`, `installed_licenses`, `organizations`, `organization_members`, `resource_permissions`, `mesh_reach`, `mesh_policy_state`, `mesh_rules`, `org_invitations` |
 | Projects & Infra | `projects`, `nodes`, `node_registration_tokens`, `node_provisioning_tokens`, `domains` |
-| Environments | `promotion_groups`, `promotion_group_members` |
+| Environments | `promotion_groups`, `promotion_group_members`, `preview_settings`, `previews` |
 | Workloads | `stacks`, `stack_runs`, `services`, `service_ports`, `build_configs`, `database_configs`, `volumes`, `volume_mounts`, `volume_backup_configs` |
 | Variable Groups | `variable_groups`, `variable_group_items`, `service_variable_groups`, `job_variable_groups` |
 | Config Files | `config_files`, `service_config_files` |
@@ -255,6 +257,7 @@ packages/server/
 │   ├── project.go          # Project CRUD
 │   ├── environment.go      # Environment levels: list, create above/below, rename
 │   ├── promotion.go        # Promotion groups, promote, board, own database, copy down, bring down
+│   ├── preview.go          # Pull request previews: settings, list, sync now, delete
 │   ├── permission.go       # Per-resource permission grants
 │   ├── node.go             # Node CRUD, self-register, self-deregister, metrics
 │   ├── workload.go         # Service CRUD, env vars, build/db config, pods
@@ -295,6 +298,7 @@ packages/server/
 │   ├── project.go          # Project CRUD
 │   ├── environment.go      # Environment levels: order, create, rename (hostnames re-derived)
 │   ├── promotion.go        # Groups, lineages across levels, promotion, board, own databases
+│   ├── preview.go          # Pull request previews: sync with the open pull requests, databases kept off production
 │   ├── permission.go       # Resource permission grants
 │   ├── scope.go            # Which row ties a URL's ids to each other (CheckPath); an id in a body checked against the org
 │   ├── node.go             # Node CRUD, registration/provisioning tokens, offline monitor

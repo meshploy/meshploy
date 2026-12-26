@@ -179,7 +179,7 @@ func (s *ProjectService) ListWithCounts(ctx context.Context, orgID uuid.UUID, op
 
 	var children []db.Project
 	if err := s.db.WithContext(ctx).Select("id", "parent_project_id", "env_name", "env_level", "slug").
-		Where("parent_project_id IN ?", projectIDs).Order("env_level").Find(&children).Error; err != nil {
+		Where("parent_project_id IN ? AND preview_of IS NULL", projectIDs).Order("env_level").Find(&children).Error; err != nil {
 		return nil, err
 	}
 	levels := map[uuid.UUID][]LevelSummary{}
@@ -442,7 +442,7 @@ func (s *ProjectService) Delete(ctx context.Context, projectID uuid.UUID) error 
 		if err := tx.Delete(&db.Project{}, "id = ?", projectID).Error; err != nil {
 			return err
 		}
-		if project.ParentProjectID != nil {
+		if project.ParentProjectID != nil && project.PreviewOf == nil {
 			return closeGap(tx, *project.ParentProjectID, project.EnvLevel)
 		}
 		return nil

@@ -235,6 +235,8 @@ func copyService(ctx context.Context, tx *gorm.DB, src db.Service, level uuid.UU
 		Command:                    src.Command,
 		Args:                       src.Args,
 		StartCommand:               src.StartCommand,
+		RunOnce:                    src.RunOnce,
+		RunRetries:                 src.RunRetries,
 		LineageID:                  &lineage,
 	}
 	if err := tx.WithContext(ctx).Create(&dst).Error; err != nil {
@@ -867,7 +869,7 @@ routes:
 		for _, t := range r.Targets {
 			nt := db.RouteTarget{RouteID: copied.ID, Path: t.Path, StripPath: t.StripPath,
 				ServiceID: t.ServiceID, NodeID: t.NodeID, TargetIP: t.TargetIP, TargetPort: t.TargetPort,
-				TargetTLS: t.TargetTLS, RedirectCode: t.RedirectCode}
+				ServicePort: t.ServicePort, TargetTLS: t.TargetTLS, RedirectCode: t.RedirectCode}
 			if t.ServiceID != nil && *t.ServiceID == srcID {
 				// This level's own copy, whose address is not known until it runs.
 				nt.ServiceID, nt.TargetIP, nt.TargetPort = &dst.ID, "", 0
@@ -1165,10 +1167,14 @@ func (s *PromotionService) sameProject(ctx context.Context, a, b uuid.UUID) erro
 }
 
 // levelOfProject is a project's position in its chain.
+// A preview has none.
 func (s *PromotionService) levelOfProject(ctx context.Context, id uuid.UUID) (int, error) {
 	var p db.Project
-	if err := s.db.WithContext(ctx).Select("env_level").First(&p, "id = ?", id).Error; err != nil {
+	if err := s.db.WithContext(ctx).Select("env_level", "preview_of").First(&p, "id = ?", id).Error; err != nil {
 		return 0, err
+	}
+	if p.PreviewOf != nil {
+		return 0, ErrIsPreview
 	}
 	return p.EnvLevel, nil
 }
@@ -1404,6 +1410,37 @@ func (s *PromotionService) DeleteLevel(ctx context.Context, levelID uuid.UUID) (
 	if level.ParentProjectID == nil {
 		return nil, ErrDeleteProduction
 	}
+	defer lockPreviews(*level.ParentProjectID)()
+	// Previews copying this level have nothing left to copy or borrow from.
+	// Their settings go with the level's row, so none is made again.
+	if err := s.deletePreviewLevels(ctx, "preview_of = ?", level.ID); err != nil {
+		return nil, err
+	}
+	if err := s.db.WithContext(ctx).Where("project_id IN (?)",
+		s.db.Model(&db.PreviewSettings{}).Select("project_id").Where("base_level_id = ?", level.ID)).
+		Delete(&db.Preview{}).Error; err != nil {
+		return nil, err
+	}
+	return s.deleteLevel(ctx, level)
+}
+
+// deletePreviewLevels deletes the preview levels cond names. The caller holds
+// lockPreviews.
+func (s *PromotionService) deletePreviewLevels(ctx context.Context, cond string, arg any) error {
+	var previews []db.Project
+	if err := s.db.WithContext(ctx).Where("preview_of IS NOT NULL").Where(cond, arg).Find(&previews).Error; err != nil {
+		return err
+	}
+	for _, p := range previews {
+		if _, err := s.deleteLevel(ctx, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteLevel is DeleteLevel for a caller that holds lockPreviews.
+func (s *PromotionService) deleteLevel(ctx context.Context, level db.Project) (*DeletedLevel, error) {
 	rootID := *level.ParentProjectID
 	out := &DeletedLevel{GroupsShortened: []string{}, GroupsDeleted: []string{}}
 
@@ -1418,6 +1455,17 @@ func (s *PromotionService) DeleteLevel(ctx context.Context, levelID uuid.UUID) (
 		if s.db.WithContext(ctx).First(&bc, "service_id = ?", sv.ID).Error == nil {
 			autoDeploy[lineageOf(sv)] = bc.AutoDeploy
 		}
+	}
+	forgetImages := func() {}
+	if level.PreviewOf != nil {
+		// Nothing goes back to a preview, so its images go with it. What still
+		// builds is stopped first: it would push another.
+		for _, sv := range services {
+			if err := s.deployments.cancelActive(ctx, sv.ID, "The preview was deleted."); err != nil {
+				return out, err
+			}
+		}
+		forgetImages = s.deployments.forgetImages(ctx, level.ID)
 	}
 	n, err := s.teardown(ctx, level)
 	out.ServicesRemoved = n
@@ -1485,11 +1533,15 @@ func (s *PromotionService) DeleteLevel(ctx context.Context, levelID uuid.UUID) (
 		if err := tx.Delete(&db.Project{}, "id = ?", level.ID).Error; err != nil {
 			return err
 		}
+		if level.PreviewOf != nil {
+			return nil
+		}
 		return closeGap(tx, rootID, level.EnvLevel)
 	})
 	if err != nil {
 		return out, err
 	}
+	go forgetImages()
 	return out, nil
 }
 
@@ -1614,7 +1666,11 @@ func (s *PromotionService) DeleteProject(ctx context.Context, projectID uuid.UUI
 		_, err := s.DeleteLevel(ctx, projectID)
 		return err
 	}
+	defer lockPreviews(projectID)()
 	if err := s.CheckDeleteProject(ctx, projectID); err != nil {
+		return err
+	}
+	if err := s.deletePreviewLevels(ctx, "parent_project_id = ?", projectID); err != nil {
 		return err
 	}
 	if _, err := s.teardown(ctx, project); err != nil {
@@ -1624,10 +1680,10 @@ func (s *PromotionService) DeleteProject(ctx context.Context, projectID uuid.UUI
 }
 
 // CheckDeleteProject says why a project cannot be deleted: it still has
-// levels, or a domain reserved for it.
+// levels, or a domain reserved for it. Its previews are no reason: they go with it.
 func (s *PromotionService) CheckDeleteProject(ctx context.Context, projectID uuid.UUID) error {
 	var levels int64
-	if err := s.db.WithContext(ctx).Model(&db.Project{}).Where("parent_project_id = ?", projectID).Count(&levels).Error; err != nil {
+	if err := s.db.WithContext(ctx).Model(&db.Project{}).Where("parent_project_id = ? AND preview_of IS NULL", projectID).Count(&levels).Error; err != nil {
 		return err
 	}
 	if levels > 0 {

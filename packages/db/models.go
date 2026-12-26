@@ -71,6 +71,70 @@ const (
 	NodeOSPhone   NodeOS = "phone" // Android or iPhone, with the Tailscale app
 )
 
+// PreviewEnvLevel is the EnvLevel of every preview, below any level of a chain.
+const PreviewEnvLevel = 1000
+
+// PreviewSettings turns pull request previews on for a project. No row is off.
+type PreviewSettings struct {
+	Base
+	ProjectID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex" json:"project_id"`
+	// BaseLevelID is the level previews copy, and borrow the rest from. With
+	// the level gone, previews are off.
+	BaseLevelID uuid.UUID `gorm:"type:uuid;not null;index" json:"base_level_id"`
+	// MaxActive is how many previews run at once; IdleDays is how long one
+	// stays with nothing happening on its pull request.
+	MaxActive int `gorm:"not null;default:5" json:"max_active"`
+	IdleDays  int `gorm:"not null;default:7" json:"idle_days"`
+	// UseProductionDatabase lets previews use a database of production's. Off,
+	// a preview gets an empty one of its own instead.
+	UseProductionDatabase bool `gorm:"not null;default:false" json:"use_production_database"`
+	// LastError is why the last check of the pull requests failed; empty when
+	// it did not.
+	LastError string     `gorm:"type:text;not null;default:''" json:"last_error,omitempty"`
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+
+	Project   Project `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE"   json:"-"`
+	BaseLevel Project `gorm:"foreignKey:BaseLevelID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+func (PreviewSettings) TableName() string { return "preview_settings" }
+
+// PreviewStatus is where a pull request's preview stands.
+type PreviewStatus string
+
+const (
+	PreviewLive    PreviewStatus = "live"    // it has a level, whose services say the rest
+	PreviewWaiting PreviewStatus = "waiting" // as many as allowed run already
+	PreviewIdle    PreviewStatus = "idle"    // removed: nothing happened on the pull request for a while
+	PreviewRemoved PreviewStatus = "removed" // removed by a person, until the next push
+	PreviewFailed  PreviewStatus = "failed"  // it could not be made; Error says why
+)
+
+// Preview is an open pull request of a project's repository, and the level
+// that runs it. The row goes when the pull request closes.
+type Preview struct {
+	Base
+	ProjectID        uuid.UUID     `gorm:"type:uuid;not null;uniqueIndex:idx_preview_pull" json:"project_id"`
+	GitIntegrationID uuid.UUID     `gorm:"type:uuid;not null;index"                        json:"git_integration_id"`
+	Repo             string        `gorm:"not null;uniqueIndex:idx_preview_pull"           json:"repo"`
+	Number           int           `gorm:"not null;uniqueIndex:idx_preview_pull"           json:"number"`
+	Title            string        `gorm:"not null;default:''"                             json:"title"`
+	URL              string        `gorm:"not null;default:''"                             json:"url"`
+	Branch           string        `gorm:"not null;default:''"                             json:"branch"`
+	Status           PreviewStatus `gorm:"type:varchar(10);not null"                       json:"status"`
+	Error            string        `gorm:"type:text;not null;default:''"                   json:"error,omitempty"`
+	// Commit is the pull request's newest commit, and DeployedCommit the one
+	// last sent to build.
+	Commit         string     `gorm:"not null;default:''" json:"commit"`
+	DeployedCommit string     `gorm:"not null;default:''" json:"deployed_commit"`
+	LevelID        *uuid.UUID `gorm:"type:uuid;index"     json:"level_id,omitempty"`
+	LastActivityAt time.Time  `gorm:"not null"            json:"last_activity_at"`
+
+	Project        Project        `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE"        json:"-"`
+	Level          *Project       `gorm:"foreignKey:LevelID;constraint:OnDelete:SET NULL"         json:"-"`
+	GitIntegration GitIntegration `gorm:"foreignKey:GitIntegrationID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
 // PromotionGroup is a set of services that move up a project's environment
 // levels together, along a path of their own. Path lists the levels' project
 // IDs from the one the group enters at (the only one that builds) up to
@@ -771,6 +835,12 @@ type Project struct {
 	ParentProjectID *uuid.UUID `gorm:"type:uuid;index"                 json:"parent_project_id,omitempty"`
 	EnvName         string     `gorm:"not null;default:'production'"   json:"env_name"`
 	EnvLevel        int        `gorm:"not null;default:0"              json:"env_level"`
+
+	// PreviewOf marks a pull request's preview: a level off to the side of the
+	// chain, naming the level it copies. It borrows from that level and up, no
+	// level borrows from it, and nothing is promoted out of it. Its EnvLevel
+	// is PreviewEnvLevel, below every level of the chain.
+	PreviewOf *uuid.UUID `gorm:"type:uuid;index" json:"preview_of,omitempty"`
 
 	// PersonalOf marks a member's personal project, which holds what they
 	// share from their own machines (shares are routes in it): made with

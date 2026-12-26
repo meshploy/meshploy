@@ -292,6 +292,11 @@ func seedProject(t *testing.T, tx *gorm.DB, org idSet, tag string) idSet {
 	mk(&file)
 	set.put(file.ID, "config-files")
 
+	mk(&db.PreviewSettings{ProjectID: project.ID, BaseLevelID: level.ID})
+	preview := db.Preview{ProjectID: project.ID, GitIntegrationID: org.id("git-integrations"), Repo: "acme/app", Number: 1, Status: db.PreviewWaiting, LastActivityAt: time.Now()}
+	mk(&preview)
+	set.put(preview.ID, "previews")
+
 	promo := db.PromotionGroup{ProjectID: project.ID, Name: "release", Path: db.StringArray{"staging", "production"}}
 	mk(&promo)
 	mk(&db.PromotionGroupMember{GroupID: promo.ID, ProjectID: project.ID, LineageID: lineage})

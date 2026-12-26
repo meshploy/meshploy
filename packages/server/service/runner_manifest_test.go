@@ -17,7 +17,7 @@ func TestARunnersAppAsksOnlyForRunners(t *testing.T) {
 		t.Fatalf("events %v, webhook %v: a runners App receives nothing", events, hook)
 	}
 	perms, events, hook = gitHubAppManifest("")
-	if perms["contents"] != "read" || len(events) != 1 || events[0] != "push" || !hook {
-		t.Fatalf("a build App still reads code and receives pushes: %v %v %v", perms, events, hook)
+	if perms["contents"] != "read" || len(events) != 2 || events[0] != "push" || events[1] != "pull_request" || !hook {
+		t.Fatalf("a build App reads code and receives pushes and pull requests: %v %v %v", perms, events, hook)
 	}
 }

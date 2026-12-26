@@ -159,6 +159,10 @@ func Migrate(db *gorm.DB) error {
 		&RegistryIntegration{},
 		&GitIntegration{},
 
+		// Pull request previews (after what they name: projects, GitIntegration)
+		&PreviewSettings{},
+		&Preview{},
+
 		// Operations
 		&BackupConfig{},
 		&RestoreCheck{},

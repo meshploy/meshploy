@@ -65,7 +65,8 @@ func (s *ProjectService) RootProject(ctx context.Context, projectID uuid.UUID) (
 }
 
 // Levels lists every level of the project projectID belongs to, production
-// first and then down the chain. projectID may be any of them.
+// first and then down the chain. projectID may be any of them. Previews are not
+// levels of the chain and are left out.
 func (s *ProjectService) Levels(ctx context.Context, projectID uuid.UUID) ([]EnvironmentLevel, error) {
 	root, err := s.RootProject(ctx, projectID)
 	if err != nil {
@@ -73,7 +74,7 @@ func (s *ProjectService) Levels(ctx context.Context, projectID uuid.UUID) ([]Env
 	}
 	var rows []db.Project
 	if err := s.db.WithContext(ctx).
-		Where("id = ? OR parent_project_id = ?", root.ID, root.ID).
+		Where("id = ? OR (parent_project_id = ? AND preview_of IS NULL)", root.ID, root.ID).
 		Order("env_level").Order("id").
 		Find(&rows).Error; err != nil {
 		return nil, err
@@ -142,6 +143,9 @@ func (s *ProjectService) CreateLevel(ctx context.Context, projectID uuid.UUID, n
 	if anchor.ID != root.ID && (anchor.ParentProjectID == nil || *anchor.ParentProjectID != root.ID) {
 		return nil, ErrLevelNotInChain
 	}
+	if anchor.PreviewOf != nil {
+		return nil, ErrIsPreview
+	}
 	if above && anchor.ID == root.ID {
 		return nil, ErrAboveProduction
 	}
@@ -187,7 +191,7 @@ func (s *ProjectService) CreateLevel(ctx context.Context, projectID uuid.UUID, n
 			return fmt.Errorf("the namespace %q is already taken by another project", namespace)
 		}
 		if err := tx.Model(&db.Project{}).
-			Where("parent_project_id = ? AND env_level >= ?", root.ID, position).
+			Where("parent_project_id = ? AND env_level >= ? AND preview_of IS NULL", root.ID, position).
 			Update("env_level", gorm.Expr("env_level + 1")).Error; err != nil {
 			return err
 		}
@@ -203,7 +207,7 @@ func (s *ProjectService) CreateLevel(ctx context.Context, projectID uuid.UUID, n
 // 2... with nothing implied by a missing number.
 func closeGap(tx *gorm.DB, rootID uuid.UUID, removed int) error {
 	return tx.Model(&db.Project{}).
-		Where("parent_project_id = ? AND env_level > ?", rootID, removed).
+		Where("parent_project_id = ? AND env_level > ? AND preview_of IS NULL", rootID, removed).
 		Update("env_level", gorm.Expr("env_level - 1")).Error
 }
 
@@ -228,6 +232,9 @@ func (s *ProjectService) RenameLevel(ctx context.Context, levelID uuid.UUID, nam
 	}
 	if level.ParentProjectID == nil {
 		return 0, ErrRenameProduction
+	}
+	if level.PreviewOf != nil {
+		return 0, ErrIsPreview
 	}
 	if level.EnvName == name {
 		return 0, nil

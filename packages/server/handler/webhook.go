@@ -46,7 +46,8 @@ func changedFiles(commits []commitFiles) []string {
 }
 
 // GitHubWebhook handles POST /api/v1/webhooks/github/{integrationId}.
-// GitHub sends this for every push event on repos accessible to the installed App.
+// GitHub sends this for every push and pull request event on repos accessible to
+// the installed App.
 // We validate X-Hub-Signature-256, extract repo+branch, and trigger auto-deploy
 // for every service tracking that repo/branch.
 func (h *Handler) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +79,18 @@ func (h *Handler) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Only handle push events.
+	// A pull request event says no more than that something happened: the
+	// previews read the list of open ones themselves.
+	if r.Header.Get("X-GitHub-Event") == "pull_request" {
+		var event gitHubPushPayload
+		if err := json.Unmarshal(body, &event); err != nil {
+			http.Error(w, "invalid JSON payload", http.StatusBadRequest)
+			return
+		}
+		h.svc.Previews.OnRepoEvent(integrationID, event.Repository.FullName, false)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	if r.Header.Get("X-GitHub-Event") != "push" {
 		w.WriteHeader(http.StatusOK)
 		return
@@ -99,6 +111,9 @@ func (h *Handler) GitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.svc.Deployments.FindAndTriggerForPush(r.Context(), integrationID, payload.Repository.FullName, branch, changedFiles(payload.Commits))
+	// An App made before previews sends pushes alone, and one may be to a pull
+	// request's branch.
+	h.svc.Previews.OnRepoEvent(integrationID, payload.Repository.FullName, true)
 	w.WriteHeader(http.StatusOK)
 }
 

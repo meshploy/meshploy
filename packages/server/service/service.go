@@ -31,6 +31,7 @@ type Services struct {
 	Permissions     *PermissionService
 	Projects        *ProjectService
 	Promotions      *PromotionService
+	Previews        *PreviewService
 	Nodes           *NodeService
 	Workloads       *WorkloadService
 	ConfigFiles     *ConfigFileService
@@ -428,6 +429,10 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	go svc.Isolation.Start(context.Background())
 	svc.Runners = newRunnerService(db, k8sClient)
 	go svc.Runners.Start(context.Background())
+	svc.Previews = &PreviewService{db: db, git: gitSvc, varGroups: varGroups, projects: projects, promotions: svc.Promotions, deployments: deployments}
+	if c != nil {
+		go svc.Previews.Start(context.Background())
+	}
 	svc.Fleet = NewFleetService(db, svc.Orgs, svc.Domains, svc.System)
 	if c != nil {
 		svc.SetLimits(Limits{Machines: c.MachineLimit, People: c.PeopleLimit})

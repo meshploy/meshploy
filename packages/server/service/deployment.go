@@ -1107,6 +1107,60 @@ func (s *DeploymentService) Cancel(ctx context.Context, deploymentID uuid.UUID) 
 	}).Error
 }
 
+// cancelActive cancels whatever serviceID has under way, saying why.
+func (s *DeploymentService) cancelActive(ctx context.Context, serviceID uuid.UUID, why string) error {
+	var active []uuid.UUID
+	if err := s.db.WithContext(ctx).Model(&db.Deployment{}).
+		Where("service_id = ? AND status IN ?", serviceID, []db.DeploymentStatus{db.DeploymentPending, db.DeploymentBuilding, db.DeploymentDeploying}).
+		Pluck("id", &active).Error; err != nil {
+		return err
+	}
+	for _, id := range active {
+		if err := s.Cancel(ctx, id); err != nil {
+			return err
+		}
+		if err := s.db.WithContext(ctx).Model(&db.Deployment{}).Where("id = ?", id).Update("log", why).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// forgetImages finds the images built in level, and returns what removes from
+// their registries the ones nothing else has deployed, to call once the
+// level's rows are gone.
+func (s *DeploymentService) forgetImages(ctx context.Context, level uuid.UUID) (remove func()) {
+	type registry struct{ host, user, pass string }
+	images := map[string]registry{}
+	var configs []db.BuildConfig
+	s.db.WithContext(ctx).Preload("RegistryIntegration").
+		Where("service_id IN (?)", s.db.Model(&db.Service{}).Select("id").Where("project_id = ?", level)).Find(&configs)
+	for _, bc := range configs {
+		var built []string
+		s.db.WithContext(ctx).Model(&db.Deployment{}).
+			Where("service_id = ? AND source = ? AND image <> '' AND image_removed_at IS NULL", bc.ServiceID, db.DeploySourceBuild).
+			Distinct().Pluck("image", &built)
+		if len(built) == 0 {
+			continue
+		}
+		host, user, pass, err := s.resolveRegistry(ctx, &bc)
+		if err != nil {
+			continue
+		}
+		for _, image := range built {
+			images[image] = registry{host, user, pass}
+		}
+	}
+	return func() {
+		for image, r := range images {
+			var used int64
+			if err := s.db.Model(&db.Deployment{}).Where("image = ?", image).Count(&used).Error; err == nil && used == 0 {
+				deleteRegistryImage(r.host, r.user, r.pass, image)
+			}
+		}
+	}
+}
+
 // DeleteRecord removes a deployment record from the database.
 // Returns an error if the deployment is still active (cancel it first).
 func (s *DeploymentService) DeleteRecord(ctx context.Context, deploymentID uuid.UUID) error {
@@ -2577,16 +2631,16 @@ func commitFromBuildLog(log string) (commit, message string) {
 }
 
 // checkBorrowing refuses a deploy whose variables would come from a level
-// below the service's. Any other failure to read them is left to the deploy,
-// as before.
+// below the service's, or give a preview production's database. Any other
+// failure to read them is left to the deploy.
 func (s *DeploymentService) checkBorrowing(ctx context.Context, serviceID uuid.UUID) error {
 	if s.varGroups == nil {
 		return nil
 	}
-	if err := s.varGroups.CheckBorrowing(ctx, serviceID); errors.Is(err, ErrBorrowFromBelow) {
+	if err := s.varGroups.CheckBorrowing(ctx, serviceID); errors.Is(err, ErrBorrowFromBelow) || errors.Is(err, ErrPreviewProductionDatabase) {
 		return err
 	}
-	return nil
+	return s.varGroups.checkTypedDatabases(ctx, serviceID)
 }
 
 // ImageOrigin is where a deployment's image came from.

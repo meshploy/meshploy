@@ -471,7 +471,7 @@ func (s *VariableGroupService) nearestCopies(ctx context.Context, projectID uuid
 		root = *here.ParentProjectID
 	}
 	var chain []db.Project
-	if err := s.db.WithContext(ctx).Select("id", "env_level", "env_name", "parent_project_id").
+	if err := s.db.WithContext(ctx).Select("id", "env_level", "env_name", "parent_project_id", "preview_of").
 		Where("id = ? OR parent_project_id = ?", root, root).Find(&chain).Error; err != nil {
 		return nil, err
 	}
@@ -490,6 +490,21 @@ func (s *VariableGroupService) nearestCopies(ctx context.Context, projectID uuid
 		chainIDs[i] = p.ID
 	}
 	mine := here.EnvLevel
+	if here.PreviewOf != nil {
+		// A preview sits right below the level it copies: what is below that
+		// level is below the preview too, and so is every other preview.
+		base, ok := levelOf[*here.PreviewOf]
+		if !ok {
+			return nil, fmt.Errorf("the level %s copies is gone", here.EnvName)
+		}
+		mine = base + 1
+		for id, lvl := range levelOf {
+			if lvl > base {
+				levelOf[id] = lvl + 1
+			}
+		}
+		levelOf[here.ID] = mine
+	}
 	for _, g := range groups {
 		if lvl, ok := levelOf[g.ProjectID]; ok && g.ServiceID == nil && lvl > mine {
 			return nil, fmt.Errorf("%w: the %s variable group belongs to %s, below %s; give %s a group of its own instead",
@@ -565,6 +580,11 @@ func (s *VariableGroupService) nearestCopies(ctx context.Context, projectID uuid
 				return nil, fmt.Errorf("%w: it uses %s's variables, and the only running %s is in %s, below %s; give %s its own %s first",
 					ErrBorrowFromBelow, pub.Name, pub.Name, nameOf[pub.ProjectID], nameOf[here.ID], nameOf[here.ID], pub.Name)
 			}
+		}
+	}
+	if here.PreviewOf != nil {
+		if err := s.keepFromProduction(ctx, root, out); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil

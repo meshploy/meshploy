@@ -30,6 +30,7 @@ func (h *Handler) Register(api huma.API) {
 	h.registerImageRetention(api)
 	h.registerPlacement(api)
 	h.registerPromotionRoutes(api)
+	h.registerPreviewRoutes(api)
 	h.registerNodeRoutes(api)
 	h.registerDiscoveryRoutes(api)
 	h.registerWorkloadRoutes(api)

@@ -120,8 +120,9 @@ func (s *GitIntegrationService) InitGitHubRunnersApp(ctx context.Context, orgID 
 	return s.initGitHubApp(ctx, orgID, githubOrg, "", nil, createdBy, db.GitPurposeRunners)
 }
 
-// gitHubAppManifest is what a new App asks for: reading code and push events
-// to build from, or for runners only the organisation's self-hosted runners.
+// gitHubAppManifest is what a new App asks for: reading code, push and pull
+// request events to build from, and writing on a pull request to say where its
+// preview is; or for runners only the organisation's self-hosted runners.
 func gitHubAppManifest(purpose string) (permissions map[string]string, events []string, hookActive bool) {
 	if purpose == db.GitPurposeRunners {
 		return map[string]string{
@@ -132,8 +133,8 @@ func gitHubAppManifest(purpose string) (permissions map[string]string, events []
 	return map[string]string{
 		"contents":      "read",
 		"metadata":      "read",
-		"pull_requests": "read",
-	}, []string{"push"}, true
+		"pull_requests": "write",
+	}, []string{"push", "pull_request"}, true
 }
 
 func (s *GitIntegrationService) initGitHubApp(
@@ -1088,19 +1089,98 @@ func generateAppJWT(appID, privateKeyPEM string) (string, error) {
 	return token.SignedString(key)
 }
 
+// gitHubAPI is where GitHub's API answers; a test's own server in a test.
+var gitHubAPI = "https://api.github.com"
+
+// gitHubClient gives up on a GitHub that does not answer.
+var gitHubClient = &http.Client{Timeout: 30 * time.Second}
+
+// PullRequest is an open pull request, as previews need it.
+type PullRequest struct {
+	Number int
+	Title  string
+	URL    string
+	Branch string
+	Commit string
+	// Fork is set when its commits are not in the repository itself.
+	Fork      bool
+	UpdatedAt time.Time
+}
+
+// openPullRequests lists every open pull request of repo, through the GitHub
+// App integration reads it with. It is all of them or an error: one missing
+// from the list is taken for closed.
+func (s *GitIntegrationService) openPullRequests(ctx context.Context, integration *db.GitIntegration, repo string) ([]PullRequest, error) {
+	token, err := getInstallationToken(integration.GHAppID, string(integration.GHPrivateKey), string(integration.InstallationID))
+	if err != nil {
+		return nil, err
+	}
+	type repository struct {
+		ID int64 `json:"id"`
+	}
+	var out []PullRequest
+	for page := 1; ; page++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+			fmt.Sprintf("%s/repos/%s/pulls?state=open&sort=created&direction=asc&per_page=100&page=%d", gitHubAPI, repo, page), nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+		resp, err := gitHubClient.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("list pull requests: %w", err)
+		}
+		var pulls []struct {
+			Number    int       `json:"number"`
+			Title     string    `json:"title"`
+			HTMLURL   string    `json:"html_url"`
+			UpdatedAt time.Time `json:"updated_at"`
+			Head      struct {
+				Ref  string      `json:"ref"`
+				SHA  string      `json:"sha"`
+				Repo *repository `json:"repo"` // null once a fork is deleted
+			} `json:"head"`
+			Base struct {
+				Repo *repository `json:"repo"`
+			} `json:"base"`
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return nil, fmt.Errorf("list pull requests: GitHub returned %d", resp.StatusCode)
+		}
+		err = json.NewDecoder(resp.Body).Decode(&pulls)
+		resp.Body.Close()
+		if err != nil {
+			return nil, fmt.Errorf("list pull requests: %w", err)
+		}
+		for _, p := range pulls {
+			out = append(out, PullRequest{
+				Number: p.Number, Title: p.Title, URL: p.HTMLURL, Branch: p.Head.Ref, Commit: p.Head.SHA,
+				Fork:      p.Head.Repo == nil || p.Base.Repo == nil || p.Head.Repo.ID != p.Base.Repo.ID,
+				UpdatedAt: p.UpdatedAt,
+			})
+		}
+		if len(pulls) < 100 {
+			return out, nil
+		}
+	}
+}
+
 // getInstallationToken exchanges the App JWT for a short-lived installation access token.
 func getInstallationToken(appID, privateKeyPEM, installationID string) (string, error) {
 	appJWT, err := generateAppJWT(appID, privateKeyPEM)
 	if err != nil {
 		return "", err
 	}
-	reqURL := fmt.Sprintf("https://api.github.com/app/installations/%s/access_tokens", installationID)
+	reqURL := fmt.Sprintf("%s/app/installations/%s/access_tokens", gitHubAPI, installationID)
 	req, _ := http.NewRequest(http.MethodPost, reqURL, nil)
 	req.Header.Set("Authorization", "Bearer "+appJWT)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := gitHubClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("GitHub API request failed: %w", err)
 	}
