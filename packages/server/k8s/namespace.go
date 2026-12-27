@@ -88,3 +88,16 @@ func DeleteNamespace(ctx context.Context, client kubernetes.Interface, name stri
 	}
 	return nil
 }
+
+// NamespaceTerminating reports whether a namespace is still being deleted,
+// when nothing can be made in it and its name cannot be used again.
+func NamespaceTerminating(ctx context.Context, client kubernetes.Interface, name string) (bool, error) {
+	ns, err := client.CoreV1().Namespaces().Get(ctx, name, metav1.GetOptions{})
+	if k8serrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return ns.DeletionTimestamp != nil || ns.Status.Phase == corev1.NamespaceTerminating, nil
+}

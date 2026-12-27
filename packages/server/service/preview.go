@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
+	appk8s "github.com/meshploy/packages/server/k8s"
 	"gorm.io/gorm"
 )
 
@@ -53,6 +54,9 @@ const (
 	previewPoll = 3 * time.Minute
 	// previewPushDelay lets a push reach the provider's list of pull requests.
 	previewPushDelay = 5 * time.Second
+	// previewNamespaceDelay is when a preview is tried again whose last
+	// namespace, of the same name, was still being deleted.
+	previewNamespaceDelay = 15 * time.Second
 )
 
 // Errors a caller can explain to the operator.
@@ -63,6 +67,7 @@ var (
 	ErrPreviewLimits     = errors.New("between 1 and 20 previews at once, each kept between 1 and 30 days")
 	ErrPreviewsOff       = errors.New("previews are not on for this project")
 	ErrPreviewNamesTaken = errors.New("no free name for the preview's level")
+	errNamespaceGoing    = errors.New("the namespace of the last preview is still being deleted")
 
 	// ErrPreviewProductionDatabase refuses a preview what would reach a
 	// production database; the message names it.
@@ -558,6 +563,12 @@ func (s *PreviewService) sync(ctx context.Context, set *db.PreviewSettings) erro
 	if held != nil {
 		problems = append(problems, held)
 	}
+	again := false
+	defer func() {
+		if again {
+			time.AfterFunc(previewNamespaceDelay, func() { s.SyncSoon(set.ProjectID) })
+		}
+	}()
 	idleBefore := time.Now().Add(-time.Duration(set.IdleDays) * 24 * time.Hour)
 	for _, w := range open {
 		p, active := w.row, w.pr.activity(w.row)
@@ -590,7 +601,13 @@ func (s *PreviewService) sync(ctx context.Context, set *db.PreviewSettings) erro
 		case p.LevelID == nil && live >= set.MaxActive:
 			p.Status, p.Error = db.PreviewWaiting, ""
 		case p.LevelID == nil:
-			if err := s.create(ctx, set, p, w.source.services); err != nil {
+			err := s.create(ctx, set, p, w.source.services)
+			if errors.Is(err, errNamespaceGoing) {
+				p.LevelID, p.Status, p.Error = nil, db.PreviewWaiting, ""
+				again = true
+				break
+			}
+			if err != nil {
 				p.LevelID, p.Status, p.Error = nil, db.PreviewFailed, err.Error()
 				break
 			}
@@ -651,6 +668,11 @@ func (s *PreviewService) create(ctx context.Context, set *db.PreviewSettings, p 
 		name, err := previewName(tx, root, p.Number)
 		if err != nil {
 			return err
+		}
+		if going, err := appk8s.NamespaceTerminating(ctx, s.deployments.k8s, root.Slug+"-"+name); err != nil {
+			return err
+		} else if going {
+			return errNamespaceGoing
 		}
 		level := db.Project{
 			OrganizationID:  root.OrganizationID,

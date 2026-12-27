@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 )
 
@@ -232,6 +234,26 @@ func TestAPullRequestIsPreviewedUntilItCloses(t *testing.T) {
 		assert.Zero(t, n)
 	}
 	assert.Error(t, w.db.First(&meshdb.Project{}, "id = ?", level.ID).Error)
+}
+
+// A pull request opened again before the cluster let go of its last namespace
+// waits for it, instead of failing to build there.
+func TestAPreviewWaitsForItsOldNamespace(t *testing.T) {
+	ctx := context.Background()
+	w := newPreviewWorld(t)
+	cluster := fake.NewSimpleClientset(&corev1.Namespace{
+		ObjectMeta: metav1.ObjectMeta{Name: "shop-pr-12"}, Status: corev1.NamespaceStatus{Phase: corev1.NamespaceTerminating}})
+	service.UseK8sForTest(w.svcs, cluster)
+	w.enable(t, service.PreviewSettingsInput{BaseLevelID: w.staging})
+	w.pulls = []service.PullRequest{pull(12, "a1")}
+	p := w.sync(t)[12]
+	assert.Equal(t, meshdb.PreviewWaiting, p.Status)
+	assert.Nil(t, p.LevelID)
+
+	require.NoError(t, cluster.CoreV1().Namespaces().Delete(ctx, "shop-pr-12", metav1.DeleteOptions{}))
+	p = w.sync(t)[12]
+	assert.Equal(t, meshdb.PreviewLive, p.Status)
+	assert.Empty(t, p.Error)
 }
 
 // Previews are limited in number and in time, and one a person deleted stays
