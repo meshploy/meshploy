@@ -52,6 +52,9 @@ func (f *forge) serve(t *testing.T, provider string) *db.GitIntegration {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
+		if strings.HasSuffix(path, "/merge_requests") && r.URL.Query().Get("with_labels_details") != "true" {
+			t.Error("the list is GitLab's cached one, which can name an old commit")
+		}
 		page := 1
 		fmt.Sscan(r.URL.Query().Get("page"), &page)
 		if page > len(pages) {

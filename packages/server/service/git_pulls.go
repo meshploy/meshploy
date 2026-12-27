@@ -119,7 +119,10 @@ func (s *GitIntegrationService) openMergeRequests(ctx context.Context, gi *db.Gi
 			TargetProjectID int64     `json:"target_project_id"`
 			UpdatedAt       time.Time `json:"updated_at"`
 		}
-		path := fmt.Sprintf("%s/merge_requests?state=opened&order_by=created_at&sort=asc&per_page=100&page=%d", gitLabProject(repo), page)
+		// GitLab keeps the list's answers for hours, by a time that not every
+		// push moves, and would name an old commit. Asked for the labels'
+		// details, it answers afresh.
+		path := fmt.Sprintf("%s/merge_requests?state=opened&with_labels_details=true&order_by=created_at&sort=asc&per_page=100&page=%d", gitLabProject(repo), page)
 		if err := s.call(ctx, gi, http.MethodGet, path, nil, &got); err != nil {
 			return nil, fmt.Errorf("list merge requests: %w", err)
 		}
