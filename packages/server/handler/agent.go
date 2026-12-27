@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/service"
+	"gorm.io/gorm"
 )
 
 // --- DTOs ---
@@ -211,7 +212,7 @@ func (h *Handler) UpdateAgent(ctx context.Context, input *UpdateAgentInput) (*st
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireConfirmedPersonFor(ctx, input.Body.MayConfirm, "allow an agent what asks to confirm", "allowed an agent what asks to confirm"); err != nil {
+	if err := h.requireConfirmedPersonFor(ctx, input.Body.MayConfirm, "allow an agent what asks to confirm"); err != nil {
 		return nil, err
 	}
 	return nil, mapAgentErr(h.svc.Agents.SetMayConfirm(ctx, orgID, agentID, input.Body.MayConfirm))
@@ -222,7 +223,7 @@ func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*Cr
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin, "make an agent admin", "created an admin agent"); err != nil {
+	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin, "make an agent admin"); err != nil {
 		return nil, err
 	}
 	agent, token, err := h.svc.Agents.CreateAgent(
@@ -243,11 +244,13 @@ func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*Cr
 // does what asks a person to.
 func (h *Handler) requireConfirmedForKey(ctx context.Context, orgID, agentID uuid.UUID) error {
 	role, err := h.svc.Orgs.MemberRole(ctx, orgID, agentID)
-	if err != nil {
-		return notFound(err)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return huma.Error404NotFound("that agent is not in this organisation")
+	} else if err != nil {
+		return err
 	}
 	gives := role == db.RoleAdmin || h.svc.Agents.MayConfirm(ctx, agentID)
-	return h.requireConfirmedPersonFor(ctx, gives, "give a key to an admin agent, or one allowed what asks to confirm", "gave a key to an agent that is admin or may do what asks to confirm")
+	return h.requireConfirmedPersonFor(ctx, gives, "give a key to an admin agent, or one allowed what asks to confirm")
 }
 
 func (h *Handler) CreateAgentToken(ctx context.Context, input *AgentTokenPathInput) (*AddTokenOutput, error) {

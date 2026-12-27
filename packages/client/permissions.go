@@ -6,6 +6,13 @@ type Permission struct {
 	ResourceID   string `json:"resource_id"`
 	Action       string `json:"action"`
 	ResourceName string `json:"resource_name,omitempty"`
+	// Via is where a grant this list does not change comes from.
+	Via *GrantVia `json:"via,omitempty"`
+}
+
+type GrantVia struct {
+	Label string `json:"label"`
+	Name  string `json:"name"`
 }
 
 type PermissionsWithUser struct {
@@ -13,6 +20,8 @@ type PermissionsWithUser struct {
 	UserName  string `json:"user_name"`
 	UserEmail string `json:"user_email"`
 	Action    string `json:"action"`
+	// Via is where a grant this list does not change comes from.
+	Via *GrantVia `json:"via,omitempty"`
 }
 
 type GrantPermissionBody struct {

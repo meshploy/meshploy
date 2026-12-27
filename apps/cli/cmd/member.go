@@ -134,7 +134,7 @@ func removeMember(c *client.Client, org, ref string, named memberRemoval, intera
 	took, err := c.RemoveMember(org, who.UserID, take)
 	if errors.Is(err, client.ErrReauthRequired) {
 		if !interactive {
-			return "", errors.New("removing someone needs you to confirm it's you, which needs a terminal. For CI, use the token of an agent (MESHPLOY_TOKEN=magt-...) allowed, on its page, to do what asks to confirm: a service account, no AI needed")
+			return "", errors.New("removing someone needs you to confirm it's you, which needs a terminal: run meshploy auth confirm in one first, then try again. For CI, use the token of an agent (MESHPLOY_TOKEN=magt-...) allowed, on its page, to do what asks to confirm: a service account, no AI needed")
 		}
 		if err := confirmItsYou(c, sc); err != nil {
 			return "", err

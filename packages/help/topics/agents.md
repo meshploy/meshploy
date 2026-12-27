@@ -71,6 +71,6 @@ Tools that belong to an operator, such as node tokens, system backups and queryi
 
 - **Agent** {#agent -> agents}: A workspace member that is not a person, granted access like one and signing in with a token.
 - **Agent token** {#token -> tokens}: The agent's credential, starting magt-. Shown once; rotate or revoke it from the agent's page.
-- **Actions that ask to confirm** {#may-confirm -> confirm}: Switched on, lets this agent do what a person must confirm it's them for. Off by default; the notification channels are told each time it does one.
+- **Actions that ask to confirm** {#may-confirm -> confirm}: Switched on, lets this agent do what a person must confirm it's them for. Off by default; the channels that follow **Agent did what asks to confirm** are told each time it does one.
 - **MCP** {#mcp -> mcp}: The protocol AI assistants use to call tools. Meshploy serves it at /mcp.
 - **Connected assistant** {#connection -> assistants}: An MCP client someone signed in, acting as them or as an agent they chose, until it is disconnected.

@@ -565,7 +565,11 @@ func (h *Handler) DestroyStack(ctx context.Context, input *DestroyStackInput) (*
 	// Its databases go with it, which DeleteWorkload asks to confirm too.
 	hasDatabase := slices.ContainsFunc(services, func(s db.Service) bool { return s.Type == db.ServiceTypeDatabase })
 	if input.Body.DeleteVolumes || hasDatabase {
-		if err := h.requireReauthInProduction(ctx, *projectID, "destroyed a stack and its volumes"); err != nil {
+		what := "destroyed a stack that holds a database"
+		if input.Body.DeleteVolumes {
+			what = "destroyed a stack and its volumes"
+		}
+		if err := h.requireReauthInProduction(ctx, *projectID, what); err != nil {
 			return nil, err
 		}
 	}

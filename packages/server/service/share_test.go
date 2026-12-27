@@ -111,6 +111,27 @@ func TestAMemberSharesAPortOfTheirOwnMachine(t *testing.T) {
 }
 
 // A machine given a name is shown and found by it, and its hostname still finds it.
+// A machine joined to a project shares from it for whoever may deploy in its
+// production, that alone being enough; seeing it is not.
+func TestSharingFromAProjectTakesDeployInProduction(t *testing.T) {
+	ctx := context.Background()
+	w := newShareWorld(t)
+	shop := meshdb.Project{OrganizationID: w.org, Name: "shop", Slug: "shop"}
+	require.NoError(t, w.db.Create(&shop).Error)
+	require.NoError(t, w.db.Model(&w.laptop).Update("project_id", shop.ID).Error)
+	grant := func(a meshdb.ResourceAction) {
+		require.NoError(t, w.db.Create(&meshdb.ResourcePermission{OrganizationID: w.org, UserID: w.ravi.ID,
+			ResourceType: meshdb.ResourceProduction, ResourceID: shop.ID, Action: a}).Error)
+	}
+
+	grant(meshdb.ActionView)
+	_, err := w.svcs.Shares.Create(ctx, w.org, w.ravi.ID, service.ShareInput{Node: "ravi-laptop", Port: 3000})
+	assert.Equal(t, 403, shareStatus(err), "view alone: %v", err)
+	grant(meshdb.ActionDeploy)
+	_, err = w.svcs.Shares.Create(ctx, w.org, w.ravi.ID, service.ShareInput{Node: "ravi-laptop", Port: 3000})
+	require.NoError(t, err)
+}
+
 func TestASharedMachineIsCalledByItsGivenName(t *testing.T) {
 	ctx := context.Background()
 	w := newShareWorld(t)

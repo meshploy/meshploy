@@ -14,7 +14,7 @@ Meshploy's remote MCP endpoint lets a compatible client operate as a dedicated a
 
 Remote MCP omits operator-only tools, including node registration, system backups, member management, and raw database queries. Resource permissions still apply to the tools that are available.
 
-Whatever its role and grants, an agent is refused the actions that ask a person to [confirm it's them](/concepts/users#confirm), such as deleting a production database.
+Whatever its role and grants, an agent is refused the actions that ask a person to [confirm it's them](/concepts/users#confirm), such as deleting a production database, unless an owner or admin allows it on the agent's page: see [Actions that ask to confirm](/concepts/agents#confirm).
 
 ## 1. Create an agent
 
@@ -24,7 +24,7 @@ Choose **Member** for an identity whose access you intend to restrict with grant
 
 ## 2. Grant the required access
 
-Use the project or resource **Permissions** section to grant the agent only the actions needed by its task.
+On the agent's page, tick in **What this agent can do** only the actions its task needs: on a project, which covers all its environments, on one level alone (production or another), or on a single service, stack or job. Then **Save**. The same access can be given from a project's or a resource's **Access** tab.
 
 Start with read access to the intended resources. Add deployment or modification permissions when the workflow requires them. Project grants and resource grants affect the effective access together; inspect both rather than assuming a resource grant cancels broader access.
 
@@ -32,7 +32,7 @@ For example, a diagnostics agent should be able to inspect its application's sta
 
 ## 3. Create a token and configure the client
 
-Create an agent token, give it a recognizable name, and set an expiry when appropriate. Copy the plaintext token when shown; stored token metadata cannot recover it later.
+Create an agent token, give it a recognizable name, and choose when it ends: after 90 days unless you pick another duration, a date, or never. Copy the plaintext token when shown; stored token metadata cannot recover it later.
 
 Use the client-specific configuration provided by the agent's connection panel. The remote endpoint is:
 

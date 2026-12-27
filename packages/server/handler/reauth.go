@@ -2,11 +2,13 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/server/middleware"
+	"github.com/meshploy/packages/server/service"
 )
 
 // ReauthRequiredTitle is the title of the 403 an action answers when the
@@ -20,7 +22,8 @@ const ReauthRequiredTitle = "Reauthentication required"
 // CLI token it came with. An agent cannot confirm: it is let through only when
 // allowed on its page, and the organization is told. An assistant acting as a
 // person, connected through MCP or Meshploy Cloud, cannot type their password,
-// so it is refused.
+// so it is refused. What asks this is listed for people in CONFIRMED_ROWS, in
+// the console's agent-access.tsx.
 func (h *Handler) requireReauth(ctx context.Context, what string) error {
 	principal, _ := middleware.UserFromContext(ctx)
 	if agent, err := h.isAgent(ctx, principal); err != nil {
@@ -29,10 +32,15 @@ func (h *Handler) requireReauth(ctx context.Context, what string) error {
 		if !h.svc.Agents.MayConfirm(ctx, principal) {
 			return huma.Error403Forbidden("this agent may not do this: an owner or admin allows it on the agent's page, under Actions that ask to confirm")
 		}
+		orgID, err := h.svc.Agents.AgentOrg(ctx, principal)
+		if errors.Is(err, service.ErrAgentAmbiguous) {
+			return huma.Error403Forbidden(err.Error())
+		} else if err != nil {
+			return err
+		}
 		// Where the organization would not be told of it, it is not done.
 		done, ok := ctx.Value(confirmedKey{}).(*confirmedAction)
-		orgID, err := h.svc.Agents.AgentOrg(ctx, principal)
-		if !ok || err != nil {
+		if !ok {
 			return huma.Error403Forbidden("this route cannot tell the organization what an agent did, so an agent may not do this here")
 		}
 		*done = confirmedAction{orgID: orgID, agentID: principal, what: what}
@@ -52,12 +60,12 @@ func (h *Handler) requireReauth(ctx context.Context, what string) error {
 
 // requireConfirmedPersonFor is requirePersonFor, then requireReauth: what
 // hands lasting power is a person's, and one who confirmed it is them. what
-// finishes the refusal; did is what they did, for requireReauth.
-func (h *Handler) requireConfirmedPersonFor(ctx context.Context, gives bool, what, did string) error {
+// finishes the refusal.
+func (h *Handler) requireConfirmedPersonFor(ctx context.Context, gives bool, what string) error {
 	if err := h.requirePersonFor(ctx, gives, what); err != nil || !gives {
 		return err
 	}
-	return h.requireReauth(ctx, did)
+	return h.requireReauth(ctx, what)
 }
 
 type confirmedKey struct{}
@@ -70,13 +78,20 @@ type confirmedAction struct {
 }
 
 // tellConfirmed tells the organization what an agent did that asks to
-// confirm, once the request has succeeded: one that fails tells no one.
+// confirm. One refused tells no one; one that broke, or whose caller hung up,
+// is told too: part of it may be done.
 func (h *Handler) tellConfirmed(ctx huma.Context, next func(huma.Context)) {
 	done := &confirmedAction{}
 	next(huma.WithValue(ctx, confirmedKey{}, done))
-	if done.what != "" && ctx.Status() < http.StatusBadRequest {
-		h.svc.Agents.TellConfirmed(ctx.Context(), done.orgID, done.agentID, done.what)
+	if done.what == "" {
+		return
 	}
+	if ctx.Status() >= http.StatusInternalServerError || ctx.Context().Err() != nil {
+		done.what += " (it may not have finished)"
+	} else if ctx.Status() >= http.StatusBadRequest {
+		return
+	}
+	h.svc.Agents.TellConfirmed(context.WithoutCancel(ctx.Context()), done.orgID, done.agentID, done.what)
 }
 
 // requireReauthInProduction asks to confirm only what is in production (a

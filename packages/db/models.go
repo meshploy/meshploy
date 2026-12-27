@@ -397,7 +397,7 @@ type User struct {
 	// Kind discriminates human users from agent (machine) principals.
 	Kind UserType `gorm:"type:varchar(10);not null;default:'human'" json:"kind"`
 	// MayConfirm lets an agent do the actions that ask a person to confirm it's
-	// them (removing a member, deleting the organization). Off by default, so a
+	// them (removing a member, deleting a production database). Off by default, so a
 	// leaked key of any other agent cannot.
 	MayConfirm bool `gorm:"not null;default:false" json:"-"`
 }

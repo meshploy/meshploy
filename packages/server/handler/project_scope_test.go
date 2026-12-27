@@ -135,13 +135,27 @@ func TestProductionAloneIsNotTheProject(t *testing.T) {
 	}
 	base := "/api/v1/orgs/" + g.theirs["org"] + "/projects/"
 	at, below := base+prod.String(), base+staging.String()
-	none := uuid.NewString()
+	group := "/promotion-groups/" + g.theirs.id("promotion-groups").String()
+	inGroup := group + "/services/" + g.theirs[norm("promotion-groups")+"/"+norm("services")]
+	conn := db.GitIntegration{OrganizationID: g.theirs.id("orgs"), Provider: "gitea", AuthMethod: "pat", Name: "theirs", BaseURL: "http://127.0.0.1:1", ProjectID: &prod}
+	must(t, g.database.Create(&conn).Error)
+	connections := "/api/v1/orgs/" + g.theirs["org"] + "/git-integrations"
 
 	for _, path := range []string{"", "/environments", "/board", "/map", "/sandbox", "/services", "/stacks", "/jobs", "/routes", "/tcp-routes",
 		"/volumes", "/variable-groups", "/config-files", "/image-retention", "/promotion-groups", "/services/" + g.theirs["service"]} {
 		g.want(http.StatusOK, prodOnly, "read production"+path, "GET", at+path, "")
 	}
 	g.want(http.StatusOK, prodOnly, "add to production", "POST", at+"/variable-groups", `{"name":"shared"}`)
+	// Their computer joins it, and what they add to it builds from the
+	// project's git connection, which they do not change.
+	g.want(http.StatusOK, prodOnly, "join their computer", "POST", at+"/join-tokens", `{"label":"laptop"}`)
+	if _, body := g.do(prodOnly, middleware.CredentialSession, "GET", connections, ""); !strings.Contains(body, conn.ID.String()) {
+		t.Errorf("the project's git connection is not listed: %.200s", body)
+	}
+	if code, _ := g.do(prodOnly, middleware.CredentialSession, "GET", connections+"/"+conn.ID.String()+"/repos", ""); code == http.StatusNotFound {
+		t.Error("the project's git connection cannot be built from")
+	}
+	g.want(http.StatusNotFound, prodOnly, "delete the git connection", "DELETE", connections+"/"+conn.ID.String(), "")
 
 	for _, c := range []struct{ method, path, body string }{
 		{"PATCH", "", `{"name":"mine"}`},
@@ -149,16 +163,22 @@ func TestProductionAloneIsNotTheProject(t *testing.T) {
 		{"POST", "/environments", `{"name":"dev","relative_to":"` + prod.String() + `","placement":"below"}`},
 		{"PATCH", "/environment", `{"name":"live"}`},
 		{"DELETE", "/environment", ""},
-		{"POST", "/promotion-groups", `{"name":"g","service_ids":["` + none + `"],"path":["` + staging.String() + `","` + prod.String() + `"]}`},
-		{"PATCH", "/promotion-groups/" + none, `{"name":"g"}`},
-		{"DELETE", "/promotion-groups/" + none, ""},
+		{"POST", "/promotion-groups", `{"name":"g","service_ids":["` + g.theirs["service"] + `"],"path":["` + staging.String() + `","` + prod.String() + `"]}`},
+		{"PATCH", group, `{"name":"g"}`},
+		{"POST", group + "/services", `{"service_ids":["` + g.theirs["service"] + `"]}`},
+		{"DELETE", inGroup, ""},
+		{"DELETE", group, ""},
+		{"POST", "/services/" + g.theirs["service"] + "/copy-to-level", `{"level_id":"` + staging.String() + `"}`},
+		{"POST", "/services/" + g.theirs["service"] + "/bring-down", `{"level_id":"` + staging.String() + `"}`},
+		{"POST", "/own-database", `{"source_service_id":"` + g.theirs["service"] + `","mode":"empty"}`},
 		{"GET", "/preview-settings", ""},
 		{"PUT", "/preview-settings", `{"base_level_id":"` + prod.String() + `"}`},
 		{"DELETE", "/preview-settings", ""},
 		{"POST", "/previews/sync", ""},
+		{"DELETE", "/previews/" + g.theirs.id("previews").String(), ""},
 	} {
-		if code, out := g.do(prodOnly, middleware.CredentialSession, c.method, at+c.path, c.body); code != http.StatusForbidden && code != http.StatusNotFound {
-			t.Errorf("%s %s on the project itself: %d %.200s", c.method, c.path, code, out)
+		if code, out := g.do(prodOnly, middleware.CredentialSession, c.method, at+c.path, c.body); code != http.StatusForbidden {
+			t.Errorf("%s %s on the project itself: %d %.200s, want 403", c.method, c.path, code, out)
 		}
 	}
 	for _, path := range []string{"", "/services", "/variable-groups", "/map"} {

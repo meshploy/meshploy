@@ -128,11 +128,11 @@ func TestAPersonConfirmsItIsThemOnATerminal(t *testing.T) {
 	}
 }
 
-// A script is told what it lacks: --yes, then an agent allowed to do it.
+// A script is told what it lacks: --yes, then a confirmation or an agent allowed to do it.
 func TestWithoutATerminalItSaysWhatToUse(t *testing.T) {
 	api := &memberAPI{}
 	c := newMemberAPI(t, api)
-	for want, named := range map[string]memberRemoval{"--yes": {}, "MESHPLOY_TOKEN=magt-": {yes: true}} {
+	for want, named := range map[string]memberRemoval{"--yes": {}, "MESHPLOY_TOKEN=magt-": {yes: true}, "meshploy auth confirm": {yes: true}} {
 		if _, err := removeMember(c, memberTestOrg, "bob", named, false, answers("hunter2")); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("got %v, want it to name %s", err, want)
 		}

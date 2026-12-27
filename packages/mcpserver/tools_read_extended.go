@@ -292,6 +292,7 @@ func (s *srv) handleListMemberPermissions(_ context.Context, req mcp.CallToolReq
 			ResourceID:   p.ResourceID,
 			Action:       p.Action,
 			ResourceName: p.ResourceName,
+			Via:          p.Via,
 		})
 	}
 	return jsonResult(out)
@@ -306,7 +307,7 @@ func (s *srv) handleListResourcePermissions(_ context.Context, req mcp.CallToolR
 	}
 	out := make([]MCPPermissionsWithUser, 0, len(perms))
 	for _, p := range perms {
-		out = append(out, MCPPermissionsWithUser{UserID: p.UserID, UserName: p.UserName, UserEmail: p.UserEmail, Action: p.Action})
+		out = append(out, MCPPermissionsWithUser{UserID: p.UserID, UserName: p.UserName, UserEmail: p.UserEmail, Action: p.Action, Via: p.Via})
 	}
 	return jsonResult(out)
 }

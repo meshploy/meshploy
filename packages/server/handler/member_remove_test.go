@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/middleware"
@@ -73,11 +75,8 @@ func TestOnlyAPersonIsAskedToConfirm(t *testing.T) {
 	}
 }
 
-func TestAnAgentDoesWhatAsksToConfirmOnlyOnceAllowed(t *testing.T) {
-	f := newReauthFixture(t)
-	admin := f.person(t, "admin", db.RoleAdmin)
-	bot := f.agent(t, "offboarding", db.RoleAdmin)
-	member := func(name string) uuid.UUID { return f.person(t, name, db.RoleMember) }
+// told is what a channel that follows agents' confirmed actions has received.
+func (f *reauthFixture) told(t *testing.T) *[]string {
 	var told []string
 	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -89,6 +88,54 @@ func TestAnAgentDoesWhatAsksToConfirmOnlyOnceAllowed(t *testing.T) {
 		Events: []string{"agent.confirmed_action"},
 	})
 	must(t, err)
+	return &told
+}
+
+// What an agent did is told even when its request was cut, or failed once
+// something may be gone; a refusal is not.
+func TestAnAgentCutShortIsStillTold(t *testing.T) {
+	f := newReauthFixture(t)
+	bot := f.agent(t, "cleaner", db.RoleAdmin)
+	must(t, f.database.Model(&db.User{}).Where("id = ?", bot).Update("may_confirm", true).Error)
+	told := f.told(t)
+	var end func() error
+	huma.Delete(f.api, "/data", func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+		if err := f.h.requireReauth(ctx, "deleted a database"); err != nil {
+			return nil, err
+		}
+		return nil, end()
+	})
+	for _, c := range []struct {
+		name string
+		end  func(hangUp func()) error
+		want string
+	}{
+		{"done", func(func()) error { return nil }, "deleted a database"},
+		{"hung up", func(hangUp func()) error { hangUp(); return nil }, "may not have finished"},
+		{"hung up, then refused", func(hangUp func()) error { hangUp(); return huma.Error400BadRequest("context canceled") }, "may not have finished"},
+		{"failed half way", func(func()) error { return errors.New("the second one failed") }, "may not have finished"},
+		{"refused", func(func()) error { return huma.Error422UnprocessableEntity("no") }, ""},
+	} {
+		*told = nil
+		ctx, hangUp := context.WithCancel(as(bot, middleware.CredentialAgent))
+		end = func() error { return c.end(hangUp) }
+		f.api.DeleteCtx(ctx, "/data")
+		hangUp()
+		if c.want == "" && len(*told) == 0 {
+			continue
+		}
+		if len(*told) != 1 || c.want == "" || !strings.Contains((*told)[0], c.want) || (c.name == "done") == strings.Contains((*told)[0], "may not") {
+			t.Errorf("%s: told %v, want %q", c.name, *told, c.want)
+		}
+	}
+}
+
+func TestAnAgentDoesWhatAsksToConfirmOnlyOnceAllowed(t *testing.T) {
+	f := newReauthFixture(t)
+	admin := f.person(t, "admin", db.RoleAdmin)
+	bot := f.agent(t, "offboarding", db.RoleAdmin)
+	member := func(name string) uuid.UUID { return f.person(t, name, db.RoleMember) }
+	told := f.told(t)
 
 	resp := f.remove(as(bot, middleware.CredentialAgent), member("a"))
 	if resp.StatusCode != http.StatusForbidden || problemTitle(t, resp) == ReauthRequiredTitle {
@@ -103,9 +150,6 @@ func TestAnAgentDoesWhatAsksToConfirmOnlyOnceAllowed(t *testing.T) {
 	if code := f.api.PatchCtx(f.session(t, admin, time.Minute), path, allow).Code; code != http.StatusNoContent {
 		t.Fatalf("allowing it from a fresh sign-in: %d, want 204", code)
 	}
-	if code := f.api.GetCtx(f.session(t, admin, time.Minute), "/api/v1/orgs/"+f.org.ID.String()+"/agents").Code; code != http.StatusOK {
-		t.Fatalf("listing agents: %d", code)
-	}
 	var listed []AgentDTO
 	_ = json.NewDecoder(f.api.GetCtx(f.session(t, admin, time.Minute), "/api/v1/orgs/"+f.org.ID.String()+"/agents").Result().Body).Decode(&listed)
 	if len(listed) != 1 || !listed[0].MayConfirm {
@@ -117,14 +161,14 @@ func TestAnAgentDoesWhatAsksToConfirmOnlyOnceAllowed(t *testing.T) {
 	if resp := f.remove(as(bot, middleware.CredentialAgent), member("c"), notTheirs); resp.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("an agent naming a machine not theirs: %d, want 422", resp.StatusCode)
 	}
-	if len(told) != 0 {
-		t.Errorf("a failed removal was told: %v", told)
+	if len(*told) != 0 {
+		t.Errorf("a failed removal was told: %v", *told)
 	}
 	if resp := f.remove(as(bot, middleware.CredentialAgent), member("b")); resp.StatusCode != http.StatusOK {
-		t.Fatalf("an agent allowed: %d, want 204", resp.StatusCode)
+		t.Fatalf("an agent allowed: %d, want 200", resp.StatusCode)
 	}
-	if len(told) != 1 || !strings.Contains(told[0], "offboarding") {
-		t.Errorf("the workspace was not told which agent did it: %v", told)
+	if len(*told) != 1 || !strings.Contains((*told)[0], "offboarding") {
+		t.Errorf("the workspace was not told which agent did it: %v", *told)
 	}
 }
 
