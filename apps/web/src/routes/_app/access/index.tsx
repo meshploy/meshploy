@@ -146,6 +146,7 @@ function grantLink(r: AccessRule) {
   const p = r.to.project_id
   if (!p || !r.to.id) return null
   switch (r.to.kind) {
+    case "project": case "production": return <Link to="/projects/$id/access" params={{ id: p }} className="text-xs text-primary hover:underline">Open</Link>
     case "service": return <Link to="/projects/$id/services/$serviceId/permissions" params={{ id: p, serviceId: r.to.id }} className="text-xs text-primary hover:underline">Open</Link>
     case "stack": return <Link to="/projects/$id/stacks/$stackId/permissions" params={{ id: p, stackId: r.to.id }} className="text-xs text-primary hover:underline">Open</Link>
     case "job": return <Link to="/projects/$id/jobs/$jobId/permissions" params={{ id: p, jobId: r.to.id }} className="text-xs text-primary hover:underline">Open</Link>

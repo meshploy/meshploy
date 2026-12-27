@@ -65,7 +65,8 @@ export function useConfigDraft<T>(initial: T) {
     sync,
     dirty: !equal(value, baseline),
     reset: () => setValue(baseline),
-    commit: (saved: T) => setBaseline(saved),
+    // Unless a refetch during the save already brought what the server holds.
+    commit: (saved: T) => setBaseline((now) => now === baseline ? saved : now),
   }
 }
 

@@ -50,7 +50,8 @@ test("a key can end on a date of one's own", async ({ page }) => {
   await dialog.getByLabel("Expiry date").fill("2030-06-30")
   const created = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/agents"))
   await dialog.getByRole("button", { name: "Create key" }).click()
-  expect((await created).postDataJSON().expires_at).toMatch(/^2030-06-30/)
+  // The day picked is one where they are, not in UTC.
+  expect(new Date((await created).postDataJSON().expires_at)).toEqual(new Date("2030-06-30T00:00"))
 })
 
 test("an agent's page shows what it can do, and allows it what asks to confirm only when checked", async ({ page }) => {
@@ -321,11 +322,11 @@ test("ticking a project replaces what was ticked inside it for that action", asy
   await can.getByRole("button", { name: "Show what is inside Demo Project" }).click()
   await can.getByRole("button", { name: "Show what is in production of Demo Project" }).click()
 
-  // Ticked on web, then on the whole project, then not: nothing is left.
+  // Ticked on web, then on the whole project, then not: web's is back.
   await can.getByRole("button", { name: "Grant update on web" }).click()
   await can.getByRole("button", { name: "Grant update on Demo Project" }).click()
   await can.getByRole("button", { name: "Revoke update on Demo Project" }).click()
-  await expect(can.getByRole("button", { name: "Grant update on web" })).toBeVisible()
+  await can.getByRole("button", { name: "Revoke update on web" }).click()
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
 
   // api's own deploy, saved, gives way to deploy on the project.
@@ -337,6 +338,9 @@ test("ticking a project replaces what was ticked inside it for that action", asy
     { method: "POST", body: { resource_type: "project", resource_id: "00000000-0000-0000-0000-000000000003", action: "deploy" } },
     { method: "DELETE", body: { resource_type: "service", resource_id: "00000000-0000-0000-0000-000000000006", action: "deploy" } },
   ])
+  // Saved, that was the last of it: nothing comes back.
+  await can.getByRole("button", { name: "Revoke deploy on Demo Project" }).click()
+  await expect(can.getByRole("button", { name: "Grant deploy on api" })).toBeVisible()
 })
 
 test("access given while a change waits for Save is kept by the Save", async ({ page }) => {
@@ -377,9 +381,13 @@ test("production is given alone, and what is ticked wider or narrower follows", 
   const sent = sentGrants(page)
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
-  expect(sent).toEqual([{ method: "POST", body: { resource_type: "production", resource_id: DEMO, action: "update" } }])
+  // web keeps its own: a version before production alone reads only that.
+  expect(sent).toEqual([
+    { method: "POST", body: { resource_type: "production", resource_id: DEMO, action: "update" } },
+    { method: "POST", body: { resource_type: "service", resource_id: "00000000-0000-0000-0000-000000000007", action: "update" } },
+  ])
 
-  // On the whole project, production's own gives way.
+  // On the whole project, both give way.
   sent.length = 0
   await can.getByRole("button", { name: "Grant update on Demo Project" }).click()
   await page.getByRole("button", { name: "Save", exact: true }).click()
@@ -387,6 +395,7 @@ test("production is given alone, and what is ticked wider or narrower follows", 
   expect(sent).toEqual([
     { method: "POST", body: { resource_type: "project", resource_id: DEMO, action: "update" } },
     { method: "DELETE", body: { resource_type: "production", resource_id: DEMO, action: "update" } },
+    { method: "DELETE", body: { resource_type: "service", resource_id: "00000000-0000-0000-0000-000000000007", action: "update" } },
   ])
 })
 
@@ -503,7 +512,122 @@ test("access from another source is shown, and not changed here", async ({ page 
   await goto(page, `/agents/${AGENT}`)
   await page.getByRole("button", { name: "Show what is inside Demo Project" }).click()
   await expect(page.getByRole("row", { name: /staging · via crew Platform/ }).getByRole("img", { name: "allowed", exact: true })).toBeVisible()
+  // On staging and on what is in it, it is no empty box to tick.
+  await page.getByRole("button", { name: "Show what is in staging of Demo Project" }).click()
+  await expect(page.getByRole("row", { name: /what is in staging of Demo Project/ }).getByRole("img", { name: "allowed, via crew Platform" })).toBeVisible()
+  await expect(page.getByRole("img", { name: "allowed, from the level" }).first()).toBeVisible()
   await goto(page, "/projects/00000000-0000-0000-0000-0000000000b1/access")
   await expect(page.getByTitle("Granted via crew Platform")).toBeVisible()
   await expect(page.getByRole("button", { name: /update .* Deployment assistant/ })).toHaveCount(0)
+})
+
+const API = `/projects/${DEMO}/services/00000000-0000-0000-0000-000000000006/permissions`
+const RAVI = "00000000-0000-0000-0000-000000000011"
+
+test("a production resource's Access tab lists who has production alone", async ({ page }) => {
+  await answer(page, "GET", `/productions/${DEMO}/permissions`, 200, [{ user_id: RAVI, user_name: "ravi", user_email: "ravi@demo.dev", action: "deploy" }])
+  await loginAsDemo(page)
+  await goto(page, API)
+  await expect(page.getByRole("link", { name: "ravi" })).toBeVisible()
+  await expect(page.getByTitle("Granted via production")).toHaveText("deploy")
+})
+
+test("access another admin gives during a Save is neither lost nor left to save", async ({ page }) => {
+  await page.addInitScript(([agent, ravi]) => {
+    const real = window.fetch
+    window.fetch = async (input, init) => {
+      const url = String(input)
+      // What this tab reads last comes late: the new list is shown before the Save ends.
+      if (url.includes("/mesh/reach")) await new Promise((r) => setTimeout(r, 700))
+      const res = await real(input, init)
+      if (init?.method === "POST" && url.endsWith(`/members/${agent}/permissions`)) {
+        await real(url.replace(agent, ravi), { ...init, body: JSON.stringify({ ...JSON.parse(String(init.body)), action: "delete" }) })
+      }
+      return res
+    }
+  }, [AGENT, RAVI])
+  await loginAsDemo(page)
+  await goto(page, API)
+  await page.getByRole("button", { name: "Grant create to Deployment assistant" }).click()
+  await page.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Revoke delete from ravi" })).toBeVisible()
+  await expect(page.getByText("Saving changes…")).toHaveCount(0)
+  await expect(page.getByText("Unsaved changes")).toHaveCount(0)
+})
+
+test("giving access that fails half way still shows what was given", async ({ page }) => {
+  await answer(page, "POST", `/members/${RAVI}/permissions`, 500, { detail: "it broke" }, 2)
+  await loginAsDemo(page)
+  await goto(page, API)
+  await page.getByRole("button", { name: "Give access" }).click()
+  const dialog = page.getByRole("dialog", { name: "Give access to api" })
+  await dialog.getByRole("combobox", { name: "Member or agent" }).click()
+  await page.getByRole("option", { name: "ravi" }).click()
+  await dialog.getByRole("button", { name: "deploy", exact: true }).click()
+  await dialog.getByRole("button", { name: "Add", exact: true }).click()
+  await expect(dialog.getByText("it broke")).toBeVisible()
+  await expect(dialog.getByRole("combobox", { name: "Member or agent" })).toContainText("ravi")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("button", { name: "Revoke view from ravi" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Grant deploy to ravi" })).toBeVisible()
+})
+
+test("a rule gives production only, and opens the project's Access tab", async ({ page }) => {
+  await loginAsDemo(page)
+  await goto(page, "/access")
+  await page.getByRole("button", { name: "Add rule" }).click()
+  const dialog = page.getByRole("dialog")
+  const choose = async (field: string, option: string | RegExp) => {
+    await dialog.getByRole("combobox", { name: field }).click()
+    await page.getByRole("option", { name: option }).click()
+  }
+  await choose("Source", /ravi/)
+  await choose("Project", "Demo Project")
+  await expect(dialog.getByRole("switch", { name: "From their machines" })).toBeVisible()
+  await choose("In it", "Production only")
+  await expect(dialog.getByRole("switch", { name: "From their machines" })).toHaveCount(0)
+  const sent = sentGrants(page)
+  await dialog.getByRole("button", { name: "Save rule" }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(sent).toEqual([{ method: "POST", body: { resource_type: "production", resource_id: DEMO, action: "view" } }])
+  await page.getByLabel("Search rules").fill("production of")
+  await page.getByRole("link", { name: "Open", exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/projects/${DEMO}/access$`))
+})
+
+test("a new key on an agent's page ends in 90 days, or never when chosen", async ({ page }) => {
+  await loginAsDemo(page)
+  await goto(page, `/agents/${AGENT}`)
+  const made = async (name: string, never: boolean) => {
+    await page.getByRole("button", { name: "New key" }).first().click()
+    const dialog = page.getByRole("dialog", { name: "New key" })
+    await dialog.getByRole("textbox").first().fill(name)
+    if (never) {
+      await dialog.getByRole("combobox", { name: "Expires" }).click()
+      await page.getByRole("option", { name: "Never" }).click()
+      await expect(dialog.getByText("The key never ends by itself")).toBeVisible()
+    }
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`/agents/${AGENT}/tokens`))
+    await dialog.getByRole("button", { name: "Create key" }).click()
+    const body = (await sent).postDataJSON()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toHaveCount(0)
+    return body
+  }
+  expect(Math.round((new Date((await made("ci", false)).expires_at).getTime() - Date.now()) / 864e5)).toBe(90)
+  expect((await made("forever", true)).expires_at).toBeUndefined()
+})
+
+test.describe("west of Greenwich", () => {
+  test.use({ timezoneId: "America/New_York" })
+  test("a key ends on the day that was picked", async ({ page }) => {
+    await loginAsDemo(page)
+    await goto(page, "/connectors")
+    await page.getByRole("button", { name: "New key" }).last().click()
+    const dialog = page.getByRole("dialog", { name: "New key" })
+    await dialog.getByRole("combobox", { name: "Expires" }).click()
+    await page.getByRole("option", { name: "Custom date…" }).click()
+    await dialog.getByLabel("Expiry date").fill("2030-01-15")
+    await expect(dialog.getByText("Ends Jan 15, 2030")).toBeVisible()
+  })
 })

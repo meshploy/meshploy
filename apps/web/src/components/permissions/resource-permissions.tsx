@@ -37,7 +37,6 @@ interface CombinedUserGrant {
   userId: string
   userName: string
   userEmail: string
-  projectActions: Set<ResourceAction>
   resourceActions: Set<ResourceAction>
   /** Actions that come from somewhere other than this tab, by where: locked here. */
   lockedVia: Map<ResourceAction, string>
@@ -45,6 +44,7 @@ interface CombinedUserGrant {
 
 function buildCombinedGrants(
   projectRows: PermissionsWithUserDTO[],
+  productionRows: PermissionsWithUserDTO[],
   resourceRows: PermissionsWithUserDTO[],
 ): Map<string, CombinedUserGrant> {
   const map = new Map<string, CombinedUserGrant>()
@@ -53,15 +53,16 @@ function buildCombinedGrants(
     let e = map.get(row.user_id)
     if (!e) {
       e = { userId: row.user_id, userName: row.user_name, userEmail: row.user_email,
-        projectActions: new Set(), resourceActions: new Set(), lockedVia: new Map() }
+        resourceActions: new Set(), lockedVia: new Map() }
       map.set(row.user_id, e)
     }
     return e
   }
-  for (const row of projectRows) {
-    const e = entry(row)
-    e.projectActions.add(row.action)
-    if (!e.lockedVia.has(row.action)) e.lockedVia.set(row.action, row.via ? `${viaText(row.via)}, on the project` : "the project")
+  for (const [rows, where] of [[projectRows, "the project"], [productionRows, "production"]] as const) {
+    for (const row of rows) {
+      const e = entry(row)
+      if (!e.lockedVia.has(row.action)) e.lockedVia.set(row.action, row.via ? `${viaText(row.via)}, on ${where}` : where)
+    }
   }
   for (const row of resourceRows) {
     const e = entry(row)
@@ -96,6 +97,13 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
     enabled: !!orgId && !!projectId,
   })
 
+  // Production given alone reaches what is in it too. A level's id has none.
+  const { data: productionRows = [], isLoading: productionLoading, error: productionError, isLoadingError: productionUnread } = useQuery({
+    queryKey: ["resource-permissions", orgId, "production", projectId],
+    queryFn: () => permissionsApi.listForResource(orgId, "production", projectId, token),
+    enabled: !!orgId && !!projectId && resourceType !== "project" && resourceType !== "production",
+  })
+
   // Whether each member's own machines reach this on the mesh. Jobs have no
   // ports to reach; only admins change it.
   const meshKind = resourceType === "service" || resourceType === "stack" ? resourceType : null
@@ -119,8 +127,8 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
   const savedKeys = resourceRows.filter((r) => !r.via).map((r) => `${r.user_id}|${r.action}`).sort()
   const draft = useConfigDraft(savedKeys)
   const savedJSON = JSON.stringify(savedKeys)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => draft.sync(JSON.parse(savedJSON), rebaseKeys), [savedJSON])
+  const { sync } = draft
+  useEffect(() => sync(JSON.parse(savedJSON), rebaseKeys), [sync, savedJSON])
   useConfigSave(resourceType === "production" ? "Access to production only" : "Access", draft, async () => {
     const body = (action: string) => ({ resource_type: resourceType as ResourceType, resource_id: resourceId, action: action as ResourceAction })
     try {
@@ -142,7 +150,7 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
     }
   })
 
-  if (resourceLoading || projectLoading) {
+  if (resourceLoading || projectLoading || productionLoading) {
     return (
       <div className="flex items-center gap-2 text-muted-foreground text-sm">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -151,13 +159,14 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
     )
   }
 
-  if (resourceUnread || projectUnread) {
-    return <p role="alert" className="text-sm text-destructive">Could not load who has access: {(resourceError ?? projectError)?.message}</p>
+  if (resourceUnread || projectUnread || productionUnread) {
+    return <p role="alert" className="text-sm text-destructive">Could not load who has access: {(resourceError ?? projectError ?? productionError)?.message}</p>
   }
 
   // A level is a project of its own, under another.
+  const wholeProject = resourceType === "project" && !projectId
   const what = resourceType === "production" ? "production" : resourceType === "project" && projectId ? "this level" : `this ${resourceType}`
-  const combinedMap = buildCombinedGrants(projectRows, resourceRows)
+  const combinedMap = buildCombinedGrants(projectRows, productionRows, resourceRows)
   const userGrants = Array.from(combinedMap.values()).map((u) => ({
     ...u,
     resourceActions: new Set(draft.value.filter((k) => k.startsWith(`${u.userId}|`)).map((k) => k.split("|")[1] as ResourceAction)),
@@ -168,10 +177,10 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
       {/* The page above it gives the heading. */}
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
-          {(resourceType !== "project" || projectId) && <Lock className="inline h-3 w-3 mr-0.5 mb-0.5" />}
+          {!wholeProject && <Lock className="inline h-3 w-3 mr-0.5 mb-0.5" />}
           {resourceType === "project"
             ? projectId ? "Locked ones come from the project above. The others apply to this level and all in it." : "Applies to everything in this project and its levels."
-            : <>Locked ones come from the project. The others apply to {what} only.</>}
+            : <>Locked ones come from the project{productionRows.length > 0 && " or its production"}. The others apply to {what} only.</>}
         </p>
         {isAdmin && (
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="size-3.5" />Give access</Button>
@@ -179,9 +188,9 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
       </div>
       {adding && (
         <AddMemberDialog orgId={orgId} token={token} resourceType={resourceType} resourceId={resourceId}
-          what={what} title={`Give access to ${resourceName ?? what}`} listed={new Set(userGrants.map((u) => u.userId))}
+          what={what} wholeProject={wholeProject} title={`Give access to ${resourceName ?? what}`} listed={new Set(userGrants.map((u) => u.userId))}
           onClose={() => setAdding(false)}
-          onAdded={() => { qc.invalidateQueries({ queryKey: resourceQueryKey }); qc.invalidateQueries({ queryKey: ["member-permissions", orgId] }) }} />
+          onAdded={() => { qc.invalidateQueries({ queryKey: resourceQueryKey }); qc.invalidateQueries({ queryKey: reachKey }); qc.invalidateQueries({ queryKey: ["member-permissions", orgId] }) }} />
       )}
 
       {userGrants.length === 0 ? (
@@ -288,16 +297,20 @@ function UserGrantRow({ user, link, onToggle, reach, reachPending, onReach }: {
  * its project. Owners and admins already have it, and whoever is listed is
  * changed in the list: neither is offered.
  */
-function AddMemberDialog({ orgId, token, resourceType, resourceId, what, title, listed, onClose, onAdded }: {
+function AddMemberDialog({ orgId, token, resourceType, resourceId, what, wholeProject, title, listed, onClose, onAdded }: {
   orgId: string; token: string; resourceType: ResourceType; resourceId: string; what: string; title: string
+  /** It covers a project and its levels, not one resource or level alone. */
+  wholeProject: boolean
   listed: Set<string>; onClose: () => void; onAdded: () => void
 }) {
   const members = useQuery({ queryKey: ["members", orgId], queryFn: () => orgsApi.listMembers(orgId, token) })
   const agents = useQuery({ queryKey: ["agents", orgId], queryFn: () => agentsApi.list(orgId, token) })
   const agentIds = new Set((agents.data ?? []).map((a) => a.id))
-  const people = (members.data ?? []).filter((m) => m.role === "member" && !agentIds.has(m.user_id) && !listed.has(m.user_id))
-  const bots = (agents.data ?? []).filter((a) => a.role === "member" && !listed.has(a.id))
   const [who, setWho] = useState("")
+  // Who was picked stays, though a failure half way has them listed by now.
+  const offered = (id: string) => id === who || !listed.has(id)
+  const people = (members.data ?? []).filter((m) => m.role === "member" && !agentIds.has(m.user_id) && offered(m.user_id))
+  const bots = (agents.data ?? []).filter((a) => a.role === "member" && offered(a.id))
   // view at first: without it they could not see the resource in the console.
   const [actions, setActions] = useState<Set<ResourceAction>>(new Set(["view"]))
   const add = useMutation({
@@ -306,7 +319,9 @@ function AddMemberDialog({ orgId, token, resourceType, resourceId, what, title, 
         await permissionsApi.grant(orgId, who, { resource_type: resourceType, resource_id: resourceId, action }, token)
       }
     },
-    onSuccess: () => { onAdded(); onClose() },
+    onSuccess: onClose,
+    // A failure half way too: what was given before it is given.
+    onSettled: onAdded,
   })
   const name = (id: string) => people.find((m) => m.user_id === id)?.user_name ?? bots.find((a) => a.id === id)?.name ?? ""
   return (
@@ -314,7 +329,7 @@ function AddMemberDialog({ orgId, token, resourceType, resourceId, what, title, 
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{what === "this project"
+          <DialogDescription>{wholeProject
             ? "They get what you pick on everything in this project and its levels."
             : `They get what you pick on ${what} alone, and nothing else in its project.`}</DialogDescription>
         </DialogHeader>

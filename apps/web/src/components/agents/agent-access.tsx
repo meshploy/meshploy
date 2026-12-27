@@ -57,7 +57,8 @@ const WORKSPACE = ["Nodes, mesh and domains", "Integrations and notifications", 
  * a few rows: who may do it at all (the admin role or an action on a
  * project), and what each holds, listed on hover. Deleting the workspace and
  * the mesh policy are the owner's, and handing an agent power a person's:
- * no agent does them, so they are not offered.
+ * no agent does them, so they are not offered. Kept by hand in step with the
+ * server's calls to requireReauth.
  */
 const CONFIRMED_ROWS: { label: string; needs: "admin" | ResourceAction; holds: string[] }[] = [
   { label: "Members", needs: "admin", holds: ["Remove a member"] },
@@ -78,8 +79,6 @@ export interface ProjectAccess {
   slug: string
   /** Its levels below production. */
   levels?: { id: string; name: string }[]
-  /** Where a service, stack or job inside it has its grants changed: its Permissions tab. */
-  links?: Map<string, (label: string) => ReactNode>
   granted: Set<ResourceAction>
   /** Granted from somewhere else: shown, not changed here. */
   via: Map<ResourceAction, string>
@@ -105,7 +104,25 @@ type Edit = {
 
 const LINK = "underline decoration-muted-foreground/40 underline-offset-4 hover:decoration-foreground"
 
-/** A row under a project: a service, database, stack, job or level, read only. */
+/** The name of a service, stack or job, opening its Access tab. */
+function ResourceLink({ type, project, id, children }: { type: string; project: string; id: string; children: ReactNode }) {
+  switch (type) {
+    case "service": return <Link to="/projects/$id/services/$serviceId/permissions" params={{ id: project, serviceId: id }} className={LINK}>{children}</Link>
+    case "stack": return <Link to="/projects/$id/stacks/$stackId/permissions" params={{ id: project, stackId: id }} className={LINK}>{children}</Link>
+    case "job": return <Link to="/projects/$id/jobs/$jobId/permissions" params={{ id: project, jobId: id }} className={LINK}>{children}</Link>
+    default: return children
+  }
+}
+
+/** A row's cells: a box to tick, or a mark where the action is given from above. env: the project or level a resource is in. */
+const grantMarks = (edit: Edit, target: GrantTarget, name: string, above: (a: ResourceAction) => string | null, env?: string) => (a: ResourceAction) => {
+  const from = above(a)
+  if (from) return <MarkIcon mark="from" label={`allowed, ${from}`} />
+  const has = edit.has(target.type, target.id, a)
+  return <TickBox label={`${has ? "Revoke" : "Grant"} ${a} on ${name}`} ticked={has} onClick={() => edit.toggle(target, a, env)} />
+}
+
+/** A row under a project: a service, database, stack or job, or what another source gives. */
 function InsideRow({ kind, name, marks }: { kind: string; name: ReactNode; marks: (a: ResourceAction) => ReactNode }) {
   return (
     <tr className="bg-muted/10 text-[12.5px]">
@@ -137,9 +154,8 @@ function EnvRow({ label, name, open, onFlip, marks }: {
 
 /**
  * The services, databases, stacks and jobs of one project or level, fetched
- * when unfolded, with what the agent may do on each: from above (the project,
- * its level, its role), or granted on it alone. Read only: a resource's grants
- * are changed on its Access tab, which its name opens.
+ * when unfolded, with what the agent may do on each: marked when it comes from
+ * above (the project, its level, its role), else ticked here for it alone.
  */
 function ResourceRows({ orgId, token, envId, above, edit }: {
   orgId: string; token: string; envId: string
@@ -153,31 +169,20 @@ function ResourceRows({ orgId, token, envId, above, edit }: {
       { queryKey: ["jobs", orgId, envId], queryFn: () => jobsApi.list(orgId, envId, token) },
     ],
   })
-  const marks = (type: GrantTarget["type"], id: string, name: string) => (a: ResourceAction) => {
-    const from = above(a)
-    if (from) return <MarkIcon mark="from" label={`allowed, ${from}`} />
-    const has = edit.has(type, id, a)
-    return <TickBox label={`${has ? "Revoke" : "Grant"} ${a} on ${name}`} ticked={has} onClick={() => edit.toggle({ type, id }, a, envId)} />
-  }
   const empty = (text: string) => (
     <tr className="bg-muted/10 text-[12.5px] text-muted-foreground"><td className="pl-9" colSpan={RESOURCE_ACTIONS.length + 1}>{text}</td></tr>
   )
   if (svcs.isPending || stks.isPending || jbs.isPending) return empty("Loading…")
   const rows = [
-    ...(svcs.data ?? []).map((x) => (
-      <InsideRow key={x.id} kind={x.type === "database" ? "database" : "service"} marks={marks("service", x.id, x.name)}
-        name={<Link to="/projects/$id/services/$serviceId/permissions" params={{ id: envId, serviceId: x.id }} className={LINK}>{x.name}</Link>} />
-    )),
-    ...(stks.data ?? []).map((x) => (
-      <InsideRow key={x.id} kind="stack" marks={marks("stack", x.id, x.name)}
-        name={<Link to="/projects/$id/stacks/$stackId/permissions" params={{ id: envId, stackId: x.id }} className={LINK}>{x.name}</Link>} />
-    )),
-    ...(jbs.data ?? []).map((x) => (
-      <InsideRow key={x.id} kind="job" marks={marks("job", x.id, x.name)}
-        name={<Link to="/projects/$id/jobs/$jobId/permissions" params={{ id: envId, jobId: x.id }} className={LINK}>{x.name}</Link>} />
-    )),
+    ...(svcs.data ?? []).map((x) => ({ type: "service" as const, kind: x.type === "database" ? "database" : "service", id: x.id, name: x.name })),
+    ...(stks.data ?? []).map((x) => ({ type: "stack" as const, kind: "stack", id: x.id, name: x.name })),
+    ...(jbs.data ?? []).map((x) => ({ type: "job" as const, kind: "job", id: x.id, name: x.name })),
   ]
-  return rows.length ? <>{rows}</> : empty("Nothing here yet.")
+  if (!rows.length) return empty("Nothing here yet.")
+  return <>{rows.map(({ type, kind, id, name }) => (
+    <InsideRow key={id} kind={kind} marks={grantMarks(edit, { type, id }, name, above, envId)}
+      name={<ResourceLink type={type} project={envId} id={id}>{name}</ResourceLink>} />
+  ))}</>
 }
 
 /**
@@ -185,20 +190,25 @@ function ResourceRows({ orgId, token, envId, above, edit }: {
  * each level, with what is granted on the whole of it. A grant on the project
  * covers them all.
  */
-function ProjectInside({ orgId, token, project: p, admin, edit }: { orgId: string; token: string; project: ProjectAccess; admin: boolean; edit: Edit }) {
+function ProjectInside({ orgId, token, project: p, admin, edit, envOf }: {
+  orgId: string; token: string; project: ProjectAccess; admin: boolean; edit: Edit
+  /** The project or level a resource is in. */
+  envOf: (id: string) => string | undefined
+}) {
   const fromProject = (a: ResourceAction) => admin ? "from its role" : p.granted.has(a) || p.via.has(a) ? "from the project" : null
   const levels = p.levels ?? []
   // With levels, each one folds by itself, folded at first: its resources load when opened.
   const [openEnv, setOpenEnv] = useState<Set<string>>(new Set())
   const flipEnv = (id: string) => setOpenEnv((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
-  const inProduction = (a: ResourceAction) => edit.has("production", p.id, a)
+  // Given on a level, or on production, by another source.
+  const viaOn = (id: string, a: ResourceAction) => p.inside.find((r) => r.via && r.resourceId === id && r.actions.includes(a))?.via
+  const inProduction = (a: ResourceAction) => edit.has("production", p.id, a) || !!viaOn(p.id, a)
   // Without levels, production is the whole project; granted alone earlier, it still shows.
   const apart = levels.length > 0 || RESOURCE_ACTIONS.some(inProduction)
-  const envMarks = (type: "project" | "production", id: string, name: string) => (a: ResourceAction) => {
-    if (fromProject(a)) return <MarkIcon mark="from" label={`allowed, ${fromProject(a)}`} />
-    const has = edit.has(type, id, a)
-    return <TickBox label={`${has ? "Revoke" : "Grant"} ${a} on ${name}`} ticked={has} onClick={() => edit.toggle({ type, id }, a)} />
-  }
+  const envMarks = (type: "project" | "production", id: string, name: string) => grantMarks(edit, { type, id }, name, (a) => {
+    const via = viaOn(id, a)
+    return fromProject(a) ?? (via ? `via ${via}` : null)
+  })
   const alone = <span className="font-normal"> · this level only</span>
   return (
     <>
@@ -206,7 +216,7 @@ function ProjectInside({ orgId, token, project: p, admin, edit }: { orgId: strin
         marks={envMarks("production", p.id, `production of ${p.name}`)} />}
       {(!apart || openEnv.has(p.id)) && <ResourceRows orgId={orgId} token={token} envId={p.id} above={(a) => fromProject(a) ?? (inProduction(a) ? "from production" : null)} edit={edit} />}
       {levels.map((l) => {
-        const onLevel = (a: ResourceAction) => edit.has("project", l.id, a)
+        const onLevel = (a: ResourceAction) => edit.has("project", l.id, a) || !!viaOn(l.id, a)
         return (
           <Fragment key={l.id}>
             <EnvRow label={`${l.name} of ${p.name}`} name={<><Link to="/projects/$id" params={{ id: l.id }} className={LINK}>{l.name}</Link>{alone}</>}
@@ -219,7 +229,7 @@ function ProjectInside({ orgId, token, project: p, admin, edit }: { orgId: strin
       {/* What is granted through another source still shows. */}
       {p.inside.filter((r) => r.via).map((r) => (
         <InsideRow key={`${r.resourceId}-${r.via}`} kind={r.resourceType} marks={(a) => r.actions.includes(a) && <MarkIcon mark="yes" />}
-          name={<>{p.links?.get(r.resourceId)?.(r.resourceName) ?? r.resourceName}<span className="text-muted-foreground"> · via {r.via}</span></>} />
+          name={<><ResourceLink type={r.resourceType} project={envOf(r.resourceId) ?? p.id} id={r.resourceId}>{r.resourceName}</ResourceLink><span className="text-muted-foreground"> · via {r.via}</span></>} />
       ))}
     </>
   )
@@ -340,7 +350,7 @@ export function AgentAccessTable({ role, projects, mayConfirm, onToggle, confirm
                     {!useful && !mayConfirm
                       ? "Nothing to allow: these need the admin role, or deploy, update or delete on a project in production."
                       : mayConfirm
-                      ? "On: this agent does them without a person confirming, and the workspace's notification channels are told each time."
+                      ? "On: this agent does them without a person confirming. The notification channels that follow “Agent did what asks to confirm” are told each time."
                       : "A person confirms these with a code or their password; an agent cannot, so it does them only when this is on. Anyone holding one of its keys could."}
                   </p>
                 </td>
@@ -385,7 +395,6 @@ export function useFreshProjects(orgId: string, token: string): ProjectAccess[] 
   return data.map((p) => ({ id: p.id, name: p.name, slug: p.slug, granted: new Set(), via: new Map(), inside: [], insideProduction: new Set() }))
 }
 
-/** An agent's page: what it can do, and whether it may do what asks to confirm. */
 type AccessProps = { orgId: string; agent: Pick<AgentDTO, "id" | "role" | "may_confirm">; token: string; member?: boolean }
 
 /** A member's page: the same table, with only what a member has. */
@@ -393,17 +402,20 @@ export function MemberAccess({ orgId, userId, token }: { orgId: string; userId: 
   return <AgentAccess orgId={orgId} agent={{ id: userId, role: "member" }} token={token} member />
 }
 
-/** The agent's access, as a draft saved by the page's ConfigSaveBar, which must wrap it. */
+/**
+ * An agent's page: what it can do, and whether it may do what asks to confirm,
+ * as a draft saved by the page's ConfigSaveBar, which must wrap it.
+ */
 export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
   const qc = useQueryClient()
-  const { data: perms = [], error, isLoadingError } = useQuery({
+  const { data: perms = [], error, isLoadingError, isPending: permsPending } = useQuery({
     queryKey: ["member-permissions", orgId, agent.id],
     queryFn: () => permissionsApi.listForMember(orgId, agent.id, token),
     enabled: !!orgId,
   })
   // A level is a project row of its own, named on its project in the list:
   // what is granted in it is shown under that project, with its name.
-  const { data: list = [] } = useQuery({ queryKey: ["projects", orgId], queryFn: () => projectsApi.list(orgId, token), enabled: !!orgId })
+  const { data: list = [], isPending: listPending } = useQuery({ queryKey: ["projects", orgId], queryFn: () => projectsApi.list(orgId, token), enabled: !!orgId })
   const levelOf = new Map<string, { root: string; name: string }>()
   list.forEach((p) => p.levels?.forEach((l) => levelOf.set(l.project_id, { root: p.id, name: l.name })))
 
@@ -413,8 +425,8 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
   const saved = { keys: direct.map(key).sort(), mayConfirm: !!agent.may_confirm }
   const draft = useConfigDraft(saved)
   const savedJSON = JSON.stringify(saved)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => draft.sync(JSON.parse(savedJSON), (v, b, i) => ({ keys: rebaseKeys(v.keys, b.keys, i.keys), mayConfirm: v.mayConfirm === b.mayConfirm ? i.mayConfirm : v.mayConfirm })), [savedJSON])
+  const { sync } = draft
+  useEffect(() => sync(JSON.parse(savedJSON), (v, b, i) => ({ keys: rebaseKeys(v.keys, b.keys, i.keys), mayConfirm: v.mayConfirm === b.mayConfirm ? i.mayConfirm : v.mayConfirm })), [sync, savedJSON])
   const { keys, mayConfirm } = draft.value
   const perms_ = [
     ...perms.filter((p) => p.via || keys.includes(key(p))),
@@ -448,24 +460,29 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
   // Where each resource ticked here is, for a wider tick to find what it covers.
   const envOfTicked = useRef(new Map<string, string>())
   const envOf = (id: string) => envOfTicked.current.get(id) ?? perms.find((g) => g.resource_id === id)?.parent_project_id
+  const replaced = useRef(new Map<string, string[]>())
   const within = (project: string, env?: string) => !!env && (env === project || levelOf.get(env)?.root === project)
   const toggle = (target: GrantTarget, action: ResourceAction, env?: string) => {
     if (env) envOfTicked.current.set(target.id, env)
     const k = key({ resource_type: target.type, resource_id: target.id, action })
-    draft.setValue((d) => {
-      if (d.keys.includes(k)) return { ...d, keys: d.keys.filter((x) => x !== k) }
-      // A wider tick replaces the narrower ones of the same action: a project's,
-      // what is in it and in its levels; a level's, what is in that level.
-      const covered = (x: string) => {
-        const [type, id, a] = x.split("|")
-        if (a !== action) return false
-        if (target.type === "production") return type !== "project" && envOf(id) === target.id
-        if (target.type !== "project") return false
-        if (type === "production") return id === target.id
-        return type === "project" ? levelOf.get(id)?.root === target.id : within(target.id, envOf(id))
-      }
-      return { ...d, keys: [...d.keys.filter((x) => !covered(x)), k].sort() }
-    })
+    // A wider tick replaces the narrower ones of the same action: a project's,
+    // what is in it and in its levels; a level's, what is in that level.
+    // Production's replaces none: a version before it existed does not read
+    // it, and going back to one must leave what was given on its resources.
+    const covered = (x: string) => {
+      const [type, id, a] = x.split("|")
+      if (a !== action || target.type !== "project") return false
+      if (type === "production") return id === target.id
+      return type === "project" ? levelOf.get(id)?.root === target.id : within(target.id, envOf(id))
+    }
+    if (keys.includes(k)) {
+      // Unticked before it was saved, it gives back what it had replaced.
+      const back = saved.keys.includes(k) ? [] : replaced.current.get(k) ?? []
+      draft.setValue((d) => ({ ...d, keys: [...new Set([...d.keys.filter((x) => x !== k), ...back])].sort() }))
+    } else {
+      replaced.current.set(k, keys.filter(covered))
+      draft.setValue((d) => ({ ...d, keys: [...d.keys.filter((x) => !covered(x)), k].sort() }))
+    }
   }
 
   const grants = buildProjectGrantMap(perms_.filter((p) => !p.via))
@@ -480,14 +497,6 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
     return l ? [{ ...p, resource_name: `${p.resource_name ?? p.resource_id.slice(0, 8)} · ${l.name}`, parent_project_id: l.root }] : []
   })
   const inside = buildOverrideMap([...production, ...inLevels])
-  const links = new Map<string, (label: string) => ReactNode>()
-  for (const g of perms_) {
-    const project = g.parent_project_id
-    if (!project) continue
-    if (g.resource_type === "service") links.set(g.resource_id, (name) => <Link to="/projects/$id/services/$serviceId/permissions" params={{ id: project, serviceId: g.resource_id }} className={LINK}>{name}</Link>)
-    if (g.resource_type === "stack") links.set(g.resource_id, (name) => <Link to="/projects/$id/stacks/$stackId/permissions" params={{ id: project, stackId: g.resource_id }} className={LINK}>{name}</Link>)
-    if (g.resource_type === "job") links.set(g.resource_id, (name) => <Link to="/projects/$id/jobs/$jobId/permissions" params={{ id: project, jobId: g.resource_id }} className={LINK}>{name}</Link>)
-  }
   const insideProduction = buildOverrideMap(production)
   const rows = list.map((p) => ({
     id: p.id, name: p.name, slug: p.slug,
@@ -495,11 +504,11 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
     via: vias.get(p.id) ?? new Map<ResourceAction, string>(),
     inside: groupByResource(inside.get(p.id) ?? []),
     insideProduction: new Set((insideProduction.get(p.id) ?? []).map((g) => g.action)),
-    links,
     levels: [...levelOf].filter(([, l]) => l.root === p.id).map(([id, l]) => ({ id, name: l.name })),
   }))
 
   if (isLoadingError) return <p role="alert" className="text-sm text-destructive">Could not load this access: {error.message}</p>
+  if (permsPending || listPending) return <p className="text-sm text-muted-foreground">Loading…</p>
 
   return (
     <div className="space-y-7">
@@ -510,7 +519,7 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
         </div>
         <AgentAccessTable role={agent.role} projects={rows} mayConfirm={mayConfirm} member={member}
           onToggle={toggle}
-          inside={(p, admin) => <ProjectInside orgId={orgId} token={token} project={p} admin={admin}
+          inside={(p, admin) => <ProjectInside orgId={orgId} token={token} project={p} admin={admin} envOf={envOf}
             edit={{ has: (type, id, a) => keys.includes(key({ resource_type: type, resource_id: id, action: a })), toggle }} />}
           confirmControl={<Switch className="cursor-pointer" aria-label="Can do actions that ask to confirm" checked={mayConfirm}
             onCheckedChange={(v) => draft.setValue((d) => ({ ...d, mayConfirm: Boolean(v) }))} />} />

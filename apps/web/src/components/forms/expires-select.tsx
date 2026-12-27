@@ -27,11 +27,11 @@ const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "n
 export function ExpiresSelect({ onChange }: { onChange: (expiresAt: string | undefined | null) => void }) {
   const [choice, setChoice] = useState(String(DEFAULT_DAYS))
   const [date, setDate] = useState("")
-  const [end, setEnd] = useState<Date | undefined>(() => new Date(Date.now() + DEFAULT_DAYS * day))
+  const [end, setEnd] = useState<Date | undefined>(() => new Date(defaultExpiry()))
   const [tomorrow] = useState(() => new Date(Date.now() + day).toISOString().slice(0, 10))
 
   const pick = (next: string, nextDate = date) => {
-    const at = next === "custom" ? (nextDate ? new Date(nextDate) : undefined) : next === "never" ? undefined : new Date(Date.now() + Number(next) * day)
+    const at = next === "custom" ? (nextDate ? new Date(`${nextDate}T00:00`) : undefined) : next === "never" ? undefined : new Date(Date.now() + Number(next) * day)
     setChoice(next); setDate(nextDate); setEnd(at)
     onChange(next === "custom" && !at ? null : at?.toISOString())
   }
