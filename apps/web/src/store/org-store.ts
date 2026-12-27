@@ -35,7 +35,16 @@ export const useOrgStore = create<OrgStore>()(
       setCurrentRole: (role) => set({ currentRole: role }),
       reset: () => set({ currentOrg: null, orgs: [], currentRole: null }),
     }),
-    { name: "meshploy-org" }
+    {
+      name: "meshploy-org",
+      // A saved "member" is not taken up: pages for admins send a member away,
+      // and someone made an admin since would be sent away before the server
+      // says so. The role is unknown until it does.
+      merge: (saved, current) => {
+        const s = { ...current, ...(saved as Partial<OrgStore> | undefined) }
+        return { ...s, currentRole: s.currentRole === "member" ? null : s.currentRole }
+      },
+    }
   )
 )
 

@@ -61,6 +61,11 @@ async function bootstrap() {
   if (import.meta.env.VITE_DEMO_MODE === "true") {
     const { worker } = await import("./mocks/browser")
     await worker.start({ onUnhandledRequest: "warn" })
+    // A sign-in this browser kept from a real API at this address is nobody the
+    // demo knows, and would be shown the demo as a member.
+    const { DEMO_TOKEN, DEMO_USER_ID } = await import("./mocks/data")
+    const { token, userId, setAuth } = useAuthStore.getState()
+    if (token && userId !== DEMO_USER_ID) setAuth(DEMO_TOKEN, DEMO_USER_ID)
     // Signal to Playwright (and any other automation) that MSW is active
     ;(window as Window & { __MSW_READY__?: true }).__MSW_READY__ = true
   }
