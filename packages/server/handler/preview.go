@@ -134,7 +134,7 @@ func (h *Handler) SetPreviewSettings(ctx context.Context, input *SetPreviewSetti
 			if err := h.enforceAdminRole(ctx, orgID, userID); err != nil {
 				return nil, err
 			}
-			if err := h.requirePerson(ctx, "let previews use production's databases"); err != nil {
+			if err := h.allow(ctx, giveAccess, uuid.Nil); err != nil {
 				return nil, err
 			}
 		}

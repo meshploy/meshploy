@@ -42,9 +42,7 @@ It asks before removing anyone. --yes skips these questions, and is needed
 outside a terminal.
 
 You are asked for a code from your authenticator app, or your password without
-two-factor, when you have not confirmed it was you in the last ` + confirmedFor + `. For
-CI, use an agent token (MESHPLOY_TOKEN=magt-...): a service account, no AI
-needed.`,
+two-factor, when you have not confirmed it was you in the last ` + confirmedFor + `.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		yes, _ := cmd.Flags().GetBool("yes")
@@ -76,7 +74,7 @@ type memberRemoval struct {
 // removeMember removes ref from org with what was named, offering each of
 // their machines and tokens in turn when nothing was named and interactive.
 // When the API asks the person to confirm it is them, it asks for it on a
-// terminal, and says what to use instead elsewhere.
+// terminal.
 func removeMember(c *client.Client, org, ref string, named memberRemoval, interactive bool, sc *bufio.Scanner) (string, error) {
 	members, err := c.ListMembers(org)
 	if err != nil {
@@ -132,10 +130,7 @@ func removeMember(c *client.Client, org, ref string, named memberRemoval, intera
 	}
 
 	took, err := c.RemoveMember(org, who.UserID, take)
-	if errors.Is(err, client.ErrReauthRequired) {
-		if !interactive {
-			return "", errors.New("removing someone needs you to confirm it's you, which needs a terminal: run meshploy auth confirm in one first, then try again. For CI, use the token of an agent (MESHPLOY_TOKEN=magt-...) allowed, on its page, to do what asks to confirm: a service account, no AI needed")
-		}
+	if errors.Is(err, client.ErrReauthRequired) && interactive {
 		if err := confirmItsYou(c, sc); err != nil {
 			return "", err
 		}

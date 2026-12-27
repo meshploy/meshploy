@@ -14,7 +14,7 @@ Meshploy's remote MCP endpoint lets a compatible client operate as a dedicated a
 
 Remote MCP omits operator-only tools, including node registration, system backups, member management, and raw database queries. Resource permissions still apply to the tools that are available.
 
-Whatever its role and grants, an agent is refused the actions that ask a person to [confirm it's them](/concepts/users#confirm), such as deleting a production database, unless an owner or admin allows it on the agent's page: see [Actions that ask to confirm](/concepts/agents#confirm).
+Whatever its role and grants, an agent is refused the actions that ask a person to [confirm it's them](/concepts/users#confirm), such as deleting a production database, and what gives someone access: see [What an agent cannot do](/concepts/agents#confirm).
 
 ## 1. Create an agent
 

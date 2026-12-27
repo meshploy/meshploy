@@ -489,7 +489,7 @@ func (h *Handler) DeleteWorkload(ctx context.Context, input *WorkloadPathInput) 
 		return nil, notFound(err)
 	}
 	if s.Type == db.ServiceTypeDatabase {
-		if err := h.requireReauthInProduction(ctx, *projectID, "deleted a database"); err != nil {
+		if err := h.allow(ctx, eraseData, *projectID); err != nil {
 			return nil, err
 		}
 	}
@@ -837,11 +837,11 @@ type ResetDatabaseOutput struct {
 }
 
 func (h *Handler) ResetDatabase(ctx context.Context, input *WorkloadPathInput) (*ResetDatabaseOutput, error) {
-	_, _, serviceID, projectID, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionDeploy, input.ProjectID)
+	_, _, serviceID, projectID, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionDelete, input.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireReauthInProduction(ctx, *projectID, "wiped a database"); err != nil {
+	if err := h.allow(ctx, eraseData, *projectID); err != nil {
 		return nil, err
 	}
 	dep, err := h.svc.Deployments.ResetDatabase(ctx, serviceID)
@@ -904,7 +904,7 @@ func (h *Handler) DBQuery(ctx context.Context, input *DBQueryInput) (*DBQueryOut
 			h.svc.Permissions.CheckAccess(ctx, orgID, userID, serviceID, db.ResourceService, db.ActionUpdate, projectID) != nil {
 			return nil, huma.Error403Forbidden("Querying a Postgres database needs permission to change it, because its user can read the server's files even with a SELECT")
 		}
-	} else if err := h.requireReauthInProduction(ctx, *projectID, "ran a query that may write to a database"); err != nil {
+	} else if err := h.allow(ctx, writeDatabase, *projectID); err != nil {
 		return nil, err
 	}
 	result, err := h.svc.DBExplorer.Query(ctx, serviceID, input.Body.Query, input.Body.ReadOnly)

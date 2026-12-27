@@ -50,19 +50,6 @@ func TestConfirmingItIsYou(t *testing.T) {
 	require.False(t, svcs.Auth.Confirmed(ctx, elsewhere, ""), "a session, once a CLI login is confirmed")
 }
 
-// Only an agent allowed does what asks to confirm.
-func TestAnAgentMayConfirmOnlyOnceAllowed(t *testing.T) {
-	ctx := context.Background()
-	svcs, org, owner, _ := setupAgentFixture(t)
-	agent, _, err := svcs.Agents.CreateAgent(ctx, org, "deploy-bot", meshdb.RoleMember, "ci", nil, owner)
-	require.NoError(t, err)
-
-	require.False(t, svcs.Agents.MayConfirm(ctx, agent.ID))
-	require.NoError(t, svcs.Agents.SetMayConfirm(ctx, org, agent.ID, true))
-	require.True(t, svcs.Agents.MayConfirm(ctx, agent.ID))
-	require.False(t, svcs.Agents.MayConfirm(ctx, owner), "a person is no agent")
-}
-
 // A sign-in link is its person opening the console, so it counts as having
 // confirmed; a session opened for a linked app is no one's proof of anything.
 func TestAnAppsSessionIsNotConfirmed(t *testing.T) {

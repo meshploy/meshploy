@@ -20,6 +20,7 @@ const TicketTTL = 30 * time.Second
 
 type wsTicket struct {
 	userID  uuid.UUID
+	target  uuid.UUID
 	expires time.Time
 }
 
@@ -46,11 +47,11 @@ func NewTicketService() *TicketService {
 	return s
 }
 
-// Mint issues a ticket for userID. The caller must already be authenticated by
+// Mint issues a ticket for userID, to open a terminal on target. The caller must already be authenticated by
 // the normal header-based middleware - a ticket carries no more authority than
 // the identity it names, and every terminal handler still runs its own
 // org/resource authorization after redeeming one.
-func (s *TicketService) Mint(userID uuid.UUID) (string, time.Time, error) {
+func (s *TicketService) Mint(userID, target uuid.UUID) (string, time.Time, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}, err
@@ -59,19 +60,19 @@ func (s *TicketService) Mint(userID uuid.UUID) (string, time.Time, error) {
 	exp := time.Now().Add(TicketTTL)
 
 	s.mu.Lock()
-	s.tickets[tok] = wsTicket{userID: userID, expires: exp}
+	s.tickets[tok] = wsTicket{userID: userID, target: target, expires: exp}
 	s.mu.Unlock()
 
 	return tok, exp, nil
 }
 
-// Redeem consumes a ticket and returns the user it identifies.
+// Redeem consumes a ticket and returns the user it identifies and what it opens.
 //
 // The delete happens whether or not the ticket had expired, so a leaked ticket
 // cannot be retried: one presentation is all it ever gets.
-func (s *TicketService) Redeem(tok string) (uuid.UUID, bool) {
+func (s *TicketService) Redeem(tok string) (userID, target uuid.UUID, ok bool) {
 	if tok == "" {
-		return uuid.Nil, false
+		return uuid.Nil, uuid.Nil, false
 	}
 
 	s.mu.Lock()
@@ -80,9 +81,9 @@ func (s *TicketService) Redeem(tok string) (uuid.UUID, bool) {
 	s.mu.Unlock()
 
 	if !ok || time.Now().After(t.expires) {
-		return uuid.Nil, false
+		return uuid.Nil, uuid.Nil, false
 	}
-	return t.userID, true
+	return t.userID, t.target, true
 }
 
 // reap drops expired tickets so an unredeemed one cannot accumulate. Redeeming

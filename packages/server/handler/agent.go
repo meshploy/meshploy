@@ -26,12 +26,11 @@ type AgentTokenDTO struct {
 }
 
 type AgentDTO struct {
-	ID         string          `json:"id"`
-	Name       string          `json:"name"`
-	Role       db.MemberRole   `json:"role"`
-	MayConfirm bool            `json:"may_confirm" doc:"Whether it may do the actions that ask a person to confirm it's them"`
-	CreatedAt  time.Time       `json:"created_at"`
-	Tokens     []AgentTokenDTO `json:"tokens"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Role      db.MemberRole   `json:"role"`
+	CreatedAt time.Time       `json:"created_at"`
+	Tokens    []AgentTokenDTO `json:"tokens"`
 }
 
 func tokenDTO(t db.AgentToken) AgentTokenDTO {
@@ -53,12 +52,11 @@ func agentDTO(a service.AgentView) AgentDTO {
 		toks[i] = tokenDTO(t)
 	}
 	return AgentDTO{
-		ID:         a.ID.String(),
-		Name:       a.Name,
-		Role:       a.Role,
-		MayConfirm: a.MayConfirm,
-		CreatedAt:  a.CreatedAt,
-		Tokens:     toks,
+		ID:        a.ID.String(),
+		Name:      a.Name,
+		Role:      a.Role,
+		CreatedAt: a.CreatedAt,
+		Tokens:    toks,
 	}
 }
 
@@ -113,14 +111,6 @@ type RevokeTokenInput struct {
 	TokenID string `path:"tokenId"`
 }
 
-type UpdateAgentInput struct {
-	OrgID   string `path:"orgId"`
-	AgentID string `path:"agentId"`
-	Body    struct {
-		MayConfirm bool `json:"may_confirm" doc:"Let it do the actions that ask a person to confirm it's them"`
-	}
-}
-
 type DeleteAgentInput struct {
 	OrgID   string `path:"orgId"`
 	AgentID string `path:"agentId"`
@@ -168,16 +158,6 @@ func (h *Handler) registerAgentRoutes(api huma.API) {
 	}, h.RevokeAgentToken)
 
 	huma.Register(api, huma.Operation{
-		OperationID:   "update-agent",
-		Method:        "PATCH",
-		Path:          "/api/v1/orgs/{orgId}/agents/{agentId}",
-		Summary:       "Allow or forbid an agent the actions that ask a person to confirm it's them",
-		Tags:          []string{"Agents"},
-		Security:      []map[string][]string{{"bearer": {}}},
-		DefaultStatus: 204,
-	}, h.UpdateAgent)
-
-	huma.Register(api, huma.Operation{
 		OperationID: "delete-agent",
 		Method:      "DELETE",
 		Path:        "/api/v1/orgs/{orgId}/agents/{agentId}",
@@ -205,26 +185,15 @@ func (h *Handler) ListAgents(ctx context.Context, input *ListAgentsInput) (*List
 	return &ListAgentsOutput{Body: dtos}, nil
 }
 
-// UpdateAgent allows or forbids an agent what asks a person to confirm. Allowing
-// it asks to confirm too: it hands those actions to whoever holds the agent's keys.
-func (h *Handler) UpdateAgent(ctx context.Context, input *UpdateAgentInput) (*struct{}, error) {
-	_, orgID, agentID, err := h.checkOrgAdminAccess(ctx, input.OrgID, input.AgentID)
-	if err != nil {
-		return nil, err
-	}
-	if err := h.requireConfirmedPersonFor(ctx, input.Body.MayConfirm, "allow an agent what asks to confirm"); err != nil {
-		return nil, err
-	}
-	return nil, mapAgentErr(h.svc.Agents.SetMayConfirm(ctx, orgID, agentID, input.Body.MayConfirm))
-}
-
 func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*CreateAgentOutput, error) {
 	callerID, orgID, _, err := h.checkOrgAdminAccess(ctx, input.OrgID, "")
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin, "make an agent admin"); err != nil {
-		return nil, err
+	if input.Body.Role == db.RoleAdmin {
+		if err := h.allow(ctx, givePower, uuid.Nil); err != nil {
+			return nil, err
+		}
 	}
 	agent, token, err := h.svc.Agents.CreateAgent(
 		ctx, orgID, input.Body.Name, input.Body.Role, input.Body.TokenName, input.Body.ExpiresAt, callerID,
@@ -238,19 +207,16 @@ func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*Cr
 	return out, nil
 }
 
-// requireConfirmedForKey asks a person to confirm before a credential of the
-// agent is handed out, a key or an OAuth connection, when it gives power: an
-// admin agent's opens the whole organization, and that of one that may confirm
-// does what asks a person to.
-func (h *Handler) requireConfirmedForKey(ctx context.Context, orgID, agentID uuid.UUID) error {
+// allowKey is asked before a credential of the agent is handed out, a key or
+// an OAuth connection: an admin agent's opens the whole organization.
+func (h *Handler) allowKey(ctx context.Context, orgID, agentID uuid.UUID) error {
 	role, err := h.svc.Orgs.MemberRole(ctx, orgID, agentID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return huma.Error404NotFound("that agent is not in this organisation")
-	} else if err != nil {
+	} else if err != nil || role != db.RoleAdmin {
 		return err
 	}
-	gives := role == db.RoleAdmin || h.svc.Agents.MayConfirm(ctx, agentID)
-	return h.requireConfirmedPersonFor(ctx, gives, "give a key to an admin agent, or one allowed what asks to confirm")
+	return h.allow(ctx, givePower, uuid.Nil)
 }
 
 func (h *Handler) CreateAgentToken(ctx context.Context, input *AgentTokenPathInput) (*AddTokenOutput, error) {
@@ -258,7 +224,7 @@ func (h *Handler) CreateAgentToken(ctx context.Context, input *AgentTokenPathInp
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireConfirmedForKey(ctx, orgID, agentID); err != nil {
+	if err := h.allowKey(ctx, orgID, agentID); err != nil {
 		return nil, err
 	}
 	token, meta, err := h.svc.Agents.AddToken(ctx, orgID, agentID, input.Body.Name, input.Body.ExpiresAt, callerID)

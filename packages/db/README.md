@@ -21,7 +21,7 @@ Shared GORM models and database utilities. Imported by `apps/api` and `apps/prox
 
 | Table | Purpose |
 |---|---|
-| `users` | Identity. `may_confirm` lets an agent do the actions that ask a person to confirm it's them; off by default |
+| `users` | Identity |
 | `trusted_devices` | Remembered devices — skips 2FA prompt on re-login |
 | `recovery_codes` | One-time 2FA recovery codes (hashed) |
 | `dismissed_notices` | Console advisories a user has dismissed — per-user, keyed by a stable slug |

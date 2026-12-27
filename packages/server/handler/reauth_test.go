@@ -33,7 +33,6 @@ func newReauthFixture(t *testing.T) *reauthFixture {
 	_, api := humatest.New(t)
 	svc := service.New(database, cfg)
 	h := New(cfg, svc)
-	api.UseMiddleware(h.tellConfirmed)
 	h.registerOrgRoutes(api)
 	h.registerReauthRoutes(api)
 	h.registerAgentRoutes(api)
@@ -350,28 +349,6 @@ func TestEscalatingOrLosingDataAsksToConfirm(t *testing.T) {
 	must(t, f.database.Create(&db.OrganizationMember{OrganizationID: other.ID, UserID: stranger, Role: db.RoleOwner}).Error)
 	if resp := f.api.PutCtx(f.session(t, stranger, time.Minute), "/api/v1/orgs/"+other.ID.String()+"/mesh/enforced", map[string]any{"enforced": false}).Result(); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("another organisation's owner stops enforcing the mesh policy: %d, want 403", resp.StatusCode)
-	}
-}
-
-// The alert says what went: the volumes only when they were deleted too.
-func TestTheAlertOfADestroyedStackSaysWhatWent(t *testing.T) {
-	f := newReauthFixture(t)
-	_, f.api = humatest.New(t)
-	f.h.Register(f.api)
-	bot := f.agent(t, "cleaner", db.RoleAdmin)
-	must(t, f.database.Model(&db.User{}).Where("id = ?", bot).Update("may_confirm", true).Error)
-	project := db.Project{OrganizationID: f.org.ID, Name: "shop", Slug: "shop"}
-	must(t, f.database.Create(&project).Error)
-	told := f.told(t)
-	for volumes, want := range map[bool]string{false: "destroyed a stack that holds a database", true: "destroyed a stack and its volumes"} {
-		*told = nil
-		stack := db.Stack{ProjectID: project.ID, Name: "data", Spec: "services: {}"}
-		must(t, f.database.Create(&stack).Error)
-		must(t, f.database.Create(&db.Service{ProjectID: project.ID, StackID: &stack.ID, Name: "pg", Type: db.ServiceTypeDatabase}).Error)
-		resp := f.api.PostCtx(as(bot, middleware.CredentialAgent), "/api/v1/orgs/"+f.org.ID.String()+"/projects/"+project.ID.String()+"/stacks/"+stack.ID.String()+"/destroy", map[string]any{"delete_volumes": volumes, "delete_routes": false})
-		if resp.Code != http.StatusOK || len(*told) != 1 || !strings.Contains((*told)[0], want) {
-			t.Errorf("volumes deleted %v: %d, told %v, want %q", volumes, resp.Code, *told, want)
-		}
 	}
 }
 

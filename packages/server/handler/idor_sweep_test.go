@@ -49,6 +49,12 @@ var sweepExceptions = map[string]string{
 	"DELETE " + sweepOrg + "/members/{userId}/permissions B:field.resource_id":  "an organization route: a grant on any project of the organization",
 	"DELETE " + sweepOrg + "/members/{userId}/permissions C:field.resource_id":  "removes the organization's own grant rows only: nothing for an id from elsewhere",
 
+	// A ticket opens nothing by itself: the terminal it is presented to checks
+	// its holder's rights there (TestATerminalTellsAStrangerNothing).
+	"POST /api/v1/terminal/ticket B:field.project_id": "the terminal it opens checks the rights",
+	"POST /api/v1/terminal/ticket C:field.project_id": "the terminal it opens checks the rights",
+	"POST /api/v1/terminal/ticket C:field.node_id":    "the terminal it opens checks the rights",
+
 	// Detaching removes the service's or job's own row only: one not attached,
 	// whoever's group it names, is done already.
 	"DELETE " + sweepProject + "/services/{serviceId}/variable-groups/{groupId}": "removes the service's own attachment only: nothing for an id from elsewhere",

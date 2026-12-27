@@ -26,12 +26,11 @@ type AgentService struct {
 
 // AgentView is an agent principal plus its token metadata (never plaintext).
 type AgentView struct {
-	ID         uuid.UUID       `json:"id"`
-	Name       string          `json:"name"`
-	Role       db.MemberRole   `json:"role"`
-	MayConfirm bool            `json:"may_confirm"`
-	CreatedAt  time.Time       `json:"created_at"`
-	Tokens     []db.AgentToken `json:"tokens"`
+	ID        uuid.UUID       `json:"id"`
+	Name      string          `json:"name"`
+	Role      db.MemberRole   `json:"role"`
+	CreatedAt time.Time       `json:"created_at"`
+	Tokens    []db.AgentToken `json:"tokens"`
 }
 
 var (
@@ -141,14 +140,13 @@ func (s *AgentService) CreateAgent(ctx context.Context, orgID uuid.UUID, name st
 // ListAgents returns all agent principals in an org with their token metadata.
 func (s *AgentService) ListAgents(ctx context.Context, orgID uuid.UUID) ([]AgentView, error) {
 	var rows []struct {
-		ID         uuid.UUID
-		Username   string
-		CreatedAt  time.Time
-		Role       db.MemberRole
-		MayConfirm bool
+		ID        uuid.UUID
+		Username  string
+		CreatedAt time.Time
+		Role      db.MemberRole
 	}
 	err := s.db.WithContext(ctx).Raw(`
-		SELECT u.id, u.username, u.created_at, om.role, u.may_confirm
+		SELECT u.id, u.username, u.created_at, om.role
 		FROM users u
 		JOIN organization_members om ON om.user_id = u.id
 		WHERE om.organization_id = ? AND u.kind = ?
@@ -167,12 +165,11 @@ func (s *AgentService) ListAgents(ctx context.Context, orgID uuid.UUID) ([]Agent
 			return nil, err
 		}
 		out = append(out, AgentView{
-			ID:         r.ID,
-			Name:       r.Username,
-			Role:       r.Role,
-			MayConfirm: r.MayConfirm,
-			CreatedAt:  r.CreatedAt,
-			Tokens:     tokens,
+			ID:        r.ID,
+			Name:      r.Username,
+			Role:      r.Role,
+			CreatedAt: r.CreatedAt,
+			Tokens:    tokens,
 		})
 	}
 	return out, nil
@@ -196,34 +193,6 @@ func (s *AgentService) requireAgentInOrg(ctx context.Context, orgID, agentID uui
 		return ErrAgentNotFound
 	}
 	return nil
-}
-
-// SetMayConfirm allows or forbids an agent of the org the actions that ask a
-// person to confirm it's them.
-func (s *AgentService) SetMayConfirm(ctx context.Context, orgID, agentID uuid.UUID, on bool) error {
-	if err := s.requireAgentInOrg(ctx, orgID, agentID); err != nil {
-		return err
-	}
-	return s.db.WithContext(ctx).Model(&db.User{}).Where("id = ?", agentID).Update("may_confirm", on).Error
-}
-
-// MayConfirm says whether an agent may do what asks a person to confirm.
-func (s *AgentService) MayConfirm(ctx context.Context, agentID uuid.UUID) bool {
-	var agent db.User
-	return s.db.WithContext(ctx).Select("may_confirm").First(&agent, "id = ?", agentID).Error == nil && agent.MayConfirm
-}
-
-// TellConfirmed tells an organization's notification channels what one of its
-// agents did that asks a person to confirm.
-func (s *AgentService) TellConfirmed(ctx context.Context, orgID, agentID uuid.UUID, what string) {
-	var agent db.User
-	if s.notif == nil || s.db.WithContext(ctx).Select("username").First(&agent, "id = ?", agentID).Error != nil {
-		return
-	}
-	s.notif.Dispatch(ctx, orgID, "agent.confirmed_action", NotificationData{
-		Detail: fmt.Sprintf("%s: %s", agent.Username, what),
-		Link:   "/agents/" + agentID.String(),
-	})
 }
 
 // AgentOrg returns the organization an agent principal belongs to. Agents are

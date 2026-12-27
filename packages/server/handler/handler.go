@@ -21,10 +21,10 @@ func New(cfg *config.Config, svc *service.Services) *Handler {
 // Register wires all Huma (OpenAPI) routes onto the router.
 func (h *Handler) Register(api huma.API) {
 	api.UseMiddleware(h.scopePath(api))
-	api.UseMiddleware(h.tellConfirmed)
 	h.registerHealthRoute(api)
 	h.registerAuthRoutes(api)
 	h.registerReauthRoutes(api)
+	h.registerGridRoutes(api)
 	h.registerOrgRoutes(api)
 	h.registerProjectRoutes(api)
 	h.registerEnvironmentRoutes(api)

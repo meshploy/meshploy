@@ -44,9 +44,9 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("invite_member",
-			mcp.WithDescription("Invite a person to the organization by email address. emailed in the answer says whether the invitation was emailed to them, which takes the organization's email settings (SMTP). When it is false, tell the user to copy the invitation's link from the console's Users page and send it themselves. Inviting an admin:"+confirms),
+			mcp.WithDescription("Invite a person to the organization by email address. emailed in the answer says whether the invitation was emailed to them, which takes the organization's email settings (SMTP). When it is false, tell the user to copy the invitation's link from the console's Users page and send it themselves."+personOnly+" Inviting an admin:"+confirms),
 			mcp.WithString("email", mcp.Required(), mcp.Description("Email address of the person to invite")),
-			mcp.WithString("role", mcp.Required(), mcp.Description("Role to assign: admin or member. Only a person invites an admin, not an agent"),
+			mcp.WithString("role", mcp.Required(), mcp.Description("Role to assign: admin or member"),
 				mcp.Enum("admin", "member")),
 		),
 		s.handleInviteMember,
@@ -76,7 +76,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("grant_permission",
-			mcp.WithDescription("Grant a member explicit access to a specific resource. An agent cannot grant another agent access: only a person can."),
+			mcp.WithDescription("Grant a member explicit access to a specific resource."+personOnly+" Granting an agent access:"+confirms),
 			mcp.WithString("user_id", mcp.Required(), mcp.Description("User ID")),
 			mcp.WithString("resource_type", mcp.Required(), mcp.Description("Resource type. project covers all its environments; production is that one alone, by the project's ID"),
 				mcp.Enum("project", "production", "service", "stack", "job")),
@@ -166,7 +166,7 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("restore_system_backup",
-			mcp.WithDescription("DESTRUCTIVE — restore the entire system from a system backup. Confirm with user before calling. Use list_system_backup_objects to find the key."+confirms),
+			mcp.WithDescription("DESTRUCTIVE — restore the entire system from a system backup. Confirm with user before calling. Use list_system_backup_objects to find the key. The server's owner alone."+confirms),
 			mcp.WithString("key", mcp.Required(), mcp.Description("Backup object key from list_system_backup_objects")),
 		),
 		s.handleRestoreSystemBackup,

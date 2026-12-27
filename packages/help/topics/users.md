@@ -10,10 +10,31 @@ pages: [users]
 Everyone in a workspace is a **member** with a role:
 
 - **Owner**: one per workspace, with every right, including over admins.
-- **Admin**: manages the workspace: members, nodes, domains, integrations and every project, and sees everything running on the machines (Discovery). An admin who is a person can make a member an admin, an agent cannot; only the owner can change another admin's role or remove them.
+- **Admin**: manages the workspace: members, nodes, domains, integrations and every project, and sees everything running on the machines (Discovery). An admin can make a member an admin; only the owner can change another admin's role or remove them.
 - **Member**: sees and changes only what they are granted. They also see the nodes and domains they deploy onto, without changing them.
 
 People join by **invitation**, which an admin sends from this page. With **Email** set up under **Integrations**, Meshploy emails it to them and nobody else sees the link; without it, you copy the link and send it yourself. An invitation works for seven days, and **Send again** emails it once more. Someone new creates their account from the invitation's link; someone who already has an account here, such as a person who was removed and is invited back, signs in from the link and joins with it.
+
+## Who can do what {#grid}
+
+An agent has a role too, admin or member, and a connected app acts as whoever approved it, or as an agent. What each can do:
+
+| Action | Owner | Admin | Member | Admin agent | Member agent | Connected app |
+|---|---|---|---|---|---|---|
+| See, deploy, create, change | yes | yes | if granted | yes | if granted | as who it acts as |
+| Delete what holds no data | yes | yes | if granted | yes | if granted | as who it acts as |
+| Erase data, or cut back backups, below production | yes | yes | if granted | yes | if granted | as who it acts as |
+| Open a service's terminal, or write to a database, below production | yes | yes | if granted | yes | if granted | no |
+| Create a project, manage integrations | yes | yes | no | yes | no | as who it acts as |
+| Add or remove a machine | yes | yes | no | yes | no | no |
+| Erase data, write to a database, cut back backups or open a service's terminal in production | confirms | confirms | if granted, confirms | no | no | no |
+| Open a machine's terminal | confirms | confirms | no | no | no | no |
+| Invite a member, give a member access, open the network | yes | yes | no | no | no | no |
+| Remove a member | confirms | confirms | no | no | no | no |
+| Make an admin, or give an agent access | confirms | confirms | no | no | no | no |
+| Remove an admin, delete the workspace | confirms | no | no | no | no | no |
+
+**Confirms** means the person must [confirm it's them](#confirm). **If granted** takes the right on the project: **delete** to erase data, **update** for backups, terminals and writing to a database. Restoring the system database, turning the mesh policy on or off and migrating from another platform are the server's owner's alone, who confirms. A member can also leave, and add their own computer to a project they deploy in.
 
 ## Granting access {#grants}
 
@@ -65,15 +86,17 @@ Some actions have a lasting impact, so the console asks you to **confirm it's yo
 
 - removing a member, or leaving;
 - making someone an admin, adding one or inviting one;
-- creating an admin agent, allowing an agent the actions on this list, giving a key to either, as preparing a [migration](/concepts/migration) does, or connecting an AI assistant as either;
+- creating an admin agent, giving it a key, as preparing a [migration](/concepts/migration) does, or connecting an AI assistant as it;
+- giving an agent access to anything;
+- opening a terminal on a machine;
 - deleting the workspace;
 - turning the mesh policy on or off;
 - removing a storage integration, where backups go, restoring the system backup, no longer making it or pausing it, or keeping its backups for fewer days;
-- in **production** only: wiping a database, writing to it from the Explorer, restoring a backup over it, no longer backing it up or pausing its backups, keeping its backups for fewer days, removing a workload that no service owns with its data, deleting a database, a volume or a project, and destroying a stack that holds a database, or with its volumes. In a level below, these go through without asking, and so does deleting the level itself.
+- in **production** only: opening a service's terminal, wiping a database, writing to it from the Explorer, restoring a backup over it, no longer backing up a database or a volume, pausing its backups or keeping them for fewer days, removing a workload that no service owns with its data, deleting a database, a volume or a project, and destroying a stack that holds a database, or with its volumes. In a level below, these go through without asking, and so does deleting the level itself.
 
 If you use two-factor sign-in and lost your phone, sign out and in again with a recovery code: that counts as confirming. An account that signs in by a link only, with no password, confirms by opening the console from its link again, and does these in the console, not in the CLI.
 
-In the CLI, `meshploy auth confirm` asks in the terminal. An AI assistant acting as you cannot confirm, so it is refused these; an agent does them only when [allowed to](/concepts/agents#confirm), and never those that make an admin or concern agents, which are a person's alone.
+In the CLI, `meshploy auth confirm` asks in the terminal. An agent and an AI assistant acting as you cannot confirm, so they are [refused these](/concepts/agents#confirm).
 
 ## Agents {#agents}
 

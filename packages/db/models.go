@@ -396,10 +396,6 @@ type User struct {
 	TOTPLastStep int64 `gorm:"not null;default:0" json:"-"`
 	// Kind discriminates human users from agent (machine) principals.
 	Kind UserType `gorm:"type:varchar(10);not null;default:'human'" json:"kind"`
-	// MayConfirm lets an agent do the actions that ask a person to confirm it's
-	// them (removing a member, deleting a production database). Off by default, so a
-	// leaked key of any other agent cannot.
-	MayConfirm bool `gorm:"not null;default:false" json:"-"`
 }
 
 // AgentToken is a bearer credential authenticating an agent principal. One agent

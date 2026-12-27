@@ -579,6 +579,9 @@ func (h *Handler) RegisterNode(ctx context.Context, input *RegisterNodeInput) (*
 	if err != nil {
 		return nil, err
 	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
+		return nil, err
+	}
 	if err := h.svc.Nodes.CheckMachineLimit(ctx, orgID); err != nil {
 		return nil, huma.Error403Forbidden(err.Error())
 	}
@@ -648,6 +651,10 @@ func (h *Handler) SetNodeOwner(ctx context.Context, input *SetNodeOwnerInput) (*
 		if err != nil {
 			return nil, huma.Error400BadRequest("invalid owner id")
 		}
+		// The machine reaches what its owner does.
+		if err := h.allow(ctx, giveAccess, uuid.Nil); err != nil {
+			return nil, err
+		}
 		owner = &id
 	}
 	node, err := h.svc.Nodes.SetOwner(ctx, orgID, nodeID, owner)
@@ -689,6 +696,9 @@ type NodeRemovalBody struct {
 func (h *Handler) DeleteNode(ctx context.Context, input *NodePathInput) (*DeleteNodeOutput, error) {
 	_, orgID, nodeID, err := h.checkOrgAdminAccess(ctx, input.OrgID, input.NodeID)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
 		return nil, err
 	}
 	node, err := h.svc.Nodes.GetInOrg(ctx, orgID, nodeID)
@@ -742,6 +752,9 @@ func (h *Handler) GetNodeRegistrationToken(ctx context.Context, input *ListNodes
 	if err != nil {
 		return nil, err
 	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
+		return nil, err
+	}
 	token, err := h.svc.Nodes.GetRegistrationToken(ctx, orgID)
 	if err != nil {
 		return nil, err
@@ -754,6 +767,9 @@ func (h *Handler) GetNodeRegistrationToken(ctx context.Context, input *ListNodes
 func (h *Handler) GenerateNodeRegistrationToken(ctx context.Context, input *ListNodesInput) (*RegistrationTokenOutput, error) {
 	_, orgID, _, err := h.checkOrgAdminAccess(ctx, input.OrgID, "")
 	if err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
 		return nil, err
 	}
 	token, err := h.svc.Nodes.GenerateRegistrationToken(ctx, orgID)
@@ -855,7 +871,7 @@ func (h *Handler) DeleteOrphanWorkload(ctx context.Context, input *DeleteOrphanI
 			if p.Slug != input.Namespace {
 				continue
 			}
-			if err := h.requireReauthInProduction(ctx, p.ID, "deleted a workload no service owns, and its data"); err != nil {
+			if err := h.allow(ctx, eraseData, p.ID); err != nil {
 				return nil, err
 			}
 		}
@@ -905,6 +921,9 @@ type ClusterPathInput struct {
 
 func (h *Handler) GetClusterJoinToken(ctx context.Context, input *ClusterPathInput) (*ClusterJoinTokenOutput, error) {
 	if _, _, _, err := h.checkOrgAdminAccess(ctx, input.OrgID, ""); err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
 		return nil, err
 	}
 	join, err := h.svc.Nodes.ClusterJoin(ctx, "console")
@@ -1148,6 +1167,9 @@ func (h *Handler) RevokeClusterAgent(ctx context.Context, input *NodePathInput) 
 	if err != nil {
 		return nil, err
 	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
+		return nil, err
+	}
 	if _, err := h.svc.Nodes.GetInOrg(ctx, orgID, nodeID); err != nil {
 		return nil, huma.Error404NotFound("node not found")
 	}
@@ -1195,6 +1217,9 @@ func (h *Handler) CreateProvisioningToken(ctx context.Context, input *CreateProv
 	if err != nil {
 		return nil, err
 	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
+		return nil, err
+	}
 	var plaintext string
 	var row *db.NodeProvisioningToken
 	if input.Body.ClusterAgent {
@@ -1234,6 +1259,9 @@ func (h *Handler) CreateProjectJoinToken(ctx context.Context, input *CreateProje
 	if err != nil {
 		return nil, err
 	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
+		return nil, err
+	}
 	plaintext, row, err := h.svc.Nodes.CreateProjectJoinToken(ctx, projectID, userID, input.Body.Label, input.Body.ExpiresAt)
 	if err != nil {
 		return nil, err
@@ -1260,6 +1288,9 @@ type AllowPhoneOutput struct {
 func (h *Handler) AllowPhone(ctx context.Context, input *AllowPhoneInput) (*AllowPhoneOutput, error) {
 	_, orgID, userID, err := h.checkOrgAdminAccess(ctx, input.OrgID, input.Body.UserID)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
 		return nil, err
 	}
 	until, err := h.svc.Nodes.AllowPhone(ctx, orgID, userID)
@@ -1367,6 +1398,9 @@ func (h *Handler) GetHeadscalePreAuthKey(ctx context.Context, input *ClusterPath
 	if err != nil {
 		return nil, err
 	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
+		return nil, err
+	}
 	out := &HeadscalePreAuthKeyStatusOutput{}
 	// The public name, from the primary. Never HEADSCALE_URL, which is the
 	// API's own in-network address for Headscale.
@@ -1399,6 +1433,9 @@ func (h *Handler) GetHeadscalePreAuthKey(ctx context.Context, input *ClusterPath
 func (h *Handler) CreateHeadscalePreAuthKey(ctx context.Context, input *ClusterPathInput) (*HeadscalePreAuthKeyOutput, error) {
 	_, orgID, _, err := h.checkOrgAdminAccess(ctx, input.OrgID, "")
 	if err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
 		return nil, err
 	}
 	if h.svc.Headscale == nil {

@@ -474,7 +474,7 @@ func (h *Handler) DeleteOrg(ctx context.Context, input *OrgPathInput) (*struct{}
 	if role != db.RoleOwner {
 		return nil, huma.Error403Forbidden("only the owner can delete an organization")
 	}
-	if err := h.requireReauth(ctx, "deleted the organization"); err != nil {
+	if err := h.allow(ctx, deleteWorkspace, uuid.Nil); err != nil {
 		return nil, err
 	}
 	return nil, h.svc.Orgs.Delete(ctx, orgID)
@@ -516,12 +516,20 @@ func (h *Handler) ListMembers(ctx context.Context, input *OrgPathInput) (*ListMe
 	return &ListMembersOutput{Body: dtos}, nil
 }
 
+// accessAs is the rule for bringing someone in with a role.
+func accessAs(role db.MemberRole) GridRule {
+	if role == db.RoleAdmin {
+		return givePower
+	}
+	return giveAccess
+}
+
 func (h *Handler) AddMember(ctx context.Context, input *AddMemberInput) (*AddMemberOutput, error) {
 	_, orgID, _, err := h.checkOrgAdminAccess(ctx, input.OrgID, "")
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin, "make someone admin"); err != nil {
+	if err := h.allow(ctx, accessAs(input.Body.Role), uuid.Nil); err != nil {
 		return nil, err
 	}
 	member, err := h.svc.Orgs.AddMember(ctx, orgID, svc.AddMemberInput{
@@ -573,8 +581,10 @@ func (h *Handler) UpdateMember(ctx context.Context, input *UpdateMemberInput) (*
 	if callerRole == db.RoleAdmin && targetRole == db.RoleAdmin && targetID != userID {
 		return nil, huma.Error403Forbidden("only the owner can change another admin's role")
 	}
-	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin && targetRole != db.RoleAdmin, "make someone admin"); err != nil {
-		return nil, err
+	if input.Body.Role == db.RoleAdmin && targetRole != db.RoleAdmin {
+		if err := h.allow(ctx, givePower, uuid.Nil); err != nil {
+			return nil, err
+		}
 	}
 	err = h.svc.Orgs.UpdateMemberRole(ctx, orgID, targetID, input.Body.Role)
 	if errors.Is(err, svc.ErrOwnerMembership) {
@@ -614,7 +624,7 @@ func (h *Handler) CreateInvitation(ctx context.Context, input *CreateInvitationI
 	if role == db.RoleMember {
 		return nil, huma.Error403Forbidden("insufficient permissions")
 	}
-	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin, "make someone admin"); err != nil {
+	if err := h.allow(ctx, accessAs(input.Body.Role), uuid.Nil); err != nil {
 		return nil, err
 	}
 	inv, err := h.svc.Orgs.CreateInvitation(ctx, orgID, userID, input.Body.Email, input.Body.Role)
@@ -631,6 +641,9 @@ func (h *Handler) CreateInvitation(ctx context.Context, input *CreateInvitationI
 func (h *Handler) SendInvitation(ctx context.Context, input *SendInvitationInput) (*struct{}, error) {
 	_, orgID, _, err := h.checkOrgAdminAccess(ctx, input.OrgID, "")
 	if err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, giveAccess, uuid.Nil); err != nil {
 		return nil, err
 	}
 	id, err := parseUUID(input.InvitationID)
@@ -766,7 +779,7 @@ func (h *Handler) RemoveMember(ctx context.Context, input *RemoveMemberInput) (*
 	if callerRole == db.RoleAdmin && targetRole == db.RoleAdmin && targetID != userID {
 		return nil, huma.Error403Forbidden("only the owner can remove another admin")
 	}
-	if err := h.requireReauth(ctx, "removed a member"); err != nil {
+	if err := h.allow(ctx, removeMember, uuid.Nil); err != nil {
 		return nil, err
 	}
 	take := cmp.Or(input.Body, &svc.MemberLeaving{}).Once()

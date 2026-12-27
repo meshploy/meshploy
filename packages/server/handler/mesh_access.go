@@ -151,7 +151,7 @@ func (h *Handler) SetMeshEnforced(ctx context.Context, input *SetMeshEnforcedInp
 	if err := h.requireServerOwner(ctx, "enforce the mesh's access policy"); err != nil {
 		return nil, err
 	}
-	if err := h.requireReauth(ctx, "changed whether the mesh policy is enforced"); err != nil {
+	if err := h.allow(ctx, changeServer, uuid.Nil); err != nil {
 		return nil, err
 	}
 	if h.svc.Headscale == nil {
@@ -231,6 +231,11 @@ func (h *Handler) SetMeshReach(ctx context.Context, input *SetMeshReachInput) (*
 	resourceID, err := uuid.Parse(input.Body.ResourceID)
 	if err != nil {
 		return nil, huma.Error400BadRequest("invalid resource id")
+	}
+	if input.Body.Reach {
+		if err := h.allow(ctx, giveAccess, uuid.Nil); err != nil {
+			return nil, err
+		}
 	}
 	err = h.svc.MeshAccess.SetReach(ctx, orgID, userID, db.ResourceType(input.Body.ResourceType), resourceID, input.Body.Reach)
 	if errors.Is(err, service.ErrReachResource) {

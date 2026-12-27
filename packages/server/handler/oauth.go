@@ -351,7 +351,7 @@ func (h *Handler) OAuthDecide(ctx context.Context, in *OAuthDecideInput) (*OAuth
 		if err != nil {
 			return nil, err
 		}
-		if err := h.requireConfirmedForKey(ctx, orgID, id); err != nil {
+		if err := h.allowKey(ctx, orgID, id); err != nil {
 			return nil, err
 		}
 		agentID = &id

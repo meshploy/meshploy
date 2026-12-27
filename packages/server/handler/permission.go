@@ -215,7 +215,11 @@ func (h *Handler) GrantPermission(ctx context.Context, input *GrantPermissionInp
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requirePersonFor(ctx, agent, "give an agent rights"); err != nil {
+	rule := giveAccess
+	if agent {
+		rule = givePower
+	}
+	if err := h.allow(ctx, rule, uuid.Nil); err != nil {
 		return nil, err
 	}
 	return nil, h.svc.Permissions.Grant(ctx, orgID, targetID, resourceID, input.Body.ResourceType, input.Body.Action)

@@ -120,13 +120,14 @@ func (f terminalFixture) get(t *testing.T, orgID, projectID, serviceID, pod stri
 	return rec.Code
 }
 
+// ticketFor is a ticket of the user for a terminal in projectA.
 func (f terminalFixture) ticketFor(t *testing.T, userIDStr string) string {
 	t.Helper()
 	uid, err := parseUUID(userIDStr)
 	if err != nil {
 		t.Fatalf("parse uuid: %v", err)
 	}
-	tok, _, err := f.svc.Tickets.Mint(uid)
+	tok, _, err := f.svc.Tickets.Mint(uid, uuid.MustParse(f.projectA))
 	if err != nil {
 		t.Fatalf("mint ticket: %v", err)
 	}
@@ -246,7 +247,7 @@ func TestNodeTerminalRequiresAnAdmin(t *testing.T) {
 
 	open := func(userID uuid.UUID) int {
 		t.Helper()
-		ticket, _, err := svc.Tickets.Mint(userID)
+		ticket, _, err := svc.Tickets.Mint(userID, node.ID)
 		if err != nil {
 			t.Fatalf("mint ticket: %v", err)
 		}

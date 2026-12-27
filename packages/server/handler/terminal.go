@@ -34,6 +34,15 @@ type TerminalTicketOutput struct {
 	}
 }
 
+// TerminalTicketInput names what the ticket opens a terminal on: a service of
+// a project, or a machine.
+type TerminalTicketInput struct {
+	Body struct {
+		ProjectID string `json:"project_id,omitempty" doc:"The project, or level, of the service"`
+		NodeID    string `json:"node_id,omitempty" doc:"The machine, instead of a project"`
+	}
+}
+
 // registerTerminalRoutes mounts the ticket exchange. The WebSocket endpoints
 // themselves are raw routes (see RegisterRaw) because they hijack the
 // connection; this one is an ordinary authenticated request, so it goes through
@@ -46,15 +55,28 @@ func (h *Handler) registerTerminalRoutes(api huma.API) {
 		Summary:     "Mint a single-use ticket for a terminal WebSocket",
 		Description: "Browsers cannot set headers on a WebSocket handshake, so the " +
 			"terminal endpoints authenticate with a short-lived single-use ticket " +
-			"passed in the query string instead of the session token.",
+			"passed in the query string instead of the session token. It opens a " +
+			"terminal in the project, or on the machine, it was made for.",
 		Tags:     []string{"Terminal"},
 		Security: []map[string][]string{{"bearer": {}}},
-	}, func(ctx context.Context, _ *struct{}) (*TerminalTicketOutput, error) {
+	}, func(ctx context.Context, in *TerminalTicketInput) (*TerminalTicketOutput, error) {
 		userID, err := requireUser(ctx)
 		if err != nil {
 			return nil, err
 		}
-		tok, exp, err := h.svc.Tickets.Mint(userID)
+		// Asked here, not at the handshake: a WebSocket cannot ask to confirm.
+		rule, id := openServiceTerminal, in.Body.ProjectID
+		if in.Body.NodeID != "" {
+			rule, id = openNodeTerminal, in.Body.NodeID
+		}
+		target, err := parseUUID(id)
+		if err != nil {
+			return nil, err
+		}
+		if err := h.allow(ctx, rule, target); err != nil {
+			return nil, err
+		}
+		tok, exp, err := h.svc.Tickets.Mint(userID, target)
 		if err != nil {
 			return nil, huma.Error500InternalServerError("mint ticket: " + err.Error())
 		}
@@ -66,7 +88,8 @@ func (h *Handler) registerTerminalRoutes(api huma.API) {
 }
 
 // wsUserFromTicket redeems the single-use ticket in the query string and
-// returns the user it identifies.
+// returns the user it identifies. param is the one of the URL's ids the ticket
+// was made for.
 //
 // A browser's WebSocket handshake cannot carry headers, so the credential sits
 // in the URL, and URLs are logged. Never put the session JWT there: a ticket
@@ -74,9 +97,9 @@ func (h *Handler) registerTerminalRoutes(api huma.API) {
 //
 // Redeeming only establishes identity. Every caller must still authorize the
 // specific org and resource afterwards.
-func (h *Handler) wsUserFromTicket(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
-	userID, ok := h.svc.Tickets.Redeem(r.URL.Query().Get("ticket"))
-	if !ok {
+func (h *Handler) wsUserFromTicket(w http.ResponseWriter, r *http.Request, param string) (uuid.UUID, bool) {
+	userID, target, ok := h.svc.Tickets.Redeem(r.URL.Query().Get("ticket"))
+	if id, err := uuid.Parse(chi.URLParam(r, param)); !ok || err != nil || id != target {
 		http.Error(w, "invalid or expired ticket", http.StatusUnauthorized)
 		return uuid.Nil, false
 	}
@@ -121,7 +144,7 @@ func (q *resizeQueue) Next() *remotecommand.TerminalSize {
 func (h *Handler) NodeTerminal(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	userID, ok := h.wsUserFromTicket(w, r)
+	userID, ok := h.wsUserFromTicket(w, r, "nodeId")
 	if !ok {
 		return
 	}
@@ -310,7 +333,7 @@ func (h *Handler) NodeTerminal(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ServiceTerminal(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
-	userID, ok := h.wsUserFromTicket(w, r)
+	userID, ok := h.wsUserFromTicket(w, r, "projectId")
 	if !ok {
 		return
 	}

@@ -383,7 +383,7 @@ func (h *Handler) DeleteProject(ctx context.Context, input *ProjectPathInput) (*
 		return nil, deleteProjectError(err)
 	}
 	if !h.agentDeletesProjects(ctx) {
-		if err := h.requireReauthInProduction(ctx, projectID, "deleted a project"); err != nil {
+		if err := h.allow(ctx, eraseData, projectID); err != nil {
 			return nil, err
 		}
 	}
