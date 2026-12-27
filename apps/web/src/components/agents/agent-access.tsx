@@ -217,7 +217,7 @@ function ProjectInside({ orgId, token, project: p, admin, edit }: { orgId: strin
         )
       })}
       {/* What is granted through another source still shows. */}
-      {p.inside.filter((r) => r.resourceType !== "level" && r.via).map((r) => (
+      {p.inside.filter((r) => r.via).map((r) => (
         <InsideRow key={`${r.resourceId}-${r.via}`} kind={r.resourceType} marks={(a) => r.actions.includes(a) && <MarkIcon mark="yes" />}
           name={<>{p.links?.get(r.resourceId)?.(r.resourceName) ?? r.resourceName}<span className="text-muted-foreground"> · via {r.via}</span></>} />
       ))}
@@ -396,7 +396,7 @@ export function MemberAccess({ orgId, userId, token }: { orgId: string; userId: 
 /** The agent's access, as a draft saved by the page's ConfigSaveBar, which must wrap it. */
 export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
   const qc = useQueryClient()
-  const { data: perms = [] } = useQuery({
+  const { data: perms = [], error, isLoadingError } = useQuery({
     queryKey: ["member-permissions", orgId, agent.id],
     queryFn: () => permissionsApi.listForMember(orgId, agent.id, token),
     enabled: !!orgId,
@@ -425,20 +425,25 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
     // Production alone is something inside its project.
   ].map((p) => p.resource_type === "production" ? { ...p, resource_name: "production", parent_project_id: p.resource_id } : p)
   useConfigSave("Access", draft, async () => {
-    for (const k of keys.filter((k) => !saved.keys.includes(k))) {
-      const [resource_type, resource_id, action] = k.split("|")
-      await permissionsApi.grant(orgId, agent.id, { resource_type, resource_id, action } as PermissionBody, token)
+    try {
+      // First: it asks to confirm, and giving up must leave nothing changed.
+      if (mayConfirm !== saved.mayConfirm) await agentsApi.update(orgId, agent.id, { may_confirm: mayConfirm }, token)
+      for (const k of keys.filter((k) => !saved.keys.includes(k))) {
+        const [resource_type, resource_id, action] = k.split("|")
+        await permissionsApi.grant(orgId, agent.id, { resource_type, resource_id, action } as PermissionBody, token)
+      }
+      for (const p of direct.filter((p) => !keys.includes(key(p)))) {
+        await permissionsApi.revoke(orgId, agent.id, { resource_type: p.resource_type, resource_id: p.resource_id, action: p.action }, token)
+      }
+    } finally {
+      // A failure half way too: what was given before it is given.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["member-permissions", orgId, agent.id] }),
+        qc.invalidateQueries({ queryKey: ["agents", orgId] }),
+        // The Access tabs of the projects and resources it changed list it too.
+        qc.invalidateQueries({ queryKey: ["resource-permissions", orgId] }),
+      ])
     }
-    for (const p of direct.filter((p) => !keys.includes(key(p)))) {
-      await permissionsApi.revoke(orgId, agent.id, { resource_type: p.resource_type, resource_id: p.resource_id, action: p.action }, token)
-    }
-    if (mayConfirm !== saved.mayConfirm) await agentsApi.update(orgId, agent.id, { may_confirm: mayConfirm }, token)
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ["member-permissions", orgId, agent.id] }),
-      qc.invalidateQueries({ queryKey: ["agents", orgId] }),
-      // The Access tabs of the projects and resources it changed list it too.
-      qc.invalidateQueries({ queryKey: ["resource-permissions", orgId] }),
-    ])
   })
   // Where each resource ticked here is, for a wider tick to find what it covers.
   const envOfTicked = useRef(new Map<string, string>())
@@ -493,6 +498,8 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
     links,
     levels: [...levelOf].filter(([, l]) => l.root === p.id).map(([id, l]) => ({ id, name: l.name })),
   }))
+
+  if (isLoadingError) return <p role="alert" className="text-sm text-destructive">Could not load this access: {error.message}</p>
 
   return (
     <div className="space-y-7">

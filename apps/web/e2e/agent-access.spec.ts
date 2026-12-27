@@ -427,3 +427,83 @@ test("given production alone, you add to it but are not offered the project's ow
   await expect(page.getByRole("menuitem", { name: "staging" })).toBeVisible()
   await expect(page.getByRole("menuitem", { name: "New level" })).toHaveCount(0)
 })
+
+/** Answers the page's requests to method and path itself, from the nth on, in place of the demo. */
+const answer = (page: import("@playwright/test").Page, method: string, path: string, status: number, body: unknown, from = 1) =>
+  page.addInitScript(([method, path, status, body, from]) => {
+    const real = window.fetch
+    let seen = 0
+    window.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.origin)
+      if ((init?.method ?? "GET") !== method || !url.pathname.endsWith(path) || ++seen < from) return real(input, init)
+      return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
+    }
+  }, [method, path, status, body, from] as const)
+
+test("giving access on a level says it is that level alone", async ({ page }) => {
+  await loginAsDemo(page)
+  await goto(page, "/projects/00000000-0000-0000-0000-0000000000b1/access")
+  await page.getByRole("button", { name: "Give access" }).click()
+  await expect(page.getByRole("dialog", { name: "Give access to staging of Demo Project" }).getByText("They get what you pick on this level alone, and nothing else in its project.")).toBeVisible()
+  await expect(page.getByRole("region", { name: "All environments" })).toHaveCount(0)
+})
+
+test("giving up on confirming it's you leaves an agent's access as it was", async ({ page }) => {
+  await answer(page, "PATCH", `/agents/${AGENT}`, 403, { title: "Reauthentication required", detail: "confirm it's you" })
+  await loginAsDemo(page)
+  await goto(page, `/agents/${AGENT}`)
+  const sent = sentGrants(page)
+  await page.getByRole("button", { name: "Grant deploy on Demo Project" }).click()
+  await page.getByRole("switch", { name: "Can do actions that ask to confirm" }).click()
+  await page.getByRole("button", { name: "Save", exact: true }).click()
+  await page.getByRole("dialog", { name: "Confirm it's you" }).getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
+  expect(sent).toEqual([])
+})
+
+for (const [where, path, on] of [
+  ["an agent's page", `/agents/${AGENT}`, "on Demo Project"],
+  ["an Access tab", `/projects/${DEMO}/services/00000000-0000-0000-0000-000000000006/permissions`, "Deployment assistant"],
+]) {
+  test(`a Save that fails half way leaves ${where} showing what was given`, async ({ page }) => {
+    await answer(page, "POST", `/members/${AGENT}/permissions`, 500, { detail: "it broke" }, 2)
+    await loginAsDemo(page)
+    await goto(page, path)
+    const cell = (verb: string, action: string) => page.getByRole("button", { name: new RegExp(`^${verb} ${action} .*${on}$`) })
+    await cell("Grant", "create").click()
+    await cell("Grant", "update").click()
+    await page.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(page.getByText("Some changes could not be saved.")).toBeVisible()
+    await page.getByRole("button", { name: "Reset", exact: true }).click()
+    await expect(cell("Revoke", "create")).toBeVisible()
+    await expect(cell("Grant", "update")).toBeVisible()
+  })
+}
+
+test("access that could not be read is an error, not no access", async ({ page }) => {
+  await answer(page, "GET", "/permissions", 500, { detail: "it broke" })
+  await loginAsDemo(page)
+  await goto(page, "/projects/00000000-0000-0000-0000-000000000040/access")
+  await expect(page.getByRole("alert")).toHaveText("Could not load who has access: it broke", { timeout: 15_000 })
+  await expect(page.getByText("No one besides owners and admins.")).toHaveCount(0)
+  await goto(page, `/agents/${AGENT}`)
+  await expect(page.getByRole("alert")).toHaveText("Could not load this access: it broke", { timeout: 15_000 })
+  await expect(page.getByRole("table", { name: "What this agent can do" })).toHaveCount(0)
+})
+
+test("access from another source is shown, and not changed here", async ({ page }) => {
+  const via = { kind: "crew", id: "1", label: "crew", name: "Platform" }
+  await answer(page, "GET", `/members/${AGENT}/permissions`, 200, [
+    { id: "1", resource_type: "project", resource_id: "00000000-0000-0000-0000-0000000000b1", action: "view", via },
+  ])
+  await answer(page, "GET", `/projects/00000000-0000-0000-0000-0000000000b1/permissions`, 200, [
+    { user_id: AGENT, user_name: "Deployment assistant", user_email: "", action: "update", via },
+  ])
+  await loginAsDemo(page)
+  await goto(page, `/agents/${AGENT}`)
+  await page.getByRole("button", { name: "Show what is inside Demo Project" }).click()
+  await expect(page.getByRole("row", { name: /staging · via crew Platform/ }).getByRole("img", { name: "allowed", exact: true })).toBeVisible()
+  await goto(page, "/projects/00000000-0000-0000-0000-0000000000b1/access")
+  await expect(page.getByTitle("Granted via crew Platform")).toBeVisible()
+  await expect(page.getByRole("button", { name: /update .* Deployment assistant/ })).toHaveCount(0)
+})

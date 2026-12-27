@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,5 +216,21 @@ func TestPromotingTakesBothLevels(t *testing.T) {
 	grant(db.ResourceProduction, prod)
 	if code, out := g.do(dev, middleware.CredentialSession, "POST", promote, ""); code == http.StatusForbidden {
 		t.Errorf("staging and production: %d %.200s", code, out)
+	}
+}
+
+// A grant from another source says so in both lists: it is changed there, and
+// revoking it here would do nothing.
+func TestADerivedGrantSaysWhereItComesFrom(t *testing.T) {
+	g := newScopeRig(t)
+	org, prod := g.theirs.id("orgs"), g.theirs.id("projects")
+	ravi := g.join("derived", db.RoleMember, db.UserHuman)
+	must(t, g.database.Create(&db.ResourcePermission{OrganizationID: org, UserID: ravi, ResourceType: db.ResourceProject, ResourceID: prod,
+		Action: db.ActionView, Source: "crew:" + uuid.NewString()}).Error)
+	for _, path := range []string{"/members/" + ravi.String(), "/projects/" + prod.String()} {
+		_, body := g.do(g.owner, middleware.CredentialSession, "GET", "/api/v1/orgs/"+g.theirs["org"]+path+"/permissions", "")
+		if !strings.Contains(body, `"via":{"kind":"crew"`) {
+			t.Errorf("%s: %s, want where it comes from", path, body)
+		}
 	}
 }

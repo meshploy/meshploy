@@ -84,13 +84,13 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
   const resourceQueryKey = ["resource-permissions", orgId, resourceType, resourceId]
   const projectQueryKey = ["resource-permissions", orgId, "project", projectId]
 
-  const { data: resourceRows = [], isLoading: resourceLoading } = useQuery({
+  const { data: resourceRows = [], isLoading: resourceLoading, error: resourceError, isLoadingError: resourceUnread } = useQuery({
     queryKey: resourceQueryKey,
     queryFn: () => permissionsApi.listForResource(orgId, resourceType, resourceId, token),
     enabled: !!orgId && !!resourceId,
   })
 
-  const { data: projectRows = [], isLoading: projectLoading } = useQuery({
+  const { data: projectRows = [], isLoading: projectLoading, error: projectError, isLoadingError: projectUnread } = useQuery({
     queryKey: projectQueryKey,
     queryFn: () => permissionsApi.listForResource(orgId, "project", projectId, token),
     enabled: !!orgId && !!projectId,
@@ -123,19 +123,23 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
   useEffect(() => draft.sync(JSON.parse(savedJSON), rebaseKeys), [savedJSON])
   useConfigSave(resourceType === "production" ? "Access to production only" : "Access", draft, async () => {
     const body = (action: string) => ({ resource_type: resourceType as ResourceType, resource_id: resourceId, action: action as ResourceAction })
-    for (const k of draft.value.filter((k) => !savedKeys.includes(k))) {
-      const [userId, action] = k.split("|")
-      await permissionsApi.grant(orgId, userId, body(action), token)
+    try {
+      for (const k of draft.value.filter((k) => !savedKeys.includes(k))) {
+        const [userId, action] = k.split("|")
+        await permissionsApi.grant(orgId, userId, body(action), token)
+      }
+      for (const k of savedKeys.filter((k) => !draft.value.includes(k))) {
+        const [userId, action] = k.split("|")
+        await permissionsApi.revoke(orgId, userId, body(action), token)
+      }
+    } finally {
+      // A failure half way too: what was given before it is given.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: resourceQueryKey }),
+        qc.invalidateQueries({ queryKey: reachKey }),
+        qc.invalidateQueries({ queryKey: ["member-permissions", orgId] }),
+      ])
     }
-    for (const k of savedKeys.filter((k) => !draft.value.includes(k))) {
-      const [userId, action] = k.split("|")
-      await permissionsApi.revoke(orgId, userId, body(action), token)
-    }
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: resourceQueryKey }),
-      qc.invalidateQueries({ queryKey: reachKey }),
-      qc.invalidateQueries({ queryKey: ["member-permissions", orgId] }),
-    ])
   })
 
   if (resourceLoading || projectLoading) {
@@ -147,6 +151,12 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
     )
   }
 
+  if (resourceUnread || projectUnread) {
+    return <p role="alert" className="text-sm text-destructive">Could not load who has access: {(resourceError ?? projectError)?.message}</p>
+  }
+
+  // A level is a project of its own, under another.
+  const what = resourceType === "production" ? "production" : resourceType === "project" && projectId ? "this level" : `this ${resourceType}`
   const combinedMap = buildCombinedGrants(projectRows, resourceRows)
   const userGrants = Array.from(combinedMap.values()).map((u) => ({
     ...u,
@@ -161,7 +171,7 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
           {(resourceType !== "project" || projectId) && <Lock className="inline h-3 w-3 mr-0.5 mb-0.5" />}
           {resourceType === "project"
             ? projectId ? "Locked ones come from the project above. The others apply to this level and all in it." : "Applies to everything in this project and its levels."
-            : <>Locked ones come from the project. The others apply to {resourceType === "production" ? "production" : `this ${resourceType}`} only.</>}
+            : <>Locked ones come from the project. The others apply to {what} only.</>}
         </p>
         {isAdmin && (
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="size-3.5" />Give access</Button>
@@ -169,7 +179,7 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
       </div>
       {adding && (
         <AddMemberDialog orgId={orgId} token={token} resourceType={resourceType} resourceId={resourceId}
-          title={`Give access to ${resourceName ?? `this ${resourceType}`}`} listed={new Set(userGrants.map((u) => u.userId))}
+          what={what} title={`Give access to ${resourceName ?? what}`} listed={new Set(userGrants.map((u) => u.userId))}
           onClose={() => setAdding(false)}
           onAdded={() => { qc.invalidateQueries({ queryKey: resourceQueryKey }); qc.invalidateQueries({ queryKey: ["member-permissions", orgId] }) }} />
       )}
@@ -177,7 +187,7 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
       {userGrants.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 py-8 flex flex-col items-center gap-2 text-muted-foreground">
           <p className="text-xs">No one besides owners and admins.</p>
-          <p className="text-xs">Give access to a member or an agent to let them work on {resourceType === "production" ? "production alone" : `this ${resourceType}`}.</p>
+          <p className="text-xs">Give access to a member or an agent to let them work on {resourceType === "production" ? "production alone" : what}.</p>
         </div>
       ) : (
         <div className="console-record-list rounded-xl border border-border overflow-hidden divide-y divide-border/40">
@@ -278,8 +288,8 @@ function UserGrantRow({ user, link, onToggle, reach, reachPending, onReach }: {
  * its project. Owners and admins already have it, and whoever is listed is
  * changed in the list: neither is offered.
  */
-function AddMemberDialog({ orgId, token, resourceType, resourceId, title, listed, onClose, onAdded }: {
-  orgId: string; token: string; resourceType: ResourceType; resourceId: string; title: string
+function AddMemberDialog({ orgId, token, resourceType, resourceId, what, title, listed, onClose, onAdded }: {
+  orgId: string; token: string; resourceType: ResourceType; resourceId: string; what: string; title: string
   listed: Set<string>; onClose: () => void; onAdded: () => void
 }) {
   const members = useQuery({ queryKey: ["members", orgId], queryFn: () => orgsApi.listMembers(orgId, token) })
@@ -304,9 +314,9 @@ function AddMemberDialog({ orgId, token, resourceType, resourceId, title, listed
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{resourceType === "project"
+          <DialogDescription>{what === "this project"
             ? "They get what you pick on everything in this project and its levels."
-            : `They get what you pick on ${resourceType === "production" ? "production" : `this ${resourceType}`} alone, and nothing else in its project.`}</DialogDescription>
+            : `They get what you pick on ${what} alone, and nothing else in its project.`}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">

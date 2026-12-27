@@ -6,6 +6,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
+	"github.com/meshploy/packages/server/service"
 )
 
 // --- Input / Output types ---
@@ -22,6 +23,8 @@ type PermissionContextDTO struct {
 	Action          db.ResourceAction `json:"action"`
 	ResourceName    string            `json:"resource_name,omitempty"`
 	ParentProjectID string            `json:"parent_project_id,omitempty"`
+	// Via is where a derived grant comes from, and is changed.
+	Via *service.GrantVia `json:"via,omitempty"`
 }
 
 type ListPermissionsOutput struct {
@@ -60,6 +63,8 @@ type PermissionsWithUserDTO struct {
 	UserName  string            `json:"user_name"`
 	UserEmail string            `json:"user_email"`
 	Action    db.ResourceAction `json:"action"`
+	// Via is where a derived grant comes from, and is changed.
+	Via *service.GrantVia `json:"via,omitempty"`
 }
 
 // --- Route registration ---
@@ -181,6 +186,7 @@ func (h *Handler) ListMemberPermissions(ctx context.Context, input *MemberPermis
 			ResourceID:   p.ResourceID.String(),
 			Action:       p.Action,
 			ResourceName: p.ResourceName,
+			Via:          p.Via,
 		}
 		if p.ParentProjectID != nil {
 			dto.ParentProjectID = p.ParentProjectID.String()
@@ -247,6 +253,7 @@ func (h *Handler) listResourcePermissions(ctx context.Context, input *ResourcePe
 			UserName:  r.UserName,
 			UserEmail: r.UserEmail,
 			Action:    r.Action,
+			Via:       r.Via,
 		}
 	}
 	return &ListResourcePermissionsOutput{Body: dtos}, nil

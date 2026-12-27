@@ -37,10 +37,10 @@ function ProjectAccessTab() {
     <ConfigSaveBar key={id}><div className="console-page space-y-6">
       <ResourceIntro title="Access" description="What members may do with this project in the console, and with everything in it" />
       {project && (
-        <section aria-label="All environments" className="space-y-2">
+        <section aria-label={isRoot ? "All environments" : "This level"} className="space-y-2">
           {apart && <h2 className="text-sm font-medium">All environments</h2>}
           <ResourcePermissionsSection orgId={orgId} projectId={project.parent_project_id ?? ""} resourceType="project"
-            resourceId={id} resourceName={project.name} token={token} />
+            resourceId={id} resourceName={isRoot ? project.name : `${project.env_name} of ${project.name}`} token={token} />
         </section>
       )}
       {project && apart && (

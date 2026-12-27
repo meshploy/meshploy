@@ -164,7 +164,8 @@ export function ConfigSaveBar({ children }: { children: ReactNode }) {
                 variant="outline"
                 disabled={busy}
                 onClick={() => {
-                  dirty.forEach((e) => e.reset())
+                  // As they are now: a refetch may have moved what they reset to.
+                  entries.current.forEach((get) => { if (get().dirty) get().reset() })
                   setError("")
                 }}
               >
