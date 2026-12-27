@@ -1571,26 +1571,23 @@ func listGiteaRepos(baseURL, token, org string) ([]GitRepo, error) {
 			raw, _ := io.ReadAll(resp.Body)
 			return nil, fmt.Errorf("Gitea API returned %d: %s", resp.StatusCode, string(raw))
 		}
-		var result struct {
-			Data []struct {
-				FullName      string `json:"full_name"`
-				DefaultBranch string `json:"default_branch"`
-				Private       bool   `json:"private"`
-			} `json:"data"`
+		// An organization's repositories come as a list, and a search wraps
+		// its own in data.
+		var repos []GitRepo
+		if org != "" {
+			err = json.NewDecoder(resp.Body).Decode(&repos)
+		} else {
+			err = json.NewDecoder(resp.Body).Decode(&struct{ Data *[]GitRepo }{&repos})
 		}
-		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		if err != nil {
 			return nil, err
 		}
-		for _, r := range result.Data {
-			all = append(all, GitRepo{
-				FullName:      r.FullName,
-				DefaultBranch: r.DefaultBranch,
-				Private:       r.Private,
-			})
-		}
-		if len(result.Data) < 50 {
+		// A server may cap a page below what was asked for, so a short page
+		// is not the last.
+		if len(repos) == 0 {
 			break
 		}
+		all = append(all, repos...)
 		page++
 	}
 	return all, nil
@@ -1625,7 +1622,8 @@ func listGiteaBranches(baseURL, pat, repo string) ([]string, error) {
 		for _, b := range result {
 			all = append(all, b.Name)
 		}
-		if len(result) < 50 {
+		// As above: only an empty page is past the last.
+		if len(result) == 0 {
 			break
 		}
 		page++

@@ -151,3 +151,24 @@ func TestTokenCommentsAreTheOwnersOwn(t *testing.T) {
 		})
 	}
 }
+
+// Gitea lists an organization's repositories bare and a search's wrapped, and
+// a page shorter than asked for is not the last.
+func TestGiteaRepositoriesAndBranchesAreAllListed(t *testing.T) {
+	f := &forge{pages: map[string][]string{
+		"/orgs/acme/repos":          {`[{"full_name":"acme/a","default_branch":"main","private":true}]`, `[{"full_name":"acme/b"}]`},
+		"/repos/search":             {`{"data":[{"full_name":"me/c"}]}`, `{"data":[{"full_name":"me/d"}]}`, `{"data":[]}`},
+		"/repos/acme/shop/branches": {`[{"name":"main"}]`, `[{"name":"next"}]`},
+	}}
+	gi := f.serve(t, "gitea")
+	repos, err := listGiteaRepos(gi.BaseURL, "tok", "acme")
+	if err != nil || len(repos) != 2 || repos[0] != (GitRepo{FullName: "acme/a", DefaultBranch: "main", Private: true}) {
+		t.Fatalf("%v %+v", err, repos)
+	}
+	if repos, err = listGiteaRepos(gi.BaseURL, "tok", ""); err != nil || len(repos) != 2 || repos[1].FullName != "me/d" {
+		t.Fatalf("%v %+v", err, repos)
+	}
+	if names, err := listGiteaBranches(gi.BaseURL, "tok", "acme/shop"); err != nil || len(names) != 2 {
+		t.Fatalf("%v %v", err, names)
+	}
+}
