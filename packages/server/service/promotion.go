@@ -237,6 +237,7 @@ func copyService(ctx context.Context, tx *gorm.DB, src db.Service, level uuid.UU
 		StartCommand:               src.StartCommand,
 		RunOnce:                    src.RunOnce,
 		RunRetries:                 src.RunRetries,
+		DNSAliases:                 src.DNSAliases,
 		LineageID:                  &lineage,
 	}
 	if err := tx.WithContext(ctx).Create(&dst).Error; err != nil {
@@ -300,6 +301,7 @@ func copyService(ctx context.Context, tx *gorm.DB, src db.Service, level uuid.UU
 			ImageRetention:        bc.ImageRetention,
 			AutoDeploy:            bc.AutoDeploy,
 			WatchPaths:            bc.WatchPaths,
+			WorkspaceBuild:        bc.WorkspaceBuild,
 		}
 		if err := tx.WithContext(ctx).Create(&bcCopy).Error; err != nil {
 			return nil, err
