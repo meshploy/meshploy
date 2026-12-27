@@ -651,6 +651,6 @@ export function demoPreviews(): DemoRecord[] {
     pull(109, "Try a darker header", "darker-header", "0d5f6ab2c918", 9 * 24 * 60, { status: "idle" }),
   ]
 }
-db["preview-settings"] = [{ id: crypto.randomUUID(), project_id: stagingRootId, base_level_id: stagingLevelId, max_active: 5, idle_days: 7, use_production_database: false, checked_at: new Date(Date.now() - 70_000).toISOString() }]
+db["preview-settings"] = [{ id: crypto.randomUUID(), project_id: stagingRootId, base_level_id: stagingLevelId, max_active: 5, idle_days: 7, use_production_database: false, comments_off: false, checked_at: new Date(Date.now() - 70_000).toISOString() }]
 db.previews = []
 db.previews.push(...demoPreviews())

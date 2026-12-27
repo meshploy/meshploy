@@ -40,6 +40,7 @@ type SetPreviewSettingsInput struct {
 		MaxActive             int    `json:"max_active,omitempty" minimum:"0" maximum:"20" doc:"How many run at once; 5 when left out"`
 		IdleDays              int    `json:"idle_days,omitempty" minimum:"0" maximum:"30" doc:"Days without activity on the pull request before its preview is deleted; 7 when left out"`
 		UseProductionDatabase bool   `json:"use_production_database,omitempty" doc:"Let previews use production's databases instead of empty ones. An owner or admin turns it on"`
+		CommentsOff           bool   `json:"comments_off,omitempty" doc:"Do not comment on the pull requests; each preview otherwise keeps one comment there with its addresses and how its deployment went"`
 	}
 }
 
@@ -136,6 +137,7 @@ func (h *Handler) SetPreviewSettings(ctx context.Context, input *SetPreviewSetti
 		MaxActive:             input.Body.MaxActive,
 		IdleDays:              input.Body.IdleDays,
 		UseProductionDatabase: input.Body.UseProductionDatabase,
+		CommentsOff:           input.Body.CommentsOff,
 	})
 	if err != nil {
 		return nil, previewError(err)

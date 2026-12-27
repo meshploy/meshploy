@@ -88,6 +88,11 @@ type PreviewSettings struct {
 	// UseProductionDatabase lets previews use a database of production's. Off,
 	// a preview gets an empty one of its own instead.
 	UseProductionDatabase bool `gorm:"not null;default:false" json:"use_production_database"`
+	// CommentsOff stops the comment each preview keeps on its pull request.
+	CommentsOff bool `gorm:"not null;default:false" json:"comments_off"`
+	// CommentsRefused is the slug of the GitHub App that was not allowed to
+	// write one, empty when none was refused.
+	CommentsRefused string `gorm:"not null;default:''" json:"comments_refused,omitempty"`
 	// LastError is why the last check of the pull requests failed; empty when
 	// it did not.
 	LastError string     `gorm:"type:text;not null;default:''" json:"last_error,omitempty"`
@@ -129,6 +134,11 @@ type Preview struct {
 	DeployedCommit string     `gorm:"not null;default:''" json:"deployed_commit"`
 	LevelID        *uuid.UUID `gorm:"type:uuid;index"     json:"level_id,omitempty"`
 	LastActivityAt time.Time  `gorm:"not null"            json:"last_activity_at"`
+	// CommentID is the comment kept on the pull request, 0 for none yet,
+	// CommentBody what it last said and CommentedAt when.
+	CommentID   int64      `gorm:"not null;default:0"            json:"-"`
+	CommentBody string     `gorm:"type:text;not null;default:''" json:"-"`
+	CommentedAt *time.Time `json:"-"`
 
 	Project        Project        `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE"        json:"-"`
 	Level          *Project       `gorm:"foreignKey:LevelID;constraint:OnDelete:SET NULL"         json:"-"`

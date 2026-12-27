@@ -6,6 +6,10 @@ export interface PreviewSettings {
   max_active: number
   idle_days: number
   use_production_database: boolean
+  /** No comment is kept on the pull requests. */
+  comments_off: boolean
+  /** The GitHub App that was not allowed to comment, by its slug; absent when none was refused. */
+  comments_refused?: string
   /** Why the last look at the pull requests failed; absent when it did not. */
   last_error?: string
   /** When the pull requests were last looked at; absent until they are, with the settings as they are. */
@@ -41,7 +45,7 @@ export interface Preview {
   hostnames: string[]
 }
 
-export type PreviewSettingsInput = Pick<PreviewSettings, "base_level_id" | "max_active" | "idle_days" | "use_production_database">
+export type PreviewSettingsInput = Pick<PreviewSettings, "base_level_id" | "max_active" | "idle_days" | "use_production_database" | "comments_off">
 
 const at = (orgId: string, projectId: string) => `/api/v1/orgs/${orgId}/projects/${projectId}`
 

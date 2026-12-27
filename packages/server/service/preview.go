@@ -39,6 +39,10 @@ type PreviewService struct {
 	deployments *DeploymentService
 	// pulls lists a repository's open pull requests; a test's own when set.
 	pulls func(ctx context.Context, integration *db.GitIntegration, repo string) ([]PullRequest, error)
+	// comments writes on pull requests, and commentAfter holds, by preview,
+	// when one that failed is tried again. See preview_comment.go.
+	comments     previewCommenter
+	commentAfter sync.Map
 }
 
 const (
@@ -76,6 +80,13 @@ func lockPreviews(root uuid.UUID) (unlock func()) {
 	return mu.Unlock
 }
 
+// tryLockPreviews is lockPreviews for work that can wait for its next turn.
+func tryLockPreviews(root uuid.UUID) (unlock func(), ok bool) {
+	l, _ := previewLocks.LoadOrStore(root, &sync.Mutex{})
+	mu := l.(*sync.Mutex)
+	return mu.Unlock, mu.TryLock()
+}
+
 // ─── Settings ─────────────────────────────────────────────────────────────────
 
 // Settings returns a project's preview settings, nil when previews are off.
@@ -97,6 +108,7 @@ type PreviewSettingsInput struct {
 	MaxActive             int
 	IdleDays              int
 	UseProductionDatabase bool
+	CommentsOff           bool
 }
 
 // Enable turns previews on for a project, or changes how they are made.
@@ -141,10 +153,19 @@ func (s *PreviewService) Enable(ctx context.Context, projectID uuid.UUID, in Pre
 	if set == nil {
 		set = &db.PreviewSettings{ProjectID: projectID}
 	} else if set.BaseLevelID != in.BaseLevelID || set.UseProductionDatabase != in.UseProductionDatabase {
-		if err := s.clear(ctx, projectID); err != nil {
+		if err := s.reset(ctx, projectID); err != nil {
 			return nil, err
 		}
 	}
+	if in.CommentsOff && !set.CommentsOff {
+		rows, err := s.commented(ctx, projectID)
+		if err != nil {
+			return nil, err
+		}
+		defer s.withdraw(projectID, rows)
+		set.CommentsRefused = ""
+	}
+	set.CommentsOff = in.CommentsOff
 	// Checked under the old settings says nothing about these.
 	set.CheckedAt, set.LastError = nil, ""
 	set.BaseLevelID, set.MaxActive, set.IdleDays, set.UseProductionDatabase = in.BaseLevelID, in.MaxActive, in.IdleDays, in.UseProductionDatabase
@@ -157,18 +178,31 @@ func (s *PreviewService) Enable(ctx context.Context, projectID uuid.UUID, in Pre
 // Disable turns previews off and deletes the ones there are.
 func (s *PreviewService) Disable(ctx context.Context, projectID uuid.UUID) error {
 	defer lockPreviews(projectID)()
-	if err := s.clear(ctx, projectID); err != nil {
+	rows, err := s.commented(ctx, projectID)
+	if err != nil {
 		return err
 	}
-	return s.db.WithContext(ctx).Where("project_id = ?", projectID).Delete(&db.PreviewSettings{}).Error
-}
-
-// clear deletes a project's previews, levels first.
-func (s *PreviewService) clear(ctx context.Context, projectID uuid.UUID) error {
 	if err := s.promotions.deletePreviewLevels(ctx, "parent_project_id = ?", projectID); err != nil {
 		return err
 	}
-	return s.db.WithContext(ctx).Where("project_id = ?", projectID).Delete(&db.Preview{}).Error
+	if err := s.db.WithContext(ctx).Where("project_id = ?", projectID).Delete(&db.Preview{}).Error; err != nil {
+		return err
+	}
+	if err := s.db.WithContext(ctx).Where("project_id = ?", projectID).Delete(&db.PreviewSettings{}).Error; err != nil {
+		return err
+	}
+	s.withdraw(projectID, rows)
+	return nil
+}
+
+// reset deletes the levels of a project's previews, which wait to be made
+// again. The rows stay, as they know the comments on the pull requests.
+func (s *PreviewService) reset(ctx context.Context, projectID uuid.UUID) error {
+	if err := s.promotions.deletePreviewLevels(ctx, "parent_project_id = ?", projectID); err != nil {
+		return err
+	}
+	return s.db.WithContext(ctx).Model(&db.Preview{}).Where("project_id = ?", projectID).
+		Updates(map[string]any{"level_id": nil, "status": db.PreviewWaiting, "error": "", "deployed_commit": ""}).Error
 }
 
 // ─── Reading ──────────────────────────────────────────────────────────────────
@@ -506,6 +540,7 @@ func (s *PreviewService) sync(ctx context.Context, set *db.PreviewSettings) erro
 			live++
 			continue
 		}
+		s.sayClosed(ctx, set, p)
 		if err := s.db.WithContext(ctx).Delete(&db.Preview{}, "id = ?", p.ID).Error; err != nil {
 			return err
 		}
@@ -517,7 +552,7 @@ func (s *PreviewService) sync(ctx context.Context, set *db.PreviewSettings) erro
 		if ha, hb := a.row != nil && a.row.LevelID != nil, b.row != nil && b.row.LevelID != nil; ha != hb {
 			return ha
 		}
-		return a.pr.UpdatedAt.After(b.pr.UpdatedAt)
+		return a.pr.activity(a.row).After(b.pr.activity(b.row))
 	})
 	held := checkProjectHold(ctx, s.db, set.ProjectID)
 	if held != nil {
@@ -525,12 +560,12 @@ func (s *PreviewService) sync(ctx context.Context, set *db.PreviewSettings) erro
 	}
 	idleBefore := time.Now().Add(-time.Duration(set.IdleDays) * 24 * time.Hour)
 	for _, w := range open {
-		p := w.row
+		p, active := w.row, w.pr.activity(w.row)
 		if p == nil {
 			p = &db.Preview{ProjectID: set.ProjectID, GitIntegrationID: w.source.integration.ID, Repo: w.repo, Number: w.pr.Number}
 		}
 		p.Title, p.URL, p.Branch, p.Commit = w.pr.Title, w.pr.URL, w.pr.Branch, w.pr.Commit
-		p.LastActivityAt = w.pr.UpdatedAt
+		p.LastActivityAt = active
 		if p.Status == db.PreviewLive && p.LevelID == nil {
 			p.Status = db.PreviewRemoved // its level was deleted as a level
 		}

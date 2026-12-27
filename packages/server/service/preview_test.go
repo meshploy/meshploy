@@ -355,7 +355,9 @@ func TestAPreviewStaysOffProductionsDatabase(t *testing.T) {
 		assert.Contains(t, env(w, w.in(t, p.LevelID, "web")), "shop-pr-12.svc")
 
 		w.enable(t, service.PreviewSettingsInput{BaseLevelID: w.prod, UseProductionDatabase: true})
-		assert.Empty(t, w.list(t), "made again under the new rule")
+		p = w.list(t)[12]
+		assert.Equal(t, meshdb.PreviewWaiting, p.Status, "to be made again under the new rule")
+		assert.Nil(t, p.LevelID)
 		p = w.sync(t)[12]
 		require.Empty(t, p.Error)
 		assert.Contains(t, env(w, w.in(t, p.LevelID, "web")), "production-password")

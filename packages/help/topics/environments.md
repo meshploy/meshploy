@@ -90,9 +90,11 @@ A **preview** runs an open pull request in a temporary copy of the project, at a
 
 A preview **never uses production's databases**. Where a service would, the preview gets an empty database of its own, and a service with production's address typed into its variables is not started. An owner or admin can allow production's databases in the settings, and unmerged code then reads and changes the real data.
 
+Each preview keeps **one comment** on its pull request, with its address and how the deployment went. The comment is edited as things change, so nobody is notified twice. It never shows an error's text, since anyone who can read the repository can read it. You can switch comments off in the settings.
+
 Pull requests from **forks** get no preview, since their code comes from outside the project. A preview is never promoted: merge the pull request and promote as usual.
 
-Previews read pull requests through a GitHub App, connected in Integrations. A new App reports them at once; one connected before previews existed reports pushes only, so a pull request opened or closed without a push is noticed within a few minutes.
+Previews read pull requests through a GitHub App, connected in Integrations. A new App reports them at once; one connected before previews existed reports pushes only, so a pull request opened or closed without a push is noticed within a few minutes. An App made before comments existed may also need **Read and write** on pull requests, set on GitHub. The settings say so when GitHub refuses a comment.
 
 ## Where an image came from {#provenance}
 

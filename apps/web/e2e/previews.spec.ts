@@ -44,6 +44,16 @@ test.describe("Pull request previews", () => {
     await expect(row(page, "#128")).toContainText("Deleted")
   })
 
+  test("the comment on the pull request is on until switched off", async ({ page }) => {
+    await goto(page, `/projects/${DEMO_PROJECT_ID}/settings`)
+    const comments = page.getByRole("switch", { name: "Comment on the pull request" })
+    await expect(comments).toBeChecked({ timeout: 10_000 })
+    const saved = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/preview-settings"))
+    await comments.click()
+    expect((await saved).postDataJSON()).toMatchObject({ comments_off: true, idle_days: 7 })
+    await expect(comments).not.toBeChecked()
+  })
+
   test("production's data is asked about, and turning off then on works", async ({ page }) => {
     await goto(page, `/projects/${DEMO_PROJECT_ID}/settings`)
     const dialog = page.getByRole("dialog")

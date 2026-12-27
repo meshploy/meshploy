@@ -53,6 +53,35 @@ func UsePullsForTest(s *Services, list func(repo string) ([]PullRequest, error))
 	}
 }
 
+// PullCommentsForTest stands in for the comments GitHub keeps.
+type PullCommentsForTest struct {
+	Put    func(repo string, number int, id int64, marker, body string) (int64, time.Time, error)
+	Remove func(repo string, id int64) error
+}
+
+func (c PullCommentsForTest) put(_ context.Context, _ *meshdb.GitIntegration, repo string, number int, id int64, marker, body string) (int64, time.Time, error) {
+	return c.Put(repo, number, id, marker, body)
+}
+
+func (c PullCommentsForTest) remove(_ context.Context, _ *meshdb.GitIntegration, repo string, id int64) error {
+	return c.Remove(repo, id)
+}
+
+// UseCommentsForTest has previews comment through c.
+func UseCommentsForTest(s *Services, c PullCommentsForTest) { s.Previews.comments = c }
+
+// CommentForTest is one pass over a project's comments, with any that failed
+// due again.
+func CommentForTest(s *Services, project uuid.UUID) error {
+	s.Previews.commentAfter.Clear()
+	return s.Previews.comment(context.Background(), project)
+}
+
+var (
+	ErrCommentGoneForTest    = errCommentGone
+	ErrCommentRefusedForTest = error(commentRefused{})
+)
+
 // CommitFromBuildLog exposes the build-log parser to tests.
 var CommitFromBuildLog = commitFromBuildLog
 

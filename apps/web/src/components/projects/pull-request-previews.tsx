@@ -321,7 +321,7 @@ export function PreviewSettingsSection({ orgId, projectId, token }: { orgId: str
   const base = levels.find((l) => l.project_id === s?.base_level_id)
   const running = list.filter((p) => p.level_id).length
   const change = (patch: Partial<PreviewSettingsInput>) => {
-    const next = { base_level_id: s!.base_level_id, max_active: s!.max_active, idle_days: s!.idle_days, use_production_database: s!.use_production_database, ...patch }
+    const next = { base_level_id: s!.base_level_id, max_active: s!.max_active, idle_days: s!.idle_days, use_production_database: s!.use_production_database, comments_off: s!.comments_off, ...patch }
     save.reset()
     // Another level or another rule about data makes every preview again.
     const remakes = next.base_level_id !== s!.base_level_id || next.use_production_database !== s!.use_production_database
@@ -347,7 +347,7 @@ export function PreviewSettingsSection({ orgId, projectId, token }: { orgId: str
             onCheckedChange={(on) => {
               save.reset()
               disable.reset()
-              setAsking(on ? { kind: "on", next: { base_level_id: lowest.project_id, max_active: 5, idle_days: 7, use_production_database: false } } : { kind: "off" })
+              setAsking(on ? { kind: "on", next: { base_level_id: lowest.project_id, max_active: 5, idle_days: 7, use_production_database: false, comments_off: false } } : { kind: "off" })
             }}
             aria-label="Preview pull requests"
           />
@@ -371,6 +371,20 @@ export function PreviewSettingsSection({ orgId, projectId, token }: { orgId: str
           </SettingRow>
           <SettingRow title="Delete when quiet" detail="With no activity on its pull request for this long, a preview is deleted. The next push starts it again.">
             <OptionSelect label="Days without activity" value={String(s.idle_days)} onChange={(v) => change({ idle_days: Number(v) })} options={numbers([1, 3, 7, 14, 30], s.idle_days, (n) => plural(n, "day"))} className="w-40" />
+          </SettingRow>
+          <SettingRow
+            title="Comment on the pull request"
+            detail={<>
+              One comment with the preview&apos;s address and how its deployment went, kept up to date. Anyone who can read the repository sees it.
+              {s.comments_refused && !s.comments_off && (
+                <span role="alert" className="mt-1 block text-amber-600 dark:text-amber-400">
+                  GitHub does not let the App {s.comments_refused} comment. In the App&apos;s settings, set Pull requests to Read and write, then approve the change where it is installed.{" "}
+                  <a href={`https://github.com/apps/${encodeURIComponent(s.comments_refused)}`} target="_blank" rel="noreferrer" className="underline underline-offset-2">Open the App</a>
+                </span>
+              )}
+            </>}
+          >
+            <Switch checked={!s.comments_off} disabled={pending} onCheckedChange={(v) => change({ comments_off: !v })} aria-label="Comment on the pull request" />
           </SettingRow>
           <SettingRow
             title="Use production's databases"
