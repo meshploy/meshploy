@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -249,9 +250,13 @@ func (s *GitIntegrationService) EnsurePushHook(ctx context.Context, integrationI
 	// One of ours on any host counts: a hook made under an earlier primary
 	// still delivers while that domain serves, and moving it is its own step.
 	for _, h := range existing {
-		if isOurHook(&integration, h.URL) {
+		if !isOurHook(&integration, h.URL) {
+			continue
+		}
+		if h.pulls || integration.Provider == "bitbucket" {
 			return nil
 		}
+		return s.addPullEvents(&integration, token, repo, h)
 	}
 	return s.createPushHook(&integration, token, repo, hookURL, secret)
 }
@@ -261,6 +266,26 @@ func (s *GitIntegrationService) EnsurePushHook(ctx context.Context, integrationI
 type pushHookRef struct {
 	ID  string
 	URL string
+	// pulls is set when it reports pull requests too.
+	pulls bool
+}
+
+// giteaHookEvents are the events a Gitea hook is made for. pull_request_only
+// leaves out comments, reviews and labels.
+var giteaHookEvents = []string{"push", "pull_request_only"}
+
+// addPullEvents has a hook that reports pushes report pull requests as well.
+func (s *GitIntegrationService) addPullEvents(integration *db.GitIntegration, token, repo string, hook pushHookRef) error {
+	at, scheme := s.hookURL(integration, repo, hook.ID), hookAuthScheme(integration.Provider)
+	if integration.Provider == "gitlab" {
+		return gitAPI(http.MethodPut, at, scheme, token, map[string]any{
+			"url":                   hook.URL,
+			"push_events":           true,
+			"merge_requests_events": true,
+			"token":                 string(integration.WebhookSecret),
+		}, nil)
+	}
+	return gitAPI(http.MethodPatch, at, scheme, token, map[string]any{"active": true, "events": giteaHookEvents}, nil)
 }
 
 // listPushHooks returns the repository's existing webhooks.
@@ -268,21 +293,23 @@ func (s *GitIntegrationService) listPushHooks(integration *db.GitIntegration, to
 	switch integration.Provider {
 	case "gitlab":
 		var hooks []struct {
-			ID  int64  `json:"id"`
-			URL string `json:"url"`
+			ID     int64  `json:"id"`
+			URL    string `json:"url"`
+			Merges bool   `json:"merge_requests_events"`
 		}
 		if err := gitAPI(http.MethodGet, gitLabHooksURL(integration.BaseURL, repo), "Bearer", token, nil, &hooks); err != nil {
 			return nil, err
 		}
 		out := make([]pushHookRef, 0, len(hooks))
 		for _, h := range hooks {
-			out = append(out, pushHookRef{ID: strconv.FormatInt(h.ID, 10), URL: h.URL})
+			out = append(out, pushHookRef{ID: strconv.FormatInt(h.ID, 10), URL: h.URL, pulls: h.Merges})
 		}
 		return out, nil
 
 	case "gitea":
 		var hooks []struct {
-			ID     int64 `json:"id"`
+			ID     int64    `json:"id"`
+			Events []string `json:"events"`
 			Config struct {
 				URL string `json:"url"`
 			} `json:"config"`
@@ -292,7 +319,7 @@ func (s *GitIntegrationService) listPushHooks(integration *db.GitIntegration, to
 		}
 		out := make([]pushHookRef, 0, len(hooks))
 		for _, h := range hooks {
-			out = append(out, pushHookRef{ID: strconv.FormatInt(h.ID, 10), URL: h.Config.URL})
+			out = append(out, pushHookRef{ID: strconv.FormatInt(h.ID, 10), URL: h.Config.URL, pulls: slices.Contains(h.Events, "pull_request")})
 		}
 		return out, nil
 
@@ -315,7 +342,8 @@ func (s *GitIntegrationService) listPushHooks(integration *db.GitIntegration, to
 	return nil, fmt.Errorf("unsupported provider: %s", integration.Provider)
 }
 
-// createPushHook adds the hook, asking for push events only.
+// createPushHook adds the hook, asking for pushes and, where previews read
+// them, pull requests.
 func (s *GitIntegrationService) createPushHook(integration *db.GitIntegration, token, repo, hookURL, secret string) error {
 	switch integration.Provider {
 	case "gitlab":
@@ -324,6 +352,7 @@ func (s *GitIntegrationService) createPushHook(integration *db.GitIntegration, t
 		return gitAPI(http.MethodPost, gitLabHooksURL(integration.BaseURL, repo), "Bearer", token, map[string]any{
 			"url":                     hookURL,
 			"push_events":             true,
+			"merge_requests_events":   true,
 			"token":                   secret,
 			"enable_ssl_verification": true,
 		}, nil)
@@ -332,7 +361,7 @@ func (s *GitIntegrationService) createPushHook(integration *db.GitIntegration, t
 		return gitAPI(http.MethodPost, giteaHooksURL(integration.BaseURL, repo), "token", token, map[string]any{
 			"type":   "gitea",
 			"active": true,
-			"events": []string{"push"},
+			"events": giteaHookEvents,
 			"config": map[string]string{
 				"url":          hookURL,
 				"content_type": "json",
@@ -357,7 +386,7 @@ func (s *GitIntegrationService) createPushHook(integration *db.GitIntegration, t
 // One hook serves every service built from that repository through this
 // integration, so turning deploy-on-push off for one service must not stop the
 // others hearing about pushes. It is removed only when no build configuration
-// is left asking for it.
+// is left asking for it, and no project previews the repository.
 //
 // Best effort, like adding it: a hook nobody reads is deliveries into a
 // endpoint that answers 200 and does nothing, which is untidy rather than
@@ -385,6 +414,10 @@ func (s *GitIntegrationService) RemovePushHookIfUnused(ctx context.Context, inte
 		}
 	}
 
+	if previewed, err := s.previewed(ctx, integrationID, wanted); err != nil || previewed {
+		return err
+	}
+
 	token, err := s.resolveOAuthToken(ctx, &integration, false)
 	if err != nil {
 		return err
@@ -402,6 +435,24 @@ func (s *GitIntegrationService) RemovePushHookIfUnused(ctx context.Context, inte
 		}
 	}
 	return nil
+}
+
+// previewed reports whether a project with previews on builds from repo, a
+// normalized path, through this integration.
+func (s *GitIntegrationService) previewed(ctx context.Context, integrationID uuid.UUID, repo string) (bool, error) {
+	var repos []string
+	err := s.db.WithContext(ctx).Model(&db.BuildConfig{}).
+		Joins("JOIN services ON services.id = build_configs.service_id").
+		Joins("JOIN projects ON projects.id = services.project_id").
+		Joins("JOIN preview_settings ON preview_settings.project_id = COALESCE(projects.parent_project_id, projects.id)").
+		Where("build_configs.git_integration_id = ?", integrationID).
+		Pluck("build_configs.git_repo", &repos).Error
+	for _, r := range repos {
+		if normalizeRepoPath(r) == repo {
+			return true, err
+		}
+	}
+	return false, err
 }
 
 // hookURL addresses one existing hook.

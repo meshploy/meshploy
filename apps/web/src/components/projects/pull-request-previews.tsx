@@ -42,7 +42,7 @@ function usePreviews(orgId: string, projectId: string, token: string, enabled: b
 /**
  * The project's open pull requests and where each one runs. projectId is the
  * project itself, whichever of its levels is being viewed. Off, it offers
- * itself only where it could work: a repository a GitHub App reads.
+ * itself only where it could work: a repository whose pull requests can be read.
  */
 export function PreviewsSection({ orgId, projectId, token, canUpdate }: { orgId: string; projectId: string; token: string; canUpdate: boolean }) {
   const qc = useQueryClient()
@@ -117,11 +117,30 @@ export function PreviewsSection({ orgId, projectId, token, canUpdate }: { orgId:
               ? "No previews yet. They start once a check goes through."
               : state.repos.length
               ? <>No open pull requests in {state.repos.join(", ")}. A preview starts here within a few minutes of one opening.</>
-              : <>No service here is built through a GitHub App, so there are no pull requests to read.</>}
+              : <>No service here is built through a GitHub, GitLab or Gitea connection, so there are no pull requests to read.</>}
           </p>
         )}
       </div>
     </section>
+  )
+}
+
+/** Why a connection may not comment, and what its provider needs to let it. */
+function CommentsRefused({ name, by }: { name: string; by?: string }) {
+  if (by === "gitlab" || by === "gitea") {
+    return (
+      <>
+        {by === "gitlab" ? "GitLab" : "Gitea"} does not let the connection {name} comment.{" "}
+        {by === "gitlab" ? "Its token needs the api scope." : "Its token needs write access to issue."} Connect it again in{" "}
+        <Link to="/integrations" className="underline underline-offset-2">Integrations</Link> with one that has it.
+      </>
+    )
+  }
+  return (
+    <>
+      GitHub does not let the App {name} comment. In the App&apos;s settings, set Pull requests to Read and write, then approve the change where it is installed.{" "}
+      <a href={`https://github.com/apps/${encodeURIComponent(name)}`} target="_blank" rel="noreferrer" className="underline underline-offset-2">Open the App</a>
+    </>
   )
 }
 
@@ -225,7 +244,7 @@ function PreviewRow({ preview: p, orgId, projectId, token, showRepo, canUpdate, 
               </DropdownMenuItem>
             )}
             <DropdownMenuItem className="gap-2 text-sm" render={<a href={p.url} target="_blank" rel="noopener noreferrer" />}>
-              <ArrowUpRight className="h-3.5 w-3.5" />Pull request on GitHub
+              <ArrowUpRight className="h-3.5 w-3.5" />Open the pull request
             </DropdownMenuItem>
             {canUpdate && p.level_id && (
               <>
@@ -356,8 +375,8 @@ export function PreviewSettingsSection({ orgId, projectId, token }: { orgId: str
 
       {!state.repos.length && (
         <p className="rounded-lg border border-border/60 bg-muted/20 p-3 text-xs leading-relaxed text-muted-foreground">
-          Previews need a service built from a repository that a GitHub App reads.{" "}
-          <Link to="/integrations" className="text-primary hover:underline">Connect one in Integrations</Link>, then choose it as a service&apos;s source. GitLab and Gitea are not supported yet.
+          Previews need a service built through a GitHub, GitLab or Gitea connection.{" "}
+          <Link to="/integrations" className="text-primary hover:underline">Connect one in Integrations</Link>, then choose it as a service&apos;s source. Bitbucket is not supported yet.
         </p>
       )}
 
@@ -378,8 +397,7 @@ export function PreviewSettingsSection({ orgId, projectId, token }: { orgId: str
               One comment with the preview&apos;s address and how its deployment went, kept up to date. Anyone who can read the repository sees it.
               {s.comments_refused && !s.comments_off && (
                 <span role="alert" className="mt-1 block text-amber-600 dark:text-amber-400">
-                  GitHub does not let the App {s.comments_refused} comment. In the App&apos;s settings, set Pull requests to Read and write, then approve the change where it is installed.{" "}
-                  <a href={`https://github.com/apps/${encodeURIComponent(s.comments_refused)}`} target="_blank" rel="noreferrer" className="underline underline-offset-2">Open the App</a>
+                  <CommentsRefused name={s.comments_refused} by={s.comments_refused_by} />
                 </span>
               )}
             </>}

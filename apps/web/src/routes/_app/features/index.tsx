@@ -42,7 +42,7 @@ const ABOUT: Record<WorkspaceFeatureKey, {
     icon: GitPullRequest,
     title: "Pull request previews",
     what: "Each open pull request runs in a temporary copy of its project, at its own address, until it closes.",
-    needs: "A project built from a GitHub repository through a GitHub App.",
+    needs: "A project built through a GitHub, GitLab or Gitea connection.",
     users: ["project", "projects"],
     free: "Turn previews off in every project's settings to turn this off.",
     userLink: (id, name) => <Link key={id} to="/projects/$id/settings" params={{ id }} hash="project-previews" className="text-primary hover:underline">{name}</Link>,

@@ -88,6 +88,10 @@ func (h *Handler) GitWebhook(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		h.svc.Deployments.FindAndTriggerForPush(r.Context(), integrationID, ref.repo, ref.branch, ref.changed)
+		h.svc.Previews.OnRepoEvent(integrationID, ref.repo, true)
+	}
+	if event.pulls != "" {
+		h.svc.Previews.OnRepoEvent(integrationID, event.pulls, false)
 	}
 	w.WriteHeader(http.StatusOK)
 }
@@ -100,8 +104,12 @@ type gitPushRef struct {
 }
 
 // gitPushEvent is what a delivery amounts to: the pushed branches. Bitbucket
-// sends several in one delivery when several are pushed at once.
-type gitPushEvent struct{ refs []gitPushRef }
+// sends several in one delivery when several are pushed at once. pulls is the
+// repository of a pull request something happened to, instead.
+type gitPushEvent struct {
+	refs  []gitPushRef
+	pulls string
+}
 
 // parseGitPush verifies the delivery and reads the branches out of it. The
 // second return is false only when the delivery cannot be trusted; a push that
@@ -115,7 +123,8 @@ func parseGitPush(provider string, r *http.Request, body []byte, secret string) 
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Gitlab-Token")), []byte(secret)) != 1 {
 			return gitPushEvent{}, false
 		}
-		if !strings.EqualFold(r.Header.Get("X-Gitlab-Event"), "Push Hook") {
+		event := r.Header.Get("X-Gitlab-Event")
+		if !strings.EqualFold(event, "Push Hook") && !strings.EqualFold(event, "Merge Request Hook") {
 			return gitPushEvent{}, true
 		}
 		var p struct {
@@ -127,6 +136,9 @@ func parseGitPush(provider string, r *http.Request, body []byte, secret string) 
 		}
 		if err := json.Unmarshal(body, &p); err != nil {
 			return gitPushEvent{}, true
+		}
+		if !strings.EqualFold(event, "Push Hook") {
+			return gitPushEvent{pulls: p.Project.PathWithNamespace}, true
 		}
 		return gitPushEvent{refs: []gitPushRef{{p.Project.PathWithNamespace, branchFromRef(p.Ref), changedFiles(p.Commits)}}}, true
 
@@ -145,7 +157,7 @@ func parseGitPush(provider string, r *http.Request, body []byte, secret string) 
 		if event == "" {
 			event = r.Header.Get("X-Forgejo-Event")
 		}
-		if !strings.EqualFold(event, "push") {
+		if !strings.EqualFold(event, "push") && !strings.EqualFold(event, "pull_request") {
 			return gitPushEvent{}, true
 		}
 		var p struct {
@@ -157,6 +169,9 @@ func parseGitPush(provider string, r *http.Request, body []byte, secret string) 
 		}
 		if err := json.Unmarshal(body, &p); err != nil {
 			return gitPushEvent{}, true
+		}
+		if !strings.EqualFold(event, "push") {
+			return gitPushEvent{pulls: p.Repository.FullName}, true
 		}
 		return gitPushEvent{refs: []gitPushRef{{p.Repository.FullName, branchFromRef(p.Ref), changedFiles(p.Commits)}}}, true
 

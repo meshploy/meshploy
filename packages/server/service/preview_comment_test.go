@@ -207,4 +207,14 @@ func TestAnAppThatMayNotCommentIsNamed(t *testing.T) {
 	c.err = nil
 	assert.Empty(t, refused())
 	assert.Equal(t, 1, c.writes)
+
+	// Any other connection goes by its name, beside its provider.
+	w.pulls = append(w.pulls, pull(2, "a2"))
+	w.sync(t)
+	require.NoError(t, w.db.Model(&meshdb.GitIntegration{}).Where("organization_id = ?", w.org).Update("provider", "gitea").Error)
+	c.err = service.ErrCommentRefusedForTest
+	assert.Equal(t, "gh", refused())
+	set, err := w.svcs.Previews.Settings(ctx, w.prod)
+	require.NoError(t, err)
+	assert.Equal(t, "gitea", set.CommentsRefusedBy)
 }

@@ -54,6 +54,25 @@ test.describe("Pull request previews", () => {
     await expect(comments).not.toBeChecked()
   })
 
+  test("a refused comment says what its provider needs", async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = window.fetch
+      window.fetch = async (...args) => {
+        const res = await real(...args)
+        const by = sessionStorage.getItem("refused-by")
+        if (!by || !res.url.endsWith("/preview-settings")) return res
+        const body = await res.json()
+        Object.assign(body.settings, { comments_refused: "acme", comments_refused_by: by })
+        return new Response(JSON.stringify(body), { status: res.status, headers: { "content-type": "application/json" } })
+      }
+    })
+    for (const [provider, needs] of [["gitlab", "needs the api scope"], ["gitea", "needs write access to issue"], ["github", "set Pull requests to Read and write"]]) {
+      await page.evaluate((v) => sessionStorage.setItem("refused-by", v), provider)
+      await page.goto(`/projects/${DEMO_PROJECT_ID}/settings`)
+      await expect(page.getByText(needs)).toBeVisible({ timeout: 10_000 })
+    }
+  })
+
   test("production's data is asked about, and turning off then on works", async ({ page }) => {
     await goto(page, `/projects/${DEMO_PROJECT_ID}/settings`)
     const dialog = page.getByRole("dialog")

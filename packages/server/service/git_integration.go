@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -28,6 +29,9 @@ import (
 	"github.com/meshploy/packages/server/config"
 	"gorm.io/gorm"
 )
+
+// tokenRenewals holds a lock for each connection whose token was renewed.
+var tokenRenewals sync.Map
 
 // GitIntegrationService handles GitHub App setup, installation flows, and repo listing.
 type GitIntegrationService struct {
@@ -881,6 +885,22 @@ func (s *GitIntegrationService) resolveOAuthToken(ctx context.Context, integrati
 		return "", errUnauthorized
 	}
 
+	// One renewal at a time: a refresh token works once, and a provider may
+	// revoke the whole connection when a spent one is presented again. Whoever
+	// waited here uses what the other got.
+	lock, _ := tokenRenewals.LoadOrStore(integration.ID, new(sync.Mutex))
+	lock.(*sync.Mutex).Lock()
+	defer lock.(*sync.Mutex).Unlock()
+	var now db.GitIntegration
+	if err := s.db.WithContext(ctx).First(&now, "id = ?", integration.ID).Error; err != nil {
+		return "", err
+	}
+	renewed := now.InstallationID != integration.InstallationID
+	integration.InstallationID, integration.OAuthRefreshToken, integration.OAuthTokenExpiry = now.InstallationID, now.OAuthRefreshToken, now.OAuthTokenExpiry
+	if renewed {
+		return string(integration.InstallationID), nil
+	}
+
 	var tokenURL string
 	switch integration.Provider {
 	case "gitlab":
@@ -1105,15 +1125,22 @@ type PullRequest struct {
 	URL    string
 	Branch string
 	Commit string
-	// Fork is set when its commits are not in the repository itself.
+	// Fork is set when its commits are not on a branch of the repository
+	// itself, so someone who may not write there could have made them.
 	Fork      bool
 	UpdatedAt time.Time
 }
 
-// openPullRequests lists every open pull request of repo, through the GitHub
-// App integration reads it with. It is all of them or an error: one missing
-// from the list is taken for closed.
+// openPullRequests lists every open pull request of repo, through the
+// connection that reads it. It is all of them or an error: one missing from
+// the list is taken for closed.
 func (s *GitIntegrationService) openPullRequests(ctx context.Context, integration *db.GitIntegration, repo string) ([]PullRequest, error) {
+	switch integration.Provider {
+	case "gitlab":
+		return s.openMergeRequests(ctx, integration, repo)
+	case "gitea":
+		return s.openGiteaPulls(ctx, integration, repo)
+	}
 	token, err := getInstallationToken(integration.GHAppID, string(integration.GHPrivateKey), string(integration.InstallationID))
 	if err != nil {
 		return nil, err

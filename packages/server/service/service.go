@@ -431,7 +431,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	svc.Runners = newRunnerService(db, k8sClient)
 	go svc.Runners.Start(context.Background())
 	svc.Features = &FeatureService{db: db}
-	svc.Previews = &PreviewService{db: db, git: gitSvc, varGroups: varGroups, projects: projects, promotions: svc.Promotions, deployments: deployments, comments: gitHubComments{}}
+	svc.Previews = &PreviewService{db: db, git: gitSvc, varGroups: varGroups, projects: projects, promotions: svc.Promotions, deployments: deployments, comments: providerComments{git: gitSvc}}
 	if c != nil {
 		go svc.Previews.Start(context.Background())
 		go svc.Previews.StartComments(context.Background())

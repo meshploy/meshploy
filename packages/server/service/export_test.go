@@ -63,7 +63,7 @@ func (c PullCommentsForTest) put(_ context.Context, _ *meshdb.GitIntegration, re
 	return c.Put(repo, number, id, marker, body)
 }
 
-func (c PullCommentsForTest) remove(_ context.Context, _ *meshdb.GitIntegration, repo string, id int64) error {
+func (c PullCommentsForTest) remove(_ context.Context, _ *meshdb.GitIntegration, repo string, _ int, id int64) error {
 	return c.Remove(repo, id)
 }
 

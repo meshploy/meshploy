@@ -17,7 +17,7 @@ import (
 type PreviewSettingsBody struct {
 	Enabled  bool                `json:"enabled"`
 	Settings *db.PreviewSettings `json:"settings,omitempty"`
-	Repos    []string            `json:"repos" doc:"The repositories whose pull requests are previewed, or would be: those a service here is built from through a GitHub App"`
+	Repos    []string            `json:"repos" doc:"The repositories whose pull requests are previewed, or would be: those a service here is built from through a GitHub App, GitLab or Gitea"`
 }
 
 func (h *Handler) previewSettingsOutput(ctx context.Context, projectID uuid.UUID, set *db.PreviewSettings) (*PreviewSettingsOutput, error) {

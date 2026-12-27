@@ -90,9 +90,11 @@ type PreviewSettings struct {
 	UseProductionDatabase bool `gorm:"not null;default:false" json:"use_production_database"`
 	// CommentsOff stops the comment each preview keeps on its pull request.
 	CommentsOff bool `gorm:"not null;default:false" json:"comments_off"`
-	// CommentsRefused is the slug of the GitHub App that was not allowed to
-	// write one, empty when none was refused.
-	CommentsRefused string `gorm:"not null;default:''" json:"comments_refused,omitempty"`
+	// CommentsRefused is the connection that was not allowed to write one, a
+	// GitHub App by its slug and any other by its name; empty when none was
+	// refused. CommentsRefusedBy is its provider.
+	CommentsRefused   string `gorm:"not null;default:''" json:"comments_refused,omitempty"`
+	CommentsRefusedBy string `gorm:"type:varchar(15);not null;default:''" json:"comments_refused_by,omitempty"`
 	// LastError is why the last check of the pull requests failed; empty when
 	// it did not.
 	LastError string     `gorm:"type:text;not null;default:''" json:"last_error,omitempty"`

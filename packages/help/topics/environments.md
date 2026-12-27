@@ -94,7 +94,11 @@ Each preview keeps **one comment** on its pull request, with its address and how
 
 Pull requests from **forks** get no preview, since their code comes from outside the project. A preview is never promoted: merge the pull request and promote as usual.
 
-Previews read pull requests through a GitHub App, connected in Integrations. A new App reports them at once; one connected before previews existed reports pushes only, so a pull request opened or closed without a push is noticed within a few minutes. An App made before comments existed may also need **Read and write** on pull requests, set on GitHub. The settings say so when GitHub refuses a comment.
+Previews work with **GitHub, GitLab and Gitea** (Forgejo too), through the connection the service is built with. On GitLab a merge request is what the console calls a pull request. Bitbucket is not supported yet.
+
+- **How soon.** A push or a new pull request shows up at once when the repository reports it to Meshploy, and otherwise within a few minutes. A GitHub App made before previews existed reports pushes only. On GitLab and Gitea, Meshploy adds the webhook itself when the connection's token allows.
+- **Who comments.** On GitHub, the App. On GitLab and Gitea, the person whose token the connection uses, so consider an account made for it.
+- **What commenting needs.** On GitHub, **Read and write** on pull requests, which an App made before comments existed may lack. On GitLab, the `api` scope. On Gitea, write access to `issue`. The settings say so when a comment is refused.
 
 ## Where an image came from {#provenance}
 

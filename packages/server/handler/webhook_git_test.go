@@ -90,6 +90,23 @@ func TestGiteaAndForgejoPushAreVerifiedByTheirSignature(t *testing.T) {
 	}
 }
 
+// A pull request event says where something happened and pushes nothing.
+func TestAPullRequestEventNamesItsRepository(t *testing.T) {
+	event, ok := deliver("gitlab", `{"project":{"path_with_namespace":"group/sub/app"},"object_attributes":{"iid":4}}`, map[string]string{
+		"X-Gitlab-Token": testSecret, "X-Gitlab-Event": "Merge Request Hook",
+	})
+	if !ok || event.pulls != "group/sub/app" || len(event.refs) != 0 {
+		t.Errorf("gitlab: ok=%v %+v", ok, event)
+	}
+	body := `{"action":"closed","number":4,"repository":{"full_name":"team/app"}}`
+	event, ok = deliver("gitea", body, map[string]string{
+		"X-Gitea-Signature": sign([]byte(body), testSecret), "X-Gitea-Event": "pull_request",
+	})
+	if !ok || event.pulls != "team/app" || len(event.refs) != 0 {
+		t.Errorf("gitea: ok=%v %+v", ok, event)
+	}
+}
+
 func TestBitbucketPushIsVerifiedByItsSignature(t *testing.T) {
 	body := `{"repository":{"full_name":"workspace/app"},"push":{"changes":[
 		{"new":{"type":"branch","name":"main"}},

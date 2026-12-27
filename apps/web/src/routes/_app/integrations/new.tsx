@@ -508,7 +508,8 @@ function GitForm({ onSuccess }: { onSuccess: () => void }) {
                     Enable scopes: <code className="bg-muted px-1 rounded">read_api</code>{" "}
                     <code className="bg-muted px-1 rounded">read_repository</code> — or{" "}
                     <code className="bg-muted px-1 rounded">api</code> instead of{" "}
-                    <code className="bg-muted px-1 rounded">read_api</code> to have webhooks set up for you
+                    <code className="bg-muted px-1 rounded">read_api</code> to have webhooks set up for you and previews
+                    comment on merge requests
                   </li>
                   <li>Copy the generated token and paste it below</li>
                 </ol>
@@ -517,8 +518,10 @@ function GitForm({ onSuccess }: { onSuccess: () => void }) {
                   <li>Go to your Gitea profile → <span className="font-medium text-foreground">Settings → Applications</span></li>
                   <li>Under <span className="font-medium text-foreground">Manage Access Tokens</span>, click <span className="font-medium text-foreground">Generate Token</span></li>
                   <li>
-                    Enable <code className="bg-muted px-1 rounded">repository</code> read, and write as well to have webhooks
-                    set up for you
+                    Enable <code className="bg-muted px-1 rounded">user</code> read
+                    and <code className="bg-muted px-1 rounded">repository</code> read, with write as well to have webhooks
+                    set up for you. Add <code className="bg-muted px-1 rounded">issue</code> write for previews to comment on
+                    pull requests
                   </li>
                   <li>Copy the token and paste it below</li>
                 </ol>

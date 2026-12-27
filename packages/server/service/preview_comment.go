@@ -27,7 +27,7 @@ import (
 const (
 	// previewCommentPoll is how often comments are compared with their previews.
 	previewCommentPoll = 10 * time.Second
-	// previewCommentRetry is how long a comment GitHub did not take is left.
+	// previewCommentRetry is how long a comment the provider did not take is left.
 	previewCommentRetry = 3 * time.Minute
 	// previewCommentTime bounds one pass over a project, which holds its lock.
 	previewCommentTime = 20 * time.Second
@@ -39,11 +39,12 @@ const (
 // errCommentGone is a comment someone deleted.
 var errCommentGone = errors.New("the comment is gone")
 
-// commentRefused is an App that may not write on pull requests, by its slug.
-type commentRefused struct{ app string }
+// commentRefused is a connection that may not write on pull requests: a GitHub
+// App by its slug, and any other by its name.
+type commentRefused struct{ provider, name string }
 
 func (e commentRefused) Error() string {
-	return "the GitHub App " + e.app + " may not write on pull requests"
+	return "the connection " + e.name + " may not write on pull requests"
 }
 
 // previewCommenter writes and deletes comments; a test's own when set.
@@ -51,11 +52,29 @@ type previewCommenter interface {
 	// put edits the comment id, or with id 0 the one of ours that has marker,
 	// or else makes one. It answers the comment and when it was written.
 	put(ctx context.Context, gi *db.GitIntegration, repo string, number int, id int64, marker, body string) (int64, time.Time, error)
-	remove(ctx context.Context, gi *db.GitIntegration, repo string, id int64) error
+	remove(ctx context.Context, gi *db.GitIntegration, repo string, number int, id int64) error
+}
+
+// providerComments writes comments wherever a connection's provider has them.
+type providerComments struct{ git *GitIntegrationService }
+
+func (c providerComments) of(gi *db.GitIntegration) previewCommenter {
+	if gi.Provider == "github" {
+		return gitHubComments{}
+	}
+	return tokenComments{git: c.git}
+}
+
+func (c providerComments) put(ctx context.Context, gi *db.GitIntegration, repo string, number int, id int64, marker, body string) (int64, time.Time, error) {
+	return c.of(gi).put(ctx, gi, repo, number, id, marker, body)
+}
+
+func (c providerComments) remove(ctx context.Context, gi *db.GitIntegration, repo string, number int, id int64) error {
+	return c.of(gi).remove(ctx, gi, repo, number, id)
 }
 
 // activity is when something last happened on a pull request, our own comment
-// left out: editing it counts as activity to GitHub, and a preview deleted for
+// left out: editing it counts as activity there, and a preview deleted for
 // being quiet would otherwise be started again by the comment that says so.
 func (p PullRequest) activity(row *db.Preview) time.Time {
 	if row == nil || row.CommentedAt == nil || row.Commit != p.Commit || p.UpdatedAt.After(row.CommentedAt.Add(previewOwnActivity)) {
@@ -110,7 +129,7 @@ func (s *PreviewService) comment(ctx context.Context, projectID uuid.UUID) error
 	if err != nil {
 		return err
 	}
-	said, skipped, refused := false, false, ""
+	said, skipped, refused := false, false, commentRefused{}
 	for _, v := range views {
 		// One that never ran has nothing to say, and a pull request that was
 		// quiet when previews were turned on is left quiet.
@@ -135,15 +154,16 @@ func (s *PreviewService) comment(ctx context.Context, projectID uuid.UUID) error
 			s.commentAfter.Delete(v.ID)
 		case errors.As(err, &refusal):
 			s.commentAfter.Store(v.ID, time.Now().Add(previewCommentRetry))
-			refused = refusal.app
+			refused = refusal
 		default:
 			s.commentAfter.Store(v.ID, time.Now().Add(previewCommentRetry))
 			log.Printf("comment on %s#%d: %v", v.Repo, v.Number, err)
 		}
 	}
 	// Cleared once one was written and none is still waiting to be retried.
-	if refused != set.CommentsRefused && (refused != "" || said && !skipped) {
-		return s.db.WithContext(ctx).Model(&db.PreviewSettings{}).Where("id = ?", set.ID).Update("comments_refused", refused).Error
+	if refused != (commentRefused{provider: set.CommentsRefusedBy, name: set.CommentsRefused}) && (refused.name != "" || said && !skipped) {
+		return s.db.WithContext(ctx).Model(&db.PreviewSettings{}).Where("id = ?", set.ID).
+			Updates(map[string]any{"comments_refused": refused.name, "comments_refused_by": refused.provider}).Error
 	}
 	return nil
 }
@@ -160,7 +180,10 @@ func (s *PreviewService) say(ctx context.Context, p *db.Preview, body string) er
 		id, at, err = s.comments.put(ctx, &gi, p.Repo, p.Number, 0, marker, marker+"\n"+body)
 	}
 	if errors.As(err, new(commentRefused)) {
-		return commentRefused{app: gi.GHAppSlug}
+		if gi.Provider == "github" {
+			return commentRefused{provider: gi.Provider, name: gi.GHAppSlug}
+		}
+		return commentRefused{provider: gi.Provider, name: gi.Name}
 	}
 	if err != nil {
 		return err
@@ -209,7 +232,7 @@ func (s *PreviewService) withdraw(projectID uuid.UUID, rows []db.Preview) {
 			var gi db.GitIntegration
 			err := s.db.WithContext(ctx).First(&gi, "id = ?", p.GitIntegrationID).Error
 			if err == nil {
-				err = s.comments.remove(ctx, &gi, p.Repo, p.CommentID)
+				err = s.comments.remove(ctx, &gi, p.Repo, p.Number, p.CommentID)
 			}
 			if err != nil && !errors.Is(err, errCommentGone) {
 				log.Printf("delete the comment on %s#%d: %v", p.Repo, p.Number, err)
@@ -363,7 +386,7 @@ func (gitHubComments) put(ctx context.Context, gi *db.GitIntegration, repo strin
 	return out.ID, out.UpdatedAt, nil
 }
 
-func (gitHubComments) remove(ctx context.Context, gi *db.GitIntegration, repo string, id int64) error {
+func (gitHubComments) remove(ctx context.Context, gi *db.GitIntegration, repo string, _ int, id int64) error {
 	token, err := getInstallationToken(gi.GHAppID, string(gi.GHPrivateKey), string(gi.InstallationID))
 	if err != nil {
 		return err

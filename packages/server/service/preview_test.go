@@ -126,9 +126,10 @@ func pull(number int, commit string) service.PullRequest {
 	return service.PullRequest{Number: number, Title: "Change", Branch: "change", Commit: commit, UpdatedAt: time.Now()}
 }
 
-// The repositories previews are made of: only those a GitHub App reads, the
-// same with previews off as on, and a changed setting is yet to be checked.
-func TestPreviewReposAreThoseAnAppReads(t *testing.T) {
+// The repositories previews are made of: those a connection lists the pull
+// requests of, the same with previews off as on. A changed setting is yet to
+// be checked.
+func TestPreviewReposAreThoseWithPullRequestsToRead(t *testing.T) {
 	ctx := context.Background()
 	w := newPreviewWorld(t)
 	repos, err := w.svcs.Previews.Repos(ctx, w.prod)
@@ -149,10 +150,44 @@ func TestPreviewReposAreThoseAnAppReads(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, set.CheckedAt)
 
-	require.NoError(t, w.db.Model(&meshdb.GitIntegration{}).Where("organization_id = ?", w.org).Update("auth_method", "pat").Error)
-	repos, err = w.svcs.Previews.Repos(ctx, w.prod)
-	require.NoError(t, err)
-	require.Equal(t, []string{}, repos)
+	for provider, want := range map[string][]string{
+		"gitlab": {"acme/other", "acme/shop"}, "gitea": {"acme/other", "acme/shop"}, "bitbucket": {},
+	} {
+		require.NoError(t, w.db.Model(&meshdb.GitIntegration{}).Where("organization_id = ?", w.org).
+			Updates(map[string]any{"auth_method": "pat", "provider": provider, "base_url": "http://127.0.0.1:1"}).Error)
+		repos, err = w.svcs.Previews.Repos(ctx, w.prod)
+		require.NoError(t, err)
+		require.Equal(t, want, repos, provider)
+	}
+}
+
+// A repository of the same path on another host is another repository: its
+// service is not built from a pull request here.
+func TestAPreviewLeavesOutTheSamePathOnAnotherHost(t *testing.T) {
+	w := newPreviewWorld(t)
+	lab := meshdb.GitIntegration{OrganizationID: w.org, Provider: "gitlab", AuthMethod: "pat", Name: "gl", BaseURL: "http://127.0.0.1:1"}
+	require.NoError(t, w.db.Create(&lab).Error)
+	require.NoError(t, w.db.Model(&meshdb.BuildConfig{}).Where("service_id = ?", w.web.ID).Update("git_integration_id", lab.ID).Error)
+	// The same repository through another connection, by its whole address.
+	second := meshdb.GitIntegration{OrganizationID: w.org, Provider: "github", AuthMethod: "app", Name: "gh2"}
+	require.NoError(t, w.db.Create(&second).Error)
+	require.NoError(t, w.db.Model(&meshdb.BuildConfig{}).Where("service_id = (SELECT id FROM services WHERE name = 'other')").
+		Updates(map[string]any{"git_integration_id": second.ID, "git_repo": "https://github.com/acme/shop"}).Error)
+	w.enable(t, service.PreviewSettingsInput{BaseLevelID: w.staging})
+	w.pulls = []service.PullRequest{pull(12, "aaaaaaaaaa")}
+	var names []string
+	for _, sv := range w.sync(t)[12].Services {
+		names = append(names, sv.Name)
+	}
+	assert.ElementsMatch(t, []string{"api", "other"}, names)
+
+	// A merge request GitLab has no commit for yet starts nothing, and one
+	// that had a preview keeps it.
+	w.pulls = []service.PullRequest{pull(12, ""), pull(13, "")}
+	views := w.sync(t)
+	require.Len(t, views, 1)
+	assert.Equal(t, "aaaaaaaaaa", views[12].Commit)
+	assert.Equal(t, meshdb.PreviewLive, views[12].Status)
 }
 
 // An open pull request gets a level of its own with the services of its

@@ -74,7 +74,7 @@ func TestGitHubCommentsAreTheAppsOwn(t *testing.T) {
 	if err := put(0); err != nil || last() != "PATCH /repos/acme/shop/issues/comments/8 hello" {
 		t.Fatalf("%v %s", err, last())
 	}
-	if err := c.remove(ctx, gi, "acme/shop", 8); err != nil || last() != "DELETE /repos/acme/shop/issues/comments/8 " {
+	if err := c.remove(ctx, gi, "acme/shop", 12, 8); err != nil || last() != "DELETE /repos/acme/shop/issues/comments/8 " {
 		t.Fatalf("%v %s", err, last())
 	}
 

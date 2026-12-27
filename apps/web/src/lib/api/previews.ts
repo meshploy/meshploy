@@ -8,8 +8,10 @@ export interface PreviewSettings {
   use_production_database: boolean
   /** No comment is kept on the pull requests. */
   comments_off: boolean
-  /** The GitHub App that was not allowed to comment, by its slug; absent when none was refused. */
+  /** The connection that was not allowed to comment, a GitHub App by its slug; absent when none was refused. */
   comments_refused?: string
+  /** That connection's provider. */
+  comments_refused_by?: string
   /** Why the last look at the pull requests failed; absent when it did not. */
   last_error?: string
   /** When the pull requests were last looked at; absent until they are, with the settings as they are. */
@@ -19,7 +21,7 @@ export interface PreviewSettings {
 export interface PreviewState {
   enabled: boolean
   settings?: PreviewSettings
-  /** The repositories previews are made of: those a GitHub App reads that a service here is built from. */
+  /** The repositories previews are made of: those a service here is built from whose pull requests can be read. */
   repos: string[]
 }
 

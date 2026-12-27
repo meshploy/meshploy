@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	meshdb "github.com/meshploy/packages/db"
@@ -24,11 +25,12 @@ type fakeGitLabHooks struct {
 	next  int
 	hooks map[string]map[string]string // project -> id -> url
 	deny  map[string]bool              // projects whose hooks cannot be managed
+	pulls map[string]bool              // ids of the hooks that report merge requests
 }
 
 func newFakeGitLab(t *testing.T) (*fakeGitLabHooks, *httptest.Server) {
 	t.Helper()
-	f := &fakeGitLabHooks{hooks: map[string]map[string]string{}, deny: map[string]bool{}}
+	f := &fakeGitLabHooks{hooks: map[string]map[string]string{}, deny: map[string]bool{}, pulls: map[string]bool{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -53,7 +55,7 @@ func newFakeGitLab(t *testing.T) (*fakeGitLabHooks, *httptest.Server) {
 			list := []map[string]any{}
 			for id, u := range f.hooks[project] {
 				n, _ := strconv.Atoi(id)
-				list = append(list, map[string]any{"id": n, "url": u})
+				list = append(list, map[string]any{"id": n, "url": u, "merge_requests_events": f.pulls[id]})
 			}
 			_ = json.NewEncoder(w).Encode(list)
 		case r.Method == http.MethodPost:
@@ -62,7 +64,13 @@ func newFakeGitLab(t *testing.T) (*fakeGitLabHooks, *httptest.Server) {
 			f.next++
 			id := strconv.Itoa(f.next)
 			f.hooks[project][id] = body["url"].(string)
+			f.pulls[id], _ = body["merge_requests_events"].(bool)
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": f.next})
+		case r.Method == http.MethodPut:
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			f.pulls[strings.TrimPrefix(parts[1], "/")], _ = body["merge_requests_events"].(bool)
+			_, _ = w.Write([]byte("{}"))
 		case r.Method == http.MethodDelete:
 			delete(f.hooks[project], strings.TrimPrefix(parts[1], "/"))
 			w.WriteHeader(http.StatusNoContent)
@@ -224,4 +232,71 @@ func TestAnExistingHookUnderAnOldAddressIsNotDuplicated(t *testing.T) {
 
 	require.NoError(t, e.svc.GitIntegrations.EnsurePushHook(ctx, g.ID, "acme/shop"))
 	assert.Len(t, gl.urls("acme/shop"), 1, "the existing hook still delivers; it is moved as its own step")
+	assert.True(t, gl.pulls["7"], "made before previews, it reports merge requests from now on")
+}
+
+// A project's previews want a repository's hook with nothing there deploying
+// on push, and let go of it when they are turned off.
+func TestPreviewsKeepTheHookTheyRead(t *testing.T) {
+	ctx := context.Background()
+	e := newPrimaryEnv(t)
+	gl, srv := newFakeGitLab(t)
+	g := e.gitlabOn(t, srv.URL, "", "acme/shop")
+	require.NoError(t, e.gdb.Model(&meshdb.BuildConfig{}).Where("git_integration_id = ?", g.ID).Update("auto_deploy", false).Error)
+	require.NoError(t, e.svc.Features.Set(ctx, e.org, service.FeaturePreviews, true))
+	var project meshdb.Project
+	require.NoError(t, e.gdb.First(&project, "organization_id = ? AND name = 'p'", e.org).Error)
+
+	hooks := func(n int) func() bool { return func() bool { return len(gl.urls("acme/shop")) == n } }
+	_, err := e.svc.Previews.Enable(ctx, project.ID, service.PreviewSettingsInput{BaseLevelID: project.ID})
+	require.NoError(t, err)
+	require.Eventually(t, hooks(1), 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, e.svc.GitIntegrations.RemovePushHookIfUnused(ctx, g.ID, "acme/shop"))
+	assert.Len(t, gl.urls("acme/shop"), 1)
+	require.NoError(t, e.svc.Previews.Disable(ctx, project.ID))
+	require.Eventually(t, hooks(0), 5*time.Second, 10*time.Millisecond)
+}
+
+// A refresh token works once: several calls that find the access token spent
+// renew it once between them.
+func TestAnAccessTokenIsRenewedOnce(t *testing.T) {
+	e := newPrimaryEnv(t)
+	var mu sync.Mutex
+	renewals := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.URL.Path == "/oauth/token":
+			if r.FormValue("refresh_token") != "refresh-1" || renewals > 0 {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			renewals++
+			_, _ = w.Write([]byte(`{"access_token":"new","refresh_token":"refresh-2","expires_in":7200}`))
+		case r.Header.Get("Authorization") != "Bearer new":
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			_, _ = w.Write([]byte(`[{"name":"main"}]`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	g := meshdb.GitIntegration{OrganizationID: e.org, Provider: "gitlab", AuthMethod: "oauth", Name: "gl", BaseURL: srv.URL,
+		InstallationID: "old", OAuthRefreshToken: "refresh-1"}
+	require.NoError(t, e.gdb.Create(&g).Error)
+
+	var wg sync.WaitGroup
+	errs := make([]error, 8)
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = e.svc.GitIntegrations.ListBranches(context.Background(), g.ID, "acme/shop")
+		}()
+	}
+	wg.Wait()
+	for _, err := range errs {
+		assert.NoError(t, err)
+	}
+	assert.Equal(t, 1, renewals)
 }

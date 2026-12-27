@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -168,7 +169,7 @@ func (s *PreviewService) Enable(ctx context.Context, projectID uuid.UUID, in Pre
 			return nil, err
 		}
 		defer s.withdraw(projectID, rows)
-		set.CommentsRefused = ""
+		set.CommentsRefused, set.CommentsRefusedBy = "", ""
 	}
 	set.CommentsOff = in.CommentsOff
 	// Checked under the old settings says nothing about these.
@@ -177,12 +178,17 @@ func (s *PreviewService) Enable(ctx context.Context, projectID uuid.UUID, in Pre
 	if err := s.db.WithContext(ctx).Save(set).Error; err != nil {
 		return nil, err
 	}
+	s.eachHook(ctx, set, s.git.ensurePushHookQuietly)
 	return set, nil
 }
 
 // Disable turns previews off and deletes the ones there are.
 func (s *PreviewService) Disable(ctx context.Context, projectID uuid.UUID) error {
 	defer lockPreviews(projectID)()
+	set, err := s.Settings(ctx, projectID)
+	if err != nil {
+		return err
+	}
 	rows, err := s.commented(ctx, projectID)
 	if err != nil {
 		return err
@@ -197,6 +203,9 @@ func (s *PreviewService) Disable(ctx context.Context, projectID uuid.UUID) error
 		return err
 	}
 	s.withdraw(projectID, rows)
+	if set != nil {
+		s.eachHook(ctx, set, s.git.removePushHookQuietly)
+	}
 	return nil
 }
 
@@ -395,8 +404,9 @@ type source struct {
 
 // sources are the repositories of the services the base level uses, keyed by
 // normalized path: its own copies, and those above it for what it does not
-// have. Only a GitHub App lists pull requests here; a service in the same
-// repository through another connection comes along with it.
+// have. A repository is read through the first of its services' connections
+// that lists pull requests, and services of the same path on another host are
+// another repository's.
 func (s *PreviewService) sources(ctx context.Context, set *db.PreviewSettings) (map[string]*source, error) {
 	levels, err := s.projects.Levels(ctx, set.ProjectID)
 	if err != nil {
@@ -431,25 +441,83 @@ func (s *PreviewService) sources(ctx context.Context, set *db.PreviewSettings) (
 			}
 		}
 	}
+	var ids []uuid.UUID
+	for _, services := range byRepo {
+		for _, sv := range services {
+			if sv.BuildConfig.GitIntegrationID != nil {
+				ids = append(ids, *sv.BuildConfig.GitIntegrationID)
+			}
+		}
+	}
+	connections := map[uuid.UUID]*db.GitIntegration{}
+	if len(ids) > 0 {
+		var rows []db.GitIntegration
+		if err := s.db.WithContext(ctx).Find(&rows, "id IN ?", ids).Error; err != nil {
+			return nil, err
+		}
+		for i := range rows {
+			connections[rows[i].ID] = &rows[i]
+		}
+	}
 	out := map[string]*source{}
 	for repo, services := range byRepo {
 		for _, sv := range services {
 			if sv.BuildConfig.GitIntegrationID == nil {
 				continue
 			}
-			var gi db.GitIntegration
-			err := s.db.WithContext(ctx).First(&gi, "id = ? AND provider = ? AND auth_method = ? AND purpose = ''", *sv.BuildConfig.GitIntegrationID, "github", "app").Error
-			if errors.Is(err, gorm.ErrRecordNotFound) {
+			gi := connections[*sv.BuildConfig.GitIntegrationID]
+			if gi == nil || !listsPulls(gi) {
 				continue
 			}
-			if err != nil {
-				return nil, err
+			src := &source{integration: *gi}
+			for _, other := range services {
+				var through *db.GitIntegration
+				if other.BuildConfig.GitIntegrationID != nil {
+					through = connections[*other.BuildConfig.GitIntegrationID]
+				}
+				if repoHost(through, other.BuildConfig.GitRepo) == repoHost(gi, sv.BuildConfig.GitRepo) {
+					src.services = append(src.services, other)
+				}
 			}
-			out[repo] = &source{integration: gi, services: services}
+			out[repo] = src
 			break
 		}
 	}
 	return out, nil
+}
+
+// listsPulls reports whether previews can be made through a connection.
+func listsPulls(gi *db.GitIntegration) bool {
+	switch gi.Provider {
+	case "github":
+		return gi.AuthMethod == "app" && gi.Purpose == ""
+	case "gitlab", "gitea":
+		return true
+	}
+	return false
+}
+
+// repoHost is the host a repository is cloned from.
+func repoHost(gi *db.GitIntegration, repo string) string {
+	u, err := url.Parse(repoWebURL(gi, repo))
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Host)
+}
+
+// eachHook does something to the hook of each repository a project's previews
+// read. A hook reports what happens there at once; without one a preview still
+// follows, minutes later.
+func (s *PreviewService) eachHook(ctx context.Context, set *db.PreviewSettings, do func(integration uuid.UUID, repo string)) {
+	sources, err := s.sources(ctx, set)
+	if err != nil {
+		log.Printf("previews of project %s: webhooks: %v", set.ProjectID, err)
+		return
+	}
+	for repo, src := range sources {
+		do(src.integration.ID, repo)
+	}
 }
 
 // Sync brings a project's previews in line with its open pull requests: one
@@ -571,6 +639,9 @@ func (s *PreviewService) sync(ctx context.Context, set *db.PreviewSettings) erro
 	}()
 	idleBefore := time.Now().Add(-time.Duration(set.IdleDays) * 24 * time.Hour)
 	for _, w := range open {
+		if w.pr.Commit == "" {
+			continue // GitLab names none while it works a new one out
+		}
 		p, active := w.row, w.pr.activity(w.row)
 		if p == nil {
 			p = &db.Preview{ProjectID: set.ProjectID, GitIntegrationID: w.source.integration.ID, Repo: w.repo, Number: w.pr.Number}
