@@ -2,11 +2,13 @@ package client
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -73,15 +75,51 @@ func (c *Client) authorize(req *http.Request) {
 }
 
 // StatusError is an answer of the API that refuses or fails a request, but for
-// one that asks to confirm (ErrReauthRequired). The decoders here return it; a
-// method that reads its own answer (DeleteNode, UploadSource) gives a plain
-// error of the same text.
+// one that asks to confirm (ErrReauthRequired).
 type StatusError struct {
 	Code int
 	Body string
 }
 
-func (e *StatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Code, e.Body) }
+// Error is the API's own sentence, with what it says of each field. An answer
+// that holds none (a proxy's page, the router's plain 404) is given as it came,
+// behind its status.
+func (e *StatusError) Error() string {
+	var problem struct {
+		Title  string `json:"title"`
+		Detail string `json:"detail"`
+		Errors []struct {
+			Message  string `json:"message"`
+			Location string `json:"location"`
+			// The value sent is left out: it can be a secret.
+		} `json:"errors"`
+	}
+	text := strings.TrimSpace(e.Body)
+	if json.Unmarshal([]byte(e.Body), &problem) == nil {
+		if problem.Detail == "" {
+			text = cmp.Or(problem.Title, text)
+		} else {
+			var more []string
+			for _, d := range problem.Errors {
+				if d.Message == "" || strings.Contains(problem.Detail, d.Message) {
+					continue
+				}
+				if d.Location != "" {
+					d.Message += " (" + d.Location + ")"
+				}
+				more = append(more, d.Message)
+			}
+			if len(more) == 0 {
+				return problem.Detail
+			}
+			return problem.Detail + ": " + strings.Join(more, ", ")
+		}
+	}
+	if text == "" {
+		return fmt.Sprintf("HTTP %d", e.Code)
+	}
+	return fmt.Sprintf("HTTP %d: %s", e.Code, text)
+}
 
 func decode[T any](resp *http.Response) (T, error) {
 	defer resp.Body.Close()
@@ -260,7 +298,7 @@ func (c *Client) DeleteNode(orgID, nodeID string) (*NodeRemoval, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(b))
+		return nil, httpError(resp.StatusCode, b)
 	}
 	if resp.StatusCode == http.StatusNoContent {
 		return &NodeRemoval{Removed: true}, nil // an older server

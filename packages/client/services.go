@@ -99,7 +99,7 @@ func (c *Client) StreamLogs(orgID, projectID, serviceID string, tail int, since 
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(b))
+		return httpError(resp.StatusCode, b)
 	}
 	scanner := bufio.NewScanner(resp.Body)
 	for scanner.Scan() {
@@ -183,15 +183,7 @@ func (c *Client) SetEnvVars(orgID, projectID, serviceID, envVars string) error {
 	type body struct {
 		EnvVars *string `json:"env_vars,omitempty"`
 	}
-	resp, err := c.do("PATCH", "/api/v1/orgs/"+orgID+"/projects/"+projectID+"/services/"+serviceID, body{EnvVars: &envVars})
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return nil
+	return noContent(c.do("PATCH", "/api/v1/orgs/"+orgID+"/projects/"+projectID+"/services/"+serviceID, body{EnvVars: &envVars}))
 }
 
 func (c *Client) GetBuildConfig(orgID, projectID, serviceID string) (*BuildConfig, error) {
@@ -226,15 +218,7 @@ func (c *Client) SetBuildEnvVars(orgID, projectID, serviceID, envVars string) er
 	type body struct {
 		BuildEnvVars string `json:"build_env_vars"`
 	}
-	resp, err := c.do("PUT", "/api/v1/orgs/"+orgID+"/projects/"+projectID+"/services/"+serviceID+"/build-config/env-vars", body{BuildEnvVars: envVars})
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return nil
+	return noContent(c.do("PUT", "/api/v1/orgs/"+orgID+"/projects/"+projectID+"/services/"+serviceID+"/build-config/env-vars", body{BuildEnvVars: envVars}))
 }
 
 // ServicePortBody is one container port. Left empty on create, the API gives

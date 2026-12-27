@@ -1,7 +1,5 @@
 package client
 
-import "fmt"
-
 type VariableGroupItem struct {
 	ID       string `json:"id"`
 	GroupID  string `json:"group_id"`
@@ -99,15 +97,7 @@ func (c *Client) AttachVariableGroup(orgID, projectID, serviceID, groupID string
 	type body struct {
 		GroupID string `json:"group_id"`
 	}
-	resp, err := c.do("POST", "/api/v1/orgs/"+orgID+"/projects/"+projectID+"/services/"+serviceID+"/variable-groups", body{GroupID: groupID})
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	return nil
+	return noContent(c.do("POST", "/api/v1/orgs/"+orgID+"/projects/"+projectID+"/services/"+serviceID+"/variable-groups", body{GroupID: groupID}))
 }
 
 func (c *Client) DetachVariableGroup(orgID, projectID, serviceID, groupID string) error {

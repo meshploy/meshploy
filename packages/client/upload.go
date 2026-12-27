@@ -48,13 +48,7 @@ func (c *Client) UploadSource(orgID, projectID, serviceID string, folder *Packed
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
-		var problem struct {
-			Detail string `json:"detail"`
-		}
-		if json.Unmarshal(b, &problem) == nil && problem.Detail != "" {
-			return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, problem.Detail)
-		}
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(b))
+		return nil, httpError(resp.StatusCode, b)
 	}
 	var out UploadResult
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {

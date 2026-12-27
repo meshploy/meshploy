@@ -76,7 +76,7 @@ func (c *Client) PollCLILogin(deviceCode string) (CLILoginStatus, error) {
 	case http.StatusNotFound:
 		b, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		return CLILoginStatus{}, fmt.Errorf("the server no longer knows this login: %s", b)
+		return CLILoginStatus{}, fmt.Errorf("the server no longer knows this login: %w", httpError(resp.StatusCode, b))
 	}
 	return decode[CLILoginStatus](resp)
 }

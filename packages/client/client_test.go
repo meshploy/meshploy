@@ -314,3 +314,43 @@ func TestRotateRegistrationToken(t *testing.T) {
 		t.Errorf("want %q, got %q", "mreg-newtoken", tok)
 	}
 }
+
+func TestStatusErrorReadsAsASentence(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		code int
+		body string
+		want string
+	}{
+		{"the API's sentence", 409, `{"$schema":"https://x/ErrorModel.json","title":"Conflict","status":409,"detail":"previews are not on for this project"}`,
+			"previews are not on for this project"},
+		{"what is wrong with each field, never its value", 422, `{"title":"Unprocessable Entity","detail":"validation failed","errors":[{"message":"expected length >= 8","location":"body.password","value":"hunter2"},{"message":"expected boolean","location":"body.on"}]}`,
+			"validation failed: expected length >= 8 (body.password), expected boolean (body.on)"},
+		{"a cause the sentence already gives", 500, `{"detail":"could not save: disk full","errors":[{"message":"disk full"}]}`,
+			"could not save: disk full"},
+		{"a title alone", 404, `{"title":"Not Found","status":404}`, "HTTP 404: Not Found"},
+		{"the router's plain text", 404, "404 page not found\n", "HTTP 404: 404 page not found"},
+		{"JSON of another shape", 400, `{"error":"no"}`, `HTTP 400: {"error":"no"}`},
+		{"nothing", 502, "", "HTTP 502"},
+	} {
+		if got := (&client.StatusError{Code: c.code, Body: c.body}).Error(); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestSetEnvVarsSaysWhyItWasRefused(t *testing.T) {
+	srv := newServer(t, []routeHandler{{
+		method: "PATCH",
+		path:   "/api/v1/orgs/" + testOrg + "/projects/" + testProject + "/services/" + testService,
+		fn: func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, `{"detail":"you may not change this service"}`, http.StatusForbidden)
+		},
+	}})
+	defer srv.Close()
+
+	err := client.New(srv.URL, "token").SetEnvVars(testOrg, testProject, testService, "A=1")
+	if err == nil || err.Error() != "you may not change this service" {
+		t.Fatalf("got %v", err)
+	}
+}

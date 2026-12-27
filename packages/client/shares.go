@@ -44,7 +44,7 @@ func (c *Client) ShareService(orgID, projectID, serviceID string, body ShareBody
 		return nil, ErrSharingUnavailable
 	}
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		return nil, httpError(resp.StatusCode, raw)
 	}
 	out := map[string]any{}
 	if len(raw) > 0 {
