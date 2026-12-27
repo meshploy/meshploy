@@ -544,7 +544,7 @@ export function projectCounts(p: DemoRecord) {
     config_files_count: count("config-files"),
     stats: projectStats(p),
     levels: db.projects
-      .filter((l) => l.parent_project_id === p.id)
+      .filter((l) => l.parent_project_id === p.id && !l.preview_of)
       .sort((a, b) => a.env_level - b.env_level)
       .map((l) => ({ project_id: l.id, name: l.env_name, level: l.env_level })),
   }
@@ -621,3 +621,36 @@ function demoRunHistory() {
     }
   })
 }
+
+// Open pull requests of the demo project's repository, one per state a
+// preview can be in. Those that run have a level, its services and a route.
+export const stagingRootId = seed.demoProject.id
+export function demoPreviews(): DemoRecord[] {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const pull = (number: number, title: string, branch: string, commit: string, minutes: number, over: Record<string, unknown>) =>
+    ({ id: crypto.randomUUID(), project_id: stagingRootId, repo: "acme/shop", number, title, branch, commit, deployed_commit: commit,
+      url: `https://github.com/acme/shop/pull/${number}`, last_activity_at: ago(minutes), created_at: ago(minutes + 60), updated_at: ago(minutes), ...over })
+  const level = (number: number, statuses: Record<string, string>) => {
+    const id = crypto.randomUUID()
+    db.projects.push({ ...seed.demoProject, id, slug: `${seed.demoProject.slug}-pr-${number}`, parent_project_id: stagingRootId,
+      preview_of: stagingLevelId, env_name: `pr-${number}`, env_level: 1000 })
+    for (const [name, status] of Object.entries(statuses)) {
+      const src = name === "web" ? seed.demoServiceWeb : name === "api" ? seed.demoServiceApi : seed.demoServiceDb
+      db.services.push({ ...src, id: crypto.randomUUID(), project_id: id, name, status })
+    }
+    db.routes.push({ ...db.routes[0], id: crypto.randomUUID(), project_id: id, hostname: `shop-pr-${number}.example.com`, published: true, targets: [] })
+    return { level_id: id, status: "live" }
+  }
+  return [
+    pull(131, "Show delivery dates at checkout", "delivery-dates", "9f31c0a77be2", 2, level(131, { web: "deploying", api: "running", postgres: "running" })),
+    pull(128, "New product page", "product-page", "4be07d2f91aa", 38, level(128, { web: "running", api: "running", postgres: "running" })),
+    pull(126, "Move the cart to the new API", "cart-api", "c2205be8d013", 95, { ...level(126, { web: "running", api: "stopped", postgres: "running" }),
+      error: "api: a preview does not use production's database: api has the address of postgres in production typed into its variables" }),
+    pull(124, "Upgrade to Node 24", "node-24", "77aa91c4e0f5", 180, level(124, { web: "failed", api: "running", postgres: "running" })),
+    pull(122, "Tidy up the footer links", "footer-links", "e81b3390cd4e", 260, { status: "waiting", deployed_commit: "" }),
+    pull(109, "Try a darker header", "darker-header", "0d5f6ab2c918", 9 * 24 * 60, { status: "idle" }),
+  ]
+}
+db["preview-settings"] = [{ id: crypto.randomUUID(), project_id: stagingRootId, base_level_id: stagingLevelId, max_active: 5, idle_days: 7, use_production_database: false, checked_at: new Date(Date.now() - 70_000).toISOString() }]
+db.previews = []
+db.previews.push(...demoPreviews())

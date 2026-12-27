@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { Button } from "@/components/ui/button"
 import { EnvironmentBoard } from "@/components/projects/environment-board"
+import { PreviewOverview, PreviewsSection } from "@/components/projects/pull-request-previews"
 import { HelpButton } from "@/help/help-button"
 import { StatLine } from "@/components/system/stat-line"
 
@@ -19,6 +20,9 @@ function ProjectOverview() {
   // What the caller may do to the project itself; an older API that does not
   // say leaves everything offered.
   const may = (a: "create" | "update") => !Array.isArray(project?.can) || project.can.includes(a)
+  // The project itself, whichever of its levels this is; a preview is one too.
+  const rootId = project?.parent_project_id ?? id
+  const isPreview = !!project?.preview_of
   const resources = [
     { name: "Services", path: "services", stats: "services", icon: Box, count: project?.services_count, description: "Applications and long-running workloads" },
     { name: "Databases", path: "databases", stats: "databases", icon: Database, count: project?.databases_count, description: "Managed data for your applications" },
@@ -36,11 +40,16 @@ function ProjectOverview() {
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{resources.filter(r => (r.count ?? 0) > 0).map(({ name, path, icon: Icon, count, description }) => <Link key={path} to={`/projects/$id/${path}`} params={{ id }} className="overview-resource-card interactive-surface group rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-secondary/40"><div className="flex items-center justify-between"><span className="accent-icon-tile"><Icon className="size-5" /></span><ArrowUpRight className="size-4 text-muted-foreground group-hover:text-primary" /></div><div className="mt-7 flex items-center justify-between"><h2 className="text-sm font-semibold">{name}</h2><span className="text-3xl font-semibold tabular-nums">{count ?? 0}</span></div><p className="mt-2 text-xs text-muted-foreground">{description}</p></Link>)}</div>
   </div>
   return <div className="console-page space-y-7">
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="flex items-center gap-2" aria-labelledby="page-title"><span id="page-title">Project overview</span><HelpButton topic="environments" label="How projects and environments work" /></h1><p className="mt-2 text-sm text-muted-foreground">Everything running in {project?.name ?? "this project"}, in one place.</p></div>{may("create") && <Button render={<Link to="/projects/$id/new" params={{ id }} search={{ type: "service" }} />}><Plus className="size-4" />New resource</Button>}</div>
-    {orgId && <EnvironmentBoard orgId={orgId} projectId={id} token={token} />}
-    <section aria-labelledby="resources-heading" className="space-y-3"><div><h2 id="resources-heading" className="text-sm font-semibold">Resources</h2><p className="mt-1 text-xs text-muted-foreground">What this level holds, and how it is doing.</p></div>
+    <div className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="flex items-center gap-2" aria-labelledby="page-title"><span id="page-title">{isPreview ? "Pull request preview" : "Project overview"}</span><HelpButton topic="environments" label="How projects and environments work" /></h1><p className="mt-2 text-sm text-muted-foreground">{isPreview ? `What runs for this pull request of ${project?.name}.` : `Everything running in ${project?.name ?? "this project"}, in one place.`}</p></div>{may("create") && !isPreview && <Button render={<Link to="/projects/$id/new" params={{ id }} search={{ type: "service" }} />}><Plus className="size-4" />New resource</Button>}</div>
+    {orgId && project && (isPreview
+      ? <PreviewOverview orgId={orgId} projectId={rootId} levelId={id} token={token} canUpdate={may("update")} />
+      : <>
+          <EnvironmentBoard orgId={orgId} projectId={id} token={token} />
+          <PreviewsSection orgId={orgId} projectId={rootId} token={token} canUpdate={may("update")} />
+        </>)}
+    <section aria-labelledby="resources-heading" className="space-y-3"><div><h2 id="resources-heading" className="text-sm font-semibold">Resources</h2><p className="mt-1 text-xs text-muted-foreground">What this {isPreview ? "preview" : "level"} holds, and how it is doing.</p></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{resources.map(({ name, path, stats, icon: Icon, count, description }) => <Link key={path} to={`/projects/$id/${path}`} params={{ id }} className="overview-resource-card interactive-surface group rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-secondary/40"><div className="flex items-center justify-between"><span className="accent-icon-tile"><Icon className="size-5" /></span><ArrowUpRight className="size-4 text-muted-foreground group-hover:text-primary" /></div><div className="mt-7 flex items-center justify-between"><h2 className="text-sm font-semibold">{name}</h2><span className="text-3xl font-semibold tabular-nums">{count ?? 0}</span></div><p className="mt-2 text-xs text-muted-foreground">{description}</p><StatLine kind={stats} stats={project?.stats?.[stats]} /></Link>)}</div></section>
-    {may("update") && <div className="quiet-surface rounded-xl border border-border bg-card p-5 flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-sm font-semibold">Project configuration</h2><p className="mt-1 text-sm text-muted-foreground">Manage the project name, build cache, and access.</p></div><Button variant="outline" render={<Link to="/projects/$id/settings" params={{ id }} />}>Project settings<ArrowUpRight className="size-4" /></Button></div>}
+    {may("update") && !isPreview && <div className="quiet-surface rounded-xl border border-border bg-card p-5 flex flex-wrap items-center justify-between gap-4"><div><h2 className="text-sm font-semibold">Project configuration</h2><p className="mt-1 text-sm text-muted-foreground">Manage the project name, build cache, and access.</p></div><Button variant="outline" render={<Link to="/projects/$id/settings" params={{ id }} />}>Project settings<ArrowUpRight className="size-4" /></Button></div>}
   </div>
 }
 

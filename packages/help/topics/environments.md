@@ -79,6 +79,21 @@ From a service's menu on the board:
 - **Bring down** a higher level's image to a lower one, to reproduce there exactly what, say, production runs.
 - **Remove from staging** deletes that level's copy; the level then uses the one above. A service that started in a level has no copy above it, so there the choice reads **Delete**.
 
+## Pull request previews {#previews}
+
+A **preview** runs an open pull request in a temporary copy of the project, at an address of its own, so you can try a change before merging it. Turn previews on in the project's settings, under Pull request previews, and choose the level they copy.
+
+- **What it runs.** The copied level's services that are built from the pull request's repository, built from its branch. Anything else they need is used from the copied level and the ones above it.
+- **Its address.** Each route takes the preview's name, so `app` becomes `app-pr-12` for pull request 12.
+- **When it changes.** Every push builds it again. Closing or merging the pull request deletes it, with its data. So does a while with no activity, and the next push then starts it again.
+- **How many.** Up to a number you choose run at once. Past that, a pull request waits until another closes.
+
+A preview **never uses production's databases**. Where a service would, the preview gets an empty database of its own, and a service with production's address typed into its variables is not started. An owner or admin can allow production's databases in the settings, and unmerged code then reads and changes the real data.
+
+Pull requests from **forks** get no preview, since their code comes from outside the project. A preview is never promoted: merge the pull request and promote as usual.
+
+Previews read pull requests through a GitHub App, connected in Integrations. A new App reports them at once; one connected before previews existed reports pushes only, so a pull request opened or closed without a push is noticed within a few minutes.
+
 ## Where an image came from {#provenance}
 
 Every deployment records where its image came from: **built** from a branch and commit, **promoted** or **brought down** from another level, **rolled back**, **redeployed**, or deployed from an **image**. The board's cards and the top of each service's page show it, with the commit's message, so "what is production running, and from where" is answered at a glance.
@@ -128,5 +143,6 @@ Where most projects run code from outside, such as a platform serving many custo
 - **Built here** {#built-here -> hotfixes}: Built in this level instead of promoted to it: a hotfix. A normal promotion will not replace it until the level below builds something newer.
 - **After first deploy** {#after-first-deploy -> routes}: A route copied into this level with the service, paused until the service's first successful deploy here.
 - **Promote** {#promote -> promote}: Deploys the images this level runs, as they are, to the next level on the group's path. Only newer images move; the rest stay, with the reason.
+- **Pull request preview** {#preview -> previews}: A temporary copy of the project that runs an open pull request at its own address. It is deleted when the pull request closes.
 - **Sandbox** {#sandbox -> sandbox}: The project's or level's pods run on gVisor, a kernel of their own, instead of the machine's, so code that escapes its container does not reach the machine. Slower for databases; switched on in the project's settings.
 - **Network isolation** {#network-isolation -> isolation}: Each project takes traffic only from its own services, its levels, the projects that use its services' published variables, and the machines. Switched on in Settings; a project or level can be opened as an exception in its own settings.

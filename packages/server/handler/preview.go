@@ -17,6 +17,15 @@ import (
 type PreviewSettingsBody struct {
 	Enabled  bool                `json:"enabled"`
 	Settings *db.PreviewSettings `json:"settings,omitempty"`
+	Repos    []string            `json:"repos" doc:"The repositories whose pull requests are previewed, or would be: those a service here is built from through a GitHub App"`
+}
+
+func (h *Handler) previewSettingsOutput(ctx context.Context, projectID uuid.UUID, set *db.PreviewSettings) (*PreviewSettingsOutput, error) {
+	repos, err := h.svc.Previews.Repos(ctx, projectID)
+	if err != nil {
+		return nil, previewError(err)
+	}
+	return &PreviewSettingsOutput{Body: PreviewSettingsBody{Enabled: set != nil, Settings: set, Repos: repos}}, nil
 }
 
 type PreviewSettingsOutput struct {
@@ -96,7 +105,7 @@ func (h *Handler) GetPreviewSettings(ctx context.Context, input *ProjectPathInpu
 	if err != nil {
 		return nil, err
 	}
-	return &PreviewSettingsOutput{Body: PreviewSettingsBody{Enabled: set != nil, Settings: set}}, nil
+	return h.previewSettingsOutput(ctx, projectID, set)
 }
 
 func (h *Handler) SetPreviewSettings(ctx context.Context, input *SetPreviewSettingsInput) (*PreviewSettingsOutput, error) {
@@ -132,7 +141,7 @@ func (h *Handler) SetPreviewSettings(ctx context.Context, input *SetPreviewSetti
 		return nil, previewError(err)
 	}
 	h.svc.Previews.SyncSoon(projectID)
-	return &PreviewSettingsOutput{Body: PreviewSettingsBody{Enabled: true, Settings: set}}, nil
+	return h.previewSettingsOutput(ctx, projectID, set)
 }
 
 func (h *Handler) DisablePreviews(ctx context.Context, input *ProjectPathInput) (*struct{}, error) {

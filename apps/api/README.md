@@ -308,7 +308,7 @@ A project is its own production level; each level below it is a project of its o
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/bring-down` | ✓ | Run a service's current image in a lower level |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/level-copy` | ✓ | Delete this level's copy of a service and its routes; the level uses the one above, and the service leaves a group that builds here |
 | POST | `/orgs/{orgId}/projects/{projectId}/own-database` | ✓ | Give this level its own copy of a database it uses from above, `empty` or `clone` (restores the source's latest backup) |
-| GET | `/orgs/{orgId}/projects/{projectId}/preview-settings` | ✓ | How a project previews its pull requests; `enabled` false when it does not |
+| GET | `/orgs/{orgId}/projects/{projectId}/preview-settings` | ✓ | How a project previews its pull requests; `enabled` false when it does not. `repos` are the repositories it reads, or would; `checked_at` is absent until the settings as they are have been checked |
 | PUT | `/orgs/{orgId}/projects/{projectId}/preview-settings` | ✓ | Turn pull request previews on, or change them: `base_level_id` (the level they copy), `max_active` (5), `idle_days` (7), `use_production_database`, which takes an owner or admin in person to turn on. On the project itself, not a level (422). A changed base or database rule makes the previews again |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/preview-settings` | ✓ | Turn previews off and delete the ones there are |
 | GET | `/orgs/{orgId}/projects/{projectId}/previews` | ✓ | Open pull requests and their previews: status (`live`, `waiting`, `idle`, `removed`, `failed`), commit, level, services, hostnames |

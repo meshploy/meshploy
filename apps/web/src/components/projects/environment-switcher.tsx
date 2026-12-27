@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import { Check, ChevronsUpDown, CircleHelp, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
+import { Check, ChevronsUpDown, CircleHelp, GitPullRequest, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { useHelp } from "@/help/store"
 import {
   DropdownMenu,
@@ -57,6 +57,13 @@ export function EnvironmentSwitcher({
     queryFn: () => projectsApi.environments(orgId, projectId, token),
   })
   const current = levels.find((l) => l.project_id === projectId)
+  // A preview is no level of the chain, so it is not among them.
+  const { data: project } = useQuery({
+    queryKey: ["project", orgId, projectId],
+    queryFn: () => projectsApi.get(orgId, projectId, token),
+  })
+  const preview = project?.preview_of ? project.env_name : undefined
+  const name = preview ?? current?.name ?? "production"
   const go = (l: EnvironmentLevel) =>
     navigate({ to: `/projects/${l.project_id}${section ? `/${section}` : "/"}` })
 
@@ -64,14 +71,14 @@ export function EnvironmentSwitcher({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={`Environment: ${current?.name ?? "production"}`}
+          aria-label={preview ? `Preview: ${name}` : `Environment: ${name}`}
           className={cn(
             "mt-2 flex w-full items-center gap-2 rounded-md border border-border/60 px-2 py-1.5 text-xs outline-none transition-colors hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring",
             className
           )}
         >
-          <LevelDot production={current?.production ?? true} />
-          <span className="flex-1 min-w-0 truncate text-left font-medium">{current?.name ?? "production"}</span>
+          {preview ? <GitPullRequest className="h-3.5 w-3.5 shrink-0 text-sky-400" /> : <LevelDot production={current?.production ?? true} />}
+          <span className="flex-1 min-w-0 truncate text-left font-medium">{name}</span>
           <ChevronsUpDown className="h-3 w-3 shrink-0 opacity-50" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" sideOffset={6} className="w-[240px]">
@@ -88,8 +95,8 @@ export function EnvironmentSwitcher({
               <Check className={cn("h-3.5 w-3.5 shrink-0 text-primary", l.project_id !== projectId && "invisible")} />
             </DropdownMenuItem>
           ))}
-          {may("update") && <DropdownMenuSeparator />}
-          {may("update") && (
+          {may("update") && !preview && <DropdownMenuSeparator />}
+          {may("update") && !preview && (
             <DropdownMenuItem onClick={() => setAdding(true)} className="gap-2 text-sm text-primary">
               <Plus className="h-3.5 w-3.5" />
               New level

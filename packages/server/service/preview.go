@@ -142,6 +142,8 @@ func (s *PreviewService) Enable(ctx context.Context, projectID uuid.UUID, in Pre
 			return nil, err
 		}
 	}
+	// Checked under the old settings says nothing about these.
+	set.CheckedAt, set.LastError = nil, ""
 	set.BaseLevelID, set.MaxActive, set.IdleDays, set.UseProductionDatabase = in.BaseLevelID, in.MaxActive, in.IdleDays, in.UseProductionDatabase
 	if err := s.db.WithContext(ctx).Save(set).Error; err != nil {
 		return nil, err
@@ -167,6 +169,37 @@ func (s *PreviewService) clear(ctx context.Context, projectID uuid.UUID) error {
 }
 
 // ─── Reading ──────────────────────────────────────────────────────────────────
+
+// Repos are the repositories a project's previews are made of, or, with
+// previews off, would be when they copied its lowest level. None means there
+// is no pull request to read.
+func (s *PreviewService) Repos(ctx context.Context, projectID uuid.UUID) ([]string, error) {
+	set, err := s.Settings(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if set == nil {
+		levels, err := s.projects.Levels(ctx, projectID)
+		if err != nil {
+			return nil, err
+		}
+		if len(levels) == 0 {
+			return []string{}, nil
+		}
+		root, lowest := levels[0].ProjectID, levels[len(levels)-1].ProjectID
+		set = &db.PreviewSettings{ProjectID: root, BaseLevelID: lowest}
+	}
+	sources, err := s.sources(ctx, set)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(sources))
+	for repo := range sources {
+		out = append(out, repo)
+	}
+	sort.Strings(out)
+	return out, nil
+}
 
 // PreviewView is a preview with what runs in it and where it answers.
 type PreviewView struct {
@@ -382,9 +415,6 @@ func (s *PreviewService) sources(ctx context.Context, set *db.PreviewSettings) (
 // request that has closed. One from a fork gets none: its code is a
 // stranger's, and would run beside the project's own with its variables.
 func (s *PreviewService) Sync(ctx context.Context, projectID uuid.UUID) error {
-	if !s.deployments.K8sConfigured() {
-		return ErrK8sNotConfigured
-	}
 	defer lockPreviews(projectID)()
 	set, err := s.Settings(ctx, projectID)
 	if err != nil {
@@ -393,7 +423,11 @@ func (s *PreviewService) Sync(ctx context.Context, projectID uuid.UUID) error {
 	if set == nil {
 		return ErrPreviewsOff
 	}
-	err = s.sync(ctx, set)
+	if s.deployments.K8sConfigured() {
+		err = s.sync(ctx, set)
+	} else {
+		err = ErrK8sNotConfigured
+	}
 	message := ""
 	if err != nil {
 		message = err.Error()

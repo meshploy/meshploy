@@ -43,6 +43,8 @@ export interface ApiProject {
   env_name?: string
   /** 0 is production; each level below counts up. */
   env_level?: number
+  /** Set on a pull request's preview: the level it copies. It is no step of the chain. */
+  preview_of?: string | null
 }
 
 /** One level of a project, production first. */

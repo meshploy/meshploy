@@ -1,7 +1,8 @@
+import { useEffect, useRef } from "react"
 import { OptionSelect } from "@/components/layout/option-select"
 import { createFileRoute, Link, Outlet, useParams, useRouterState, useNavigate } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
-import { Box, Database, Globe, Layers, HardDrive, Variable, FileCog, Clock, Settings, Home, Plus, ArrowLeft, Loader2, Network } from "lucide-react"
+import { Box, Database, Globe, Layers, HardDrive, Variable, FileCog, Clock, Settings, Home, Plus, ArrowLeft, Loader2, Network, GitPullRequest } from "lucide-react"
 import { projects as projectsApi, services as servicesApi, toProject } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
@@ -44,7 +45,7 @@ function ProjectLayout() {
     { segment: "jobs", label: "Jobs", icon: Clock, count: project.jobsCount },
     { segment: "settings", label: "Settings", icon: Settings, count: null },
   ].filter(t => !data.limited || t.segment === "" || (LIMITED_SECTIONS.includes(t.segment) && (t.count ?? 0) > 0))
-    .filter(t => t.segment !== "settings" || may("update"))
+    .filter(t => t.segment !== "settings" || (may("update") && !data.preview_of))
   let active = pathname.split(`/projects/${id}`)[1]?.split("/").filter(Boolean)[0] ?? ""
   if (service?.type === "database" && active === "services") active = "databases"
   const destination = (segment: string) => `/projects/${id}${segment ? `/${segment}` : "/"}`
@@ -53,15 +54,30 @@ function ProjectLayout() {
       <Link to="/projects" className="flex items-center gap-2 px-2 text-xs text-muted-foreground"><ArrowLeft className="h-3.5 w-3.5" />Projects</Link>
       <div className="project-identity"><p className="flex items-center gap-1.5 font-semibold text-sm">{project.name}<ProjectBadge projectId={project.id} /></p><p className="text-xs text-muted-foreground mt-1 font-mono">{project.slug}</p>{orgId && EeProjectLinks && <EeProjectLinks orgId={orgId} projectId={id} />}{orgId && <EnvironmentSwitcher orgId={orgId} projectId={id} section={active} token={token} />}</div>
       <nav>{tabs.map(t => <Link key={t.segment} to={destination(t.segment)} activeOptions={{ exact: true }} className={active === t.segment ? "active" : ""} aria-current={active === t.segment ? "page" : undefined}><t.icon className="h-4 w-4" />{t.label}{t.count != null && <span className="project-count">{t.count}</span>}</Link>)}</nav>
-      {may("create") && <Button className="w-full mt-6 gap-2" variant="outline" render={<Link to="/projects/$id/new" params={{ id }} search={{ type: "service" }} />}><Plus className="h-4 w-4" />New resource</Button>}
+      {may("create") && !data.preview_of && <Button className="w-full mt-6 gap-2" variant="outline" render={<Link to="/projects/$id/new" params={{ id }} search={{ type: "service" }} />}><Plus className="h-4 w-4" />New resource</Button>}
     </aside>
     <div className="project-content">
       {/* On a phone the sidebar is gone, so the level switcher sits beside the section picker. */}
-      <div className="project-mobile-navigation"><div className="flex flex-col gap-2 min-[480px]:flex-row min-[480px]:items-stretch">{orgId && <div className="min-[480px]:w-[38%] min-[480px]:min-w-[120px] min-[480px]:shrink-0"><EnvironmentSwitcher orgId={orgId} projectId={id} section={active} token={token} className="mt-0 h-full text-sm" /></div>}<OptionSelect label="Project section" value={active} onChange={value => navigate({ to: destination(value) })} className="w-full min-w-0 flex-1" options={[...tabs.map(t => ({value: t.segment,label: `${project.name} / ${t.label}${t.count != null ? ` (${t.count})` : ""}`})),...(may("create") ? [{value:"new",label:"New resource"}] : [])]} /></div></div>
+      <div className="project-mobile-navigation"><div className="flex flex-col gap-2 min-[480px]:flex-row min-[480px]:items-stretch">{orgId && <div className="min-[480px]:w-[38%] min-[480px]:min-w-[120px] min-[480px]:shrink-0"><EnvironmentSwitcher orgId={orgId} projectId={id} section={active} token={token} className="mt-0 h-full text-sm" /></div>}<OptionSelect label="Project section" value={active} onChange={value => navigate({ to: destination(value) })} className="w-full min-w-0 flex-1" options={[...tabs.map(t => ({value: t.segment,label: `${project.name} / ${t.label}${t.count != null ? ` (${t.count})` : ""}`})),...(may("create") && !data.preview_of ? [{value:"new",label:"New resource"}] : [])]} /></div></div>
       {/* A level looks like its project on every tab, so say which one this is. */}
-      {data.parent_project_id && <LevelBanner orgId={orgId!} projectId={id} name={data.env_name ?? ""} token={token} />}
+      {data.preview_of && <PreviewBanner projectId={data.parent_project_id!} name={data.env_name ?? ""} />}
+      {data.parent_project_id && !data.preview_of && <LevelBanner orgId={orgId!} projectId={id} name={data.env_name ?? ""} token={token} />}
       <Outlet />
     </div>
+  </div>
+}
+
+/** Says that this is a pull request's preview, and that nothing in it is kept. */
+function PreviewBanner({ projectId, name }: { projectId: string; name: string }) {
+  // Opened from a list further down the project's page, whose scroll it would keep.
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { ref.current?.closest(".console-route")?.scrollTo(0, 0) }, [name])
+  return <div ref={ref} role="status" className="flex items-start gap-2 border-b border-sky-500/25 bg-sky-500/[0.06] px-4 py-2.5 text-xs md:px-[30px] leading-relaxed text-sky-300/90">
+    <GitPullRequest className="mt-[3px] h-3.5 w-3.5 shrink-0" />
+    <span>
+      You are in <strong className="font-semibold">{name}</strong>, a pull request&apos;s preview. It is deleted when the pull request closes, and anything you change here goes with it.{" "}
+      <Link to="/projects/$id" params={{ id: projectId }} className="underline underline-offset-2">Back to the project</Link>
+    </span>
   </div>
 }
 

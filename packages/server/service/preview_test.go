@@ -123,6 +123,35 @@ func pull(number int, commit string) service.PullRequest {
 	return service.PullRequest{Number: number, Title: "Change", Branch: "change", Commit: commit, UpdatedAt: time.Now()}
 }
 
+// The repositories previews are made of: only those a GitHub App reads, the
+// same with previews off as on, and a changed setting is yet to be checked.
+func TestPreviewReposAreThoseAnAppReads(t *testing.T) {
+	ctx := context.Background()
+	w := newPreviewWorld(t)
+	repos, err := w.svcs.Previews.Repos(ctx, w.prod)
+	require.NoError(t, err)
+	require.Equal(t, []string{"acme/other", "acme/shop"}, repos)
+
+	w.enable(t, service.PreviewSettingsInput{BaseLevelID: w.staging})
+	repos, err = w.svcs.Previews.Repos(ctx, w.prod)
+	require.NoError(t, err)
+	require.Equal(t, []string{"acme/other", "acme/shop"}, repos)
+
+	w.sync(t)
+	set, err := w.svcs.Previews.Settings(ctx, w.prod)
+	require.NoError(t, err)
+	require.NotNil(t, set.CheckedAt)
+	w.enable(t, service.PreviewSettingsInput{BaseLevelID: w.staging, MaxActive: 2})
+	set, err = w.svcs.Previews.Settings(ctx, w.prod)
+	require.NoError(t, err)
+	require.Nil(t, set.CheckedAt)
+
+	require.NoError(t, w.db.Model(&meshdb.GitIntegration{}).Where("organization_id = ?", w.org).Update("auth_method", "pat").Error)
+	repos, err = w.svcs.Previews.Repos(ctx, w.prod)
+	require.NoError(t, err)
+	require.Equal(t, []string{}, repos)
+}
+
 // An open pull request gets a level of its own with the services of its
 // repository, building its commit; a push builds the next; closing it leaves
 // nothing behind.

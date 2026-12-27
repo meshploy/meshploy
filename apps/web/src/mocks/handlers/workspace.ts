@@ -14,6 +14,8 @@ import {
   projectStats,
   buildConfigs,
   attachments,
+  demoPreviews,
+  stagingRootId,
   type DemoRecord,
 } from "../state"
 import {
@@ -764,6 +766,7 @@ export const workspaceHandlers = [
     })
   ),
   ...environmentHandlers(),
+  ...previewHandlers(),
   ...crud("projects", `${O}/projects`),
   ...Object.keys(defaults).flatMap((kind) => crud(kind, `${P}/${kind}`, true)),
   ...[
@@ -947,6 +950,8 @@ export const workspaceHandlers = [
   // own state; and every count broken down across all levels.
   http.get(`${O}/overview`, () => {
     const attention: any[] = []
+    // A preview is no part of what a project runs, so it is not in the overview.
+    const own = db.services.filter((s) => !find("projects", s.project_id)?.preview_of)
     const where = (projectId: string) => {
       const p = find("projects", projectId)
       return p?.parent_project_id ? `${p.name} (${p.env_name})` : p?.name ?? ""
@@ -963,10 +968,10 @@ export const workspaceHandlers = [
         detail: `${t.restarts} restarts${t.memory_limit ? `; memory limit ${t.memory_limit}` : ""}; in ${where(s.project_id)}`,
         project_id: s.project_id, service_id: s.id })
     }
-    for (const s of db.services.filter((s) => s.status === "failed"))
+    for (const s of own.filter((s) => s.status === "failed"))
       attention.push({ kind: s.type === "database" ? "database_failed" : "service_failed", severity: "critical",
         title: `${s.name} is failing`, detail: `in ${where(s.project_id)}`, project_id: s.project_id, service_id: s.id })
-    for (const s of db.services) {
+    for (const s of own) {
       const hs = hintsOf(s)
       if (hs.length === 0) continue
       const fixes = `${hs.length} ${hs.length === 1 ? "suggestion" : "suggestions"} on its page`
@@ -992,10 +997,10 @@ export const workspaceHandlers = [
     const unprotected = new Map<string, DemoRecord[]>()
     // As the API decides it: no enabled backup configured, or a last backup that failed.
     const configured = (id: string) => db.backups.find((b) => b.service_id === id && b.enabled !== false)
-    for (const d of db.services.filter((s) => s.type === "database" && configured(s.id)?.last_backup_status === "failed"))
+    for (const d of own.filter((s) => s.type === "database" && configured(s.id)?.last_backup_status === "failed"))
       attention.push({ kind: "backup_failed", severity: "warning", title: `The last backup of ${d.name} failed`,
         detail: `in ${where(d.project_id)}`, project_id: d.project_id, service_id: d.id })
-    for (const d of db.services.filter((s) => s.type === "database" && !configured(s.id)))
+    for (const d of own.filter((s) => s.type === "database" && !configured(s.id)))
       unprotected.set(d.project_id, [...(unprotected.get(d.project_id) ?? []), d])
     for (const [pid, list] of unprotected) {
       const names = list.map((d) => d.name)
@@ -1012,7 +1017,7 @@ export const workspaceHandlers = [
       for (let i = 0; i + 1 < g.path.length; i++) {
         const [from, to] = [g.path[i], g.path[i + 1]]
         const ahead = g.lineages
-          .map((l: string) => ({ here: db.services.find((s) => s.project_id === from && (s.lineage_id ?? s.id) === l), up: db.services.find((s) => s.project_id === to && (s.lineage_id ?? s.id) === l) }))
+          .map((l: string) => ({ here: own.find((s) => s.project_id === from && (s.lineage_id ?? s.id) === l), up: own.find((s) => s.project_id === to && (s.lineage_id ?? s.id) === l) }))
           .filter(({ here, up }: { here?: DemoRecord; up?: DemoRecord }) => here?.image && (!up?.image || (up.image !== here.image && built(here) > built(up))))
           .map(({ here }: { here: DemoRecord }) => here.name)
         if (ahead.length) {
@@ -1904,6 +1909,62 @@ workspaceHandlers.push(
   )
 )
 
+// Pull request previews. The demo project has one in every state; the ones
+// that run have a project row of their own, off the chain.
+function previewHandlers() {
+  const root = (id: unknown) => find("projects", id)
+  const view = (p: DemoRecord) => ({
+    ...p,
+    level_name: p.level_id ? find("projects", p.level_id)?.env_name : undefined,
+    services: p.level_id
+      ? db.services.filter((s) => s.project_id === p.level_id).map((s) => ({ id: s.id, name: s.name, type: s.type ?? "application", status: s.status }))
+      : [],
+    hostnames: p.level_id ? db.routes.filter((r) => r.project_id === p.level_id).map((r) => r.hostname) : [],
+  })
+  const drop = (p: DemoRecord) => {
+    db.services = db.services.filter((s) => s.project_id !== p.level_id)
+    db.routes = db.routes.filter((r) => r.project_id !== p.level_id)
+    db.projects = db.projects.filter((x) => x.id !== p.level_id)
+    p.level_id = undefined
+  }
+  const state = (id: unknown) => {
+    const settings = db["preview-settings"].find((s) => s.project_id === id)
+    return { enabled: !!settings, settings, repos: id === stagingRootId ? ["acme/shop"] : [] }
+  }
+  return [
+    http.get(`${P}/preview-settings`, ({ params }) => (root(params.projectId) ? json(state(params.projectId)) : missing())),
+    http.put(`${P}/preview-settings`, async ({ params, request }) => {
+      const input = await body(request)
+      const now_ = db["preview-settings"].find((s) => s.project_id === params.projectId)
+      if (now_) Object.assign(now_, input, { checked_at: now() })
+      else {
+        db["preview-settings"].push(record({ ...input, project_id: params.projectId, checked_at: now() }))
+        db.previews.push(...demoPreviews())
+      }
+      return json(state(params.projectId))
+    }),
+    http.delete(`${P}/preview-settings`, ({ params }) => {
+      for (const p of db.previews.filter((p) => p.project_id === params.projectId)) drop(p)
+      db.previews = db.previews.filter((p) => p.project_id !== params.projectId)
+      db["preview-settings"] = db["preview-settings"].filter((s) => s.project_id !== params.projectId)
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.get(`${P}/previews`, ({ params }) => json(db.previews.filter((p) => p.project_id === params.projectId).map(view))),
+    http.post(`${P}/previews/sync`, ({ params }) => {
+      const s = db["preview-settings"].find((s) => s.project_id === params.projectId)
+      if (s) s.checked_at = now()
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.delete(`${P}/previews/:previewId`, ({ params }) => {
+      const p = db.previews.find((p) => p.id === params.previewId)
+      if (!p) return missing()
+      drop(p)
+      Object.assign(p, { status: "removed", error: undefined })
+      return new HttpResponse(null, { status: 204 })
+    }),
+  ]
+}
+
 // Environment levels. A level is a project row pointing at its production
 // project, as the API stores it; these sit in front of the generic project
 // handlers so the list shows projects only, and a project with levels cannot
@@ -1915,7 +1976,7 @@ function environmentHandlers() {
   }
   const chain = (root: DemoRecord) =>
     db.projects
-      .filter((p) => p.id === root.id || p.parent_project_id === root.id)
+      .filter((p) => (p.id === root.id || p.parent_project_id === root.id) && !p.preview_of)
       .sort((a, b) => (a.env_level ?? 0) - (b.env_level ?? 0))
   // A copy of a service in another level, with its routes under that level's
   // name, waiting for the copy's first deploy - as the API copies them.
