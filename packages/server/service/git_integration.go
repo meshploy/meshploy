@@ -117,6 +117,9 @@ func (s *GitIntegrationService) InitGitHubIntegration(
 // and nothing else, so it cannot read code and receives no events. It is an
 // organisation's App, for runner pools, never a project's.
 func (s *GitIntegrationService) InitGitHubRunnersApp(ctx context.Context, orgID uuid.UUID, githubOrg string, createdBy *uuid.UUID) (row *db.GitIntegration, githubURL, manifest string, err error) {
+	if err := requireFeature(ctx, s.db, orgID, FeatureRunners); err != nil {
+		return nil, "", "", err
+	}
 	return s.initGitHubApp(ctx, orgID, githubOrg, "", nil, createdBy, db.GitPurposeRunners)
 }
 

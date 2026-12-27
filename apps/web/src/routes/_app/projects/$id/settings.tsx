@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { PreviewSettingsSection } from "@/components/projects/pull-request-previews"
 import { inputCls } from "@/components/services/form-primitives"
 import { cn } from "@/lib/utils"
+import { useFeatures } from "@/lib/use-features"
 
 export const Route = createFileRoute("/_app/projects/$id/settings")({
   component: ProjectSettingsPage,
@@ -25,6 +26,7 @@ function ProjectSettingsPage() {
   const orgId = useOrgStore((s) => s.currentOrg?.id)!
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const features = useFeatures()
 
   const [editingName, setEditingName] = useState(false)
   const [nameInput, setNameInput] = useState("")
@@ -62,7 +64,7 @@ function ProjectSettingsPage() {
   return (
     <div className="console-page settings-page space-y-6">
       <div><h1>Project settings</h1><p className="mt-2 text-sm text-muted-foreground">Manage project identity and lifecycle.</p></div>
-      <SettingsWorkspace sections={[["project-general", "General"], ["project-isolation", "Isolation"], ...(project.parent_project_id ? [] : [["project-previews", "Previews"] as [string, string]]), ["project-build-cache", "Build cache"], ["project-danger", "Danger zone"]]}>
+      <SettingsWorkspace sections={[["project-general", "General"], ["project-isolation", "Isolation"], ...(project.parent_project_id || !features.previews ? [] : [["project-previews", "Previews"] as [string, string]]), ["project-build-cache", "Build cache"], ["project-danger", "Danger zone"]]}>
       {/* General */}
       <section id="project-general" className="console-section space-y-4">
         <div>
@@ -136,7 +138,7 @@ function ProjectSettingsPage() {
       <IsolationSection orgId={orgId} project={project} />
 
       {/* On the project alone: its levels are what previews are made from. */}
-      {!project.parent_project_id && <PreviewSettingsSection orgId={orgId} projectId={projectId} token={token} />}
+      {features.previews && !project.parent_project_id && <PreviewSettingsSection orgId={orgId} projectId={projectId} token={token} />}
 
       {/* The project's build cache: one for all its services, trimmed after
           every build to the server's limit, and cleared here at any time. */}

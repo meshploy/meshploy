@@ -88,7 +88,7 @@ func previewError(err error) error {
 		return nil
 	case errors.Is(err, svc.ErrPreviewBase), errors.Is(err, svc.ErrPreviewsOnLevel), errors.Is(err, svc.ErrPreviewLimits):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, svc.ErrPreviewsOff):
+	case errors.Is(err, svc.ErrPreviewsOff), errors.Is(err, svc.ErrFeatureOff):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, svc.ErrK8sNotConfigured):
 		return huma.Error503ServiceUnavailable(err.Error())

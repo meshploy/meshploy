@@ -258,6 +258,7 @@ packages/server/
 │   ├── environment.go      # Environment levels: list, create above/below, rename
 │   ├── promotion.go        # Promotion groups, promote, board, own database, copy down, bring down
 │   ├── preview.go          # Pull request previews: settings, list, sync now, delete
+│   ├── feature.go          # Workspace features: list, turn on and off
 │   ├── permission.go       # Per-resource permission grants
 │   ├── node.go             # Node CRUD, self-register, self-deregister, metrics
 │   ├── workload.go         # Service CRUD, env vars, build/db config, pods
@@ -299,6 +300,7 @@ packages/server/
 │   ├── environment.go      # Environment levels: order, create, rename (hostnames re-derived)
 │   ├── promotion.go        # Groups, lineages across levels, promotion, board, own databases
 │   ├── preview.go          # Pull request previews: sync with the open pull requests, databases kept off production
+│   ├── feature.go          # Workspace features (runners, previews): off until turned on, never off while in use
 │   ├── permission.go       # Resource permission grants
 │   ├── scope.go            # Which row ties a URL's ids to each other (CheckPath); an id in a body checked against the org
 │   ├── node.go             # Node CRUD, registration/provisioning tokens, offline monitor

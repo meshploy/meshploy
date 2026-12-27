@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { Button } from "@/components/ui/button"
 import { EnvironmentBoard } from "@/components/projects/environment-board"
+import { useFeatures } from "@/lib/use-features"
 import { PreviewOverview, PreviewsSection } from "@/components/projects/pull-request-previews"
 import { HelpButton } from "@/help/help-button"
 import { StatLine } from "@/components/system/stat-line"
@@ -16,6 +17,7 @@ function ProjectOverview() {
   const { id } = Route.useParams()
   const token = useAuthStore(s => s.token)!
   const orgId = useOrgStore(s => s.currentOrg?.id)
+  const features = useFeatures()
   const { data: project } = useQuery({ queryKey: ["project", orgId, id], queryFn: () => projects.get(orgId!, id, token), enabled: !!orgId })
   // What the caller may do to the project itself; an older API that does not
   // say leaves everything offered.
@@ -45,7 +47,7 @@ function ProjectOverview() {
       ? <PreviewOverview orgId={orgId} projectId={rootId} levelId={id} token={token} canUpdate={may("update")} />
       : <>
           <EnvironmentBoard orgId={orgId} projectId={id} token={token} />
-          <PreviewsSection orgId={orgId} projectId={rootId} token={token} canUpdate={may("update")} />
+          {features.previews && <PreviewsSection orgId={orgId} projectId={rootId} token={token} canUpdate={may("update")} />}
         </>)}
     <section aria-labelledby="resources-heading" className="space-y-3"><div><h2 id="resources-heading" className="text-sm font-semibold">Resources</h2><p className="mt-1 text-xs text-muted-foreground">What this {isPreview ? "preview" : "level"} holds, and how it is doing.</p></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{resources.map(({ name, path, stats, icon: Icon, count, description }) => <Link key={path} to={`/projects/$id/${path}`} params={{ id }} className="overview-resource-card interactive-surface group rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-secondary/40"><div className="flex items-center justify-between"><span className="accent-icon-tile"><Icon className="size-5" /></span><ArrowUpRight className="size-4 text-muted-foreground group-hover:text-primary" /></div><div className="mt-7 flex items-center justify-between"><h2 className="text-sm font-semibold">{name}</h2><span className="text-3xl font-semibold tabular-nums">{count ?? 0}</span></div><p className="mt-2 text-xs text-muted-foreground">{description}</p><StatLine kind={stats} stats={project?.stats?.[stats]} /></Link>)}</div></section>

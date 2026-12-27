@@ -702,6 +702,11 @@ type Organization struct {
 	// kept, one of MetricRetentionChoices; 0 is the default.
 	MetricRetentionDays int `gorm:"not null;default:0" json:"metric_retention_days"`
 
+	// RunnersEnabled and PreviewsEnabled turn on features not every workspace
+	// uses (service.FeatureService). One in use is on.
+	RunnersEnabled  bool `gorm:"not null;default:false" json:"runners_enabled"`
+	PreviewsEnabled bool `gorm:"not null;default:false" json:"previews_enabled"`
+
 	Members  []OrganizationMember `gorm:"foreignKey:OrganizationID;constraint:OnDelete:CASCADE" json:"-"`
 	Projects []Project            `gorm:"foreignKey:OrganizationID;constraint:OnDelete:CASCADE" json:"-"`
 	Nodes    []Node               `gorm:"foreignKey:OrganizationID;constraint:OnDelete:CASCADE" json:"-"`

@@ -34,6 +34,7 @@ import { useOrgStore } from "@/store/org-store"
 import { inputCls, Field, Section } from "@/components/services/form-primitives"
 import { PasswordInput } from "@/components/forms/password-input"
 import { cn } from "@/lib/utils"
+import { useFeatures } from "@/lib/use-features"
 import { startCreateApp } from "@/lib/api"
 
 // ─── Route ────────────────────────────────────────────────────────────────────
@@ -66,6 +67,7 @@ const CATEGORIES: { id: Category; icon: typeof GitBranch; label: string; descrip
 function NewIntegrationPage() {
   const navigate = useNavigate()
   const { category } = Route.useSearch()
+  const features = useFeatures()
   // Back to the tab this category lives on.
   const back = () => navigate({ to: category === "registry" ? "/integrations/registries" : `/integrations/${category}` })
 
@@ -94,7 +96,7 @@ function NewIntegrationPage() {
             Type
           </p>
           <nav className="space-y-0.5">
-            {CATEGORIES.map(({ id, icon: Icon, label, soon }) => (
+            {CATEGORIES.filter(({ id }) => id !== "runners" || features.runners).map(({ id, icon: Icon, label, soon }) => (
               <Button
                 key={id}
                 variant="ghost"
@@ -128,7 +130,9 @@ function NewIntegrationPage() {
             <GitForm onSuccess={back} />
           )}
           {category === "runners" && (
-            <RunnersForm />
+            features.runners ? <RunnersForm /> : !features.loading && (
+              <p className="text-sm text-muted-foreground">CI runners are off in this workspace. Turn them on under <Link to="/features" className="text-primary hover:underline">Features</Link>.</p>
+            )
           )}
           {category === "registry" && (
             <RegistryForm onSuccess={back} />

@@ -81,7 +81,7 @@ From a service's menu on the board:
 
 ## Pull request previews {#previews}
 
-A **preview** runs an open pull request in a temporary copy of the project, at an address of its own, so you can try a change before merging it. Turn previews on in the project's settings, under Pull request previews, and choose the level they copy.
+A **preview** runs an open pull request in a temporary copy of the project, at an address of its own, so you can try a change before merging it. An owner or admin first turns previews on for the workspace, under Features. Then turn them on in the project's settings, under Pull request previews, and choose the level they copy.
 
 - **What it runs.** The copied level's services that are built from the pull request's repository, built from its branch. Anything else they need is used from the copied level and the ones above it.
 - **Its address.** Each route takes the preview's name, so `app` becomes `app-pr-12` for pull request 12.

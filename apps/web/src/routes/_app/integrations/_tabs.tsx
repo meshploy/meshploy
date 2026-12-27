@@ -12,6 +12,7 @@ import {
 import { useAuthStore } from "@/store/auth-store"
 import { HelpButton } from "@/help/help-button"
 import { useOrgStore } from "@/store/org-store"
+import { useFeatures } from "@/lib/use-features"
 
 export const Route = createFileRoute("/_app/integrations/_tabs")({
   component: IntegrationsLayout,
@@ -41,6 +42,9 @@ function IntegrationsLayout() {
     { queryKey: ["dns-providers", orgId], queryFn: () => dnsApi.list(orgId, token), enabled: !!orgId },
     { queryKey: ["notification-channels", orgId], queryFn: () => notificationsApi.list(orgId, token), enabled: !!orgId },
   ] }).map((q) => q.isPending ? "…" : q.isError ? "-" : (q.data?.length ?? 0))
+  // With runners off, their tab stays only while an App is left to remove.
+  const features = useFeatures()
+  const shown = (id: string, count: number | string) => id !== "runners" || features.runners || active === "runners" || (typeof count === "number" && count > 0)
 
   return (
     <div className="console-page p-6 space-y-8">
@@ -54,7 +58,7 @@ function IntegrationsLayout() {
       <Tabs value={active} className="gap-6 min-w-0">
         <div className="overflow-x-auto border-b border-border">
           <TabsList variant="line" aria-label="Integration categories" className="detail-tabs console-panel-tabs">
-            {TABS.map((tab, index) => (
+            {TABS.map((tab, index) => shown(tab.id, counts[index]) && (
               <TabsTrigger key={tab.id} value={tab.id} className="console-detail-tab" render={<Link to={tab.to} />} nativeButton={false}>
                 {tab.label}
                 {tab.id !== "email" && <span className="text-xs text-muted-foreground tabular-nums">{counts[index]}</span>}

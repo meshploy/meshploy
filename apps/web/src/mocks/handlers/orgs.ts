@@ -1,7 +1,14 @@
 import { http, HttpResponse } from "msw"
 import { demoAt, demoOrg, demoOrgMember, demoOrgMemberRavi, DEMO_ORG_ID, DEMO_USER_ID } from "../data"
-import { db, now } from "../state"
+import { db, now, org } from "../state"
 import { REAUTH_REQUIRED } from "@/store/reauth-store"
+import { demoPools } from "./runners"
+
+// ?features=off starts the demo as a new workspace does, with every feature off.
+if (new URLSearchParams(window.location.search).get("features") === "off") Object.assign(org, { runners_enabled: false, previews_enabled: false })
+
+const usedBy = (key: string) => key === "runners" ? demoPools()
+  : db["preview-settings"].map((s) => ({ id: s.project_id, name: db.projects.find((p) => p.id === s.project_id)?.name }))
 
 // Whether the demo user confirmed it was them, which removing someone asks for.
 let confirmed = false
@@ -56,6 +63,17 @@ export const orgsHandlers = [
   http.get(`/api/v1/orgs/:orgId`, () => HttpResponse.json(demoOrg)),
 
   http.patch(`/api/v1/orgs/:orgId`, () => HttpResponse.json(demoOrg)),
+
+  http.get(`/api/v1/orgs/:orgId/features`, () => HttpResponse.json((["runners", "previews"] as const).map((key) => ({
+    key, enabled: org[`${key}_enabled`], used_by: org[`${key}_enabled`] ? usedBy(key) : [],
+  })))),
+  http.put(`/api/v1/orgs/:orgId/features/:key`, async ({ params, request }) => {
+    const key = params.key as "runners" | "previews"
+    const { enabled } = await request.json() as { enabled: boolean }
+    if (!enabled && usedBy(key).length) return HttpResponse.json({ detail: "still in use" }, { status: 409 })
+    org[`${key}_enabled`] = enabled
+    return HttpResponse.json(org)
+  }),
 
   http.get(`/api/v1/orgs/:orgId/sandbox`, () => {
     const projects = db.projects

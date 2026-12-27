@@ -33,6 +33,8 @@ export const demoOrg = {
   id: DEMO_ORG_ID,
   name: "Demo Org",
   slug: "demo-org",
+  runners_enabled: true,
+  previews_enabled: true,
   created_at: DEMO_NOW,
   updated_at: DEMO_NOW,
 }

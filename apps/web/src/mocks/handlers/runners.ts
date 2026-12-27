@@ -63,6 +63,9 @@ const jobs: Record<string, RunnerJob[]> = { "pool-ci": history("pool-ci", 143), 
 const secs = (a?: string, b?: string) => a && b ? (new Date(b).getTime() - new Date(a).getTime()) / 1000 : undefined
 const medianOf = (v: number[]) => v.length ? [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] : undefined
 
+/** The pools there are now, for Features. */
+export const demoPools = () => pools.map((p) => ({ id: p.id, name: p.name }))
+
 export const runnersHandlers = [
   // Removing a runners App, as the API does: refused while pools use it.
   http.delete("/api/v1/orgs/:orgId/git-integrations/:id", ({ params }) => {

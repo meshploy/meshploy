@@ -32,6 +32,7 @@ type Services struct {
 	Projects        *ProjectService
 	Promotions      *PromotionService
 	Previews        *PreviewService
+	Features        *FeatureService
 	Nodes           *NodeService
 	Workloads       *WorkloadService
 	ConfigFiles     *ConfigFileService
@@ -429,6 +430,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	go svc.Isolation.Start(context.Background())
 	svc.Runners = newRunnerService(db, k8sClient)
 	go svc.Runners.Start(context.Background())
+	svc.Features = &FeatureService{db: db}
 	svc.Previews = &PreviewService{db: db, git: gitSvc, varGroups: varGroups, projects: projects, promotions: svc.Promotions, deployments: deployments}
 	if c != nil {
 		go svc.Previews.Start(context.Background())

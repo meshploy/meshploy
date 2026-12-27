@@ -178,6 +178,9 @@ func (s *RunnerService) CreatePool(ctx context.Context, orgID uuid.UUID, in Runn
 	if in.MaxConcurrent < 1 || in.MaxConcurrent > MaxRunnersPerPool {
 		return nil, fmt.Errorf("%w: at most %d runners at once", ErrInvalidRunnerInput, MaxRunnersPerPool)
 	}
+	if err := requireFeature(ctx, s.db, orgID, FeatureRunners); err != nil {
+		return nil, err
+	}
 	var app db.GitIntegration
 	err := s.db.WithContext(ctx).Where("id = ? AND organization_id = ? AND purpose = ?", in.GitIntegrationID, orgID, db.GitPurposeRunners).First(&app).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

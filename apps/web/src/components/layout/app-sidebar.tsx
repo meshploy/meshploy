@@ -2,7 +2,7 @@ import { useTabStore } from "@/store/tab-store"
 import { useState, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import { useRouterState, Link } from "@tanstack/react-router"
-import { ChevronLeft, ChevronRight, Download, FolderKanban, Globe, Home, LayoutTemplate, Loader2, Network, Plug, Server, Settings, Users, ShieldCheck, Radar, Import, PlugZap, Workflow } from "lucide-react"
+import { ChevronLeft, ChevronRight, Download, FolderKanban, Globe, Home, LayoutTemplate, Loader2, Network, Plug, Server, Settings, Users, ShieldCheck, Radar, Import, PlugZap, Workflow, Blocks } from "lucide-react"
 import { useUIStore } from "@/store/ui-store"
 import { useIsAdmin, useOrgStore } from "@/store/org-store"
 import { Separator } from "@/components/ui/separator"
@@ -15,6 +15,7 @@ import { eeNavItems } from "@/ee"
 import { UpgradeDialog, upgradeInProgress } from "@/components/system/upgrade-dialog"
 import { BrandMark, BrandWordmark } from "@/components/layout/brand"
 import { useBrand } from "@/lib/brand"
+import { useFeatures } from "@/lib/use-features"
 
 type NavItem = {
   href: string
@@ -24,10 +25,10 @@ type NavItem = {
   // A page a member cannot open. Showing a link that bounces them back is
   // worse than not showing it.
   adminOnly?: boolean
-  // A feature a workspace may never use: members see it only once it is set
-  // up, so a team without it never meets an empty page. Owners and admins
-  // always see it, since that is how it gets set up.
-  whenUsed?: "runners"
+  // A feature the workspace turns on. Members see it only once it is set up,
+  // so they never meet an empty page; owners and admins as soon as it is on,
+  // since that is how it gets set up.
+  switchedOn?: "runners"
 }
 
 type NavGroup = {
@@ -61,7 +62,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "Automation",
     items: [
-      { href: "/runners", icon: Workflow, label: "Runners", exact: false, whenUsed: "runners" },
+      { href: "/runners", icon: Workflow, label: "Runners", exact: false, switchedOn: "runners" },
     ],
   },
   {
@@ -71,6 +72,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/integrations", icon: Plug, label: "Integrations", exact: false },
       { href: "/users", icon: Users, label: "Users", exact: false },
       { href: "/access", icon: ShieldCheck, label: "Access", exact: false },
+      { href: "/features", icon: Blocks, label: "Features", exact: false },
       { href: "/settings", icon: Settings, label: "Settings", exact: false },
     ],
   },
@@ -86,14 +88,15 @@ export function AppSidebar() {
   const token = useAuthStore((s) => s.token)
   const isAdmin = useIsAdmin()
   const orgId = useOrgStore((s) => s.currentOrg?.id)
+  const features = useFeatures()
   const { data: runnerPools } = useQuery({
     queryKey: ["runner-pools", orgId],
     queryFn: () => runners.pools(orgId!, token!),
-    enabled: !!token && !!orgId && !isAdmin,
+    enabled: !!token && !!orgId && !isAdmin && features.runners,
     staleTime: 5 * 60 * 1000,
   })
   const used = { runners: (runnerPools?.length ?? 0) > 0 }
-  const shown = (item: NavItem) => (!item.adminOnly || isAdmin) && (!item.whenUsed || isAdmin || used[item.whenUsed])
+  const shown = (item: NavItem) => (!item.adminOnly || isAdmin) && (!item.switchedOn || (features[item.switchedOn] && (isAdmin || used[item.switchedOn])))
   const brand = useBrand()
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const { data: ver } = useQuery({

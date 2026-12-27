@@ -110,6 +110,9 @@ func (s *PreviewService) Enable(ctx context.Context, projectID uuid.UUID, in Pre
 	if project.ParentProjectID != nil {
 		return nil, ErrPreviewsOnLevel
 	}
+	if err := requireFeature(ctx, s.db, project.OrganizationID, FeaturePreviews); err != nil {
+		return nil, err
+	}
 	if in.MaxActive == 0 {
 		in.MaxActive = defaultMaxPreviews
 	}

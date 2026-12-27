@@ -42,6 +42,7 @@ func newPreviewWorld(t *testing.T) *previewWorld {
 	mk := func(v any) { t.Helper(); require.NoError(t, w.db.Create(v).Error) }
 
 	w.org = seedOrg(t, w.db, "acme", nil)
+	require.NoError(t, w.svcs.Features.Set(ctx, w.org, service.FeaturePreviews, true))
 	domain := meshdb.Domain{OrganizationID: w.org, BaseDomain: "acme.test", IsPrimary: true, Verified: true}
 	mk(&domain)
 	mk(&meshdb.RegistryIntegration{OrganizationID: w.org, Name: "r", Provider: meshdb.RegistryCustom, Endpoint: "127.0.0.1:1"})

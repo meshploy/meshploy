@@ -9,6 +9,8 @@ pages: [runners]
 
 A **runner** is what runs a GitHub Actions job. A workflow can ask for one of this workspace's pools instead of GitHub's hosted runners, and its job runs on machines you already pay for.
 
+An owner or admin turns runners on under Features, and then Runners is in the sidebar.
+
 Every runner is new. It takes exactly one job, then it is removed with everything the job wrote, so nothing one job leaves behind reaches the next.
 
 ## The runners App {#app}

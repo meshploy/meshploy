@@ -1,3 +1,4 @@
+import { useFeatures } from "@/lib/use-features"
 import { runners as runnersApi, startInstall } from "@/lib/api"
 import type { ReactNode } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
@@ -167,6 +168,7 @@ export function RunnerAppsTab() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["runner-apps", orgId] }); qc.invalidateQueries({ queryKey: ["runner-pools", orgId] }) },
   })
   const [installing, setInstalling] = useState("")
+  const { runners: on } = useFeatures()
 
   return (
     <section id="integration-runners" className="integration-category space-y-4">
@@ -176,11 +178,11 @@ export function RunnerAppsTab() {
           title="CI runners"
           description="GitHub Apps that register runners on this workspace's machines. They manage self-hosted runners only and cannot read code"
         />
-        <Link to="/integrations/new" search={{ category: "runners" }} className={buttonVariants({ variant: "default", className: "h-9 px-3" })}><Plus className="size-4" />Connect an organisation</Link>
+        {on && <Link to="/integrations/new" search={{ category: "runners" }} className={buttonVariants({ variant: "default", className: "h-9 px-3" })}><Plus className="size-4" />Connect an organisation</Link>}
       </div>
       {isLoading ? <LoadingRow /> : apps.length === 0 ? (
-        <EmptyState icon={<Workflow className="h-7 w-7" />} title="No organisations connected for runners" description="Connect a GitHub organisation to run its Actions jobs on this workspace's machines">
-          <Link to="/integrations/new" search={{ category: "runners" }} className={buttonVariants({ variant: "default", className: "h-9 px-3" })}><Plus className="size-4" />Connect an organisation</Link>
+        <EmptyState icon={<Workflow className="h-7 w-7" />} title="No organisations connected for runners" description={on ? "Connect a GitHub organisation to run its Actions jobs on this workspace's machines" : "CI runners are off in this workspace. An owner or admin turns them on under Features"}>
+          {on && <Link to="/integrations/new" search={{ category: "runners" }} className={buttonVariants({ variant: "default", className: "h-9 px-3" })}><Plus className="size-4" />Connect an organisation</Link>}
         </EmptyState>
       ) : (
         <IntegrationTable>

@@ -28,6 +28,7 @@ import { Route as AppConnectorsIndexRouteImport } from './routes/_app/connectors
 import { Route as AppDiscoveryIndexRouteImport } from './routes/_app/discovery/index'
 import { Route as AppDomainsIndexRouteImport } from './routes/_app/domains/index'
 import { Route as AppDomainsDomainIdRouteImport } from './routes/_app/domains/$domainId'
+import { Route as AppFeaturesIndexRouteImport } from './routes/_app/features/index'
 import { Route as AppIntegrationsIndexRouteImport } from './routes/_app/integrations/index'
 import { Route as AppIntegrationsTabsRouteImport } from './routes/_app/integrations/_tabs'
 import { Route as AppIntegrationsNewRouteImport } from './routes/_app/integrations/new'
@@ -188,6 +189,11 @@ const AppDomainsIndexRoute = AppDomainsIndexRouteImport.update({
 const AppDomainsDomainIdRoute = AppDomainsDomainIdRouteImport.update({
   id: '/domains/$domainId',
   path: '/domains/$domainId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFeaturesIndexRoute = AppFeaturesIndexRouteImport.update({
+  id: '/features/',
+  path: '/features/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppIntegrationsIndexRoute = AppIntegrationsIndexRouteImport.update({
@@ -599,6 +605,7 @@ export interface FileRoutesByFullPath {
   '/connectors/': typeof AppConnectorsIndexRoute
   '/discovery/': typeof AppDiscoveryIndexRoute
   '/domains/': typeof AppDomainsIndexRoute
+  '/features/': typeof AppFeaturesIndexRoute
   '/integrations/': typeof AppIntegrationsIndexRoute
   '/migration/': typeof AppMigrationIndexRoute
   '/nodes/': typeof AppNodesIndexRoute
@@ -685,6 +692,7 @@ export interface FileRoutesByTo {
   '/connectors': typeof AppConnectorsIndexRoute
   '/discovery': typeof AppDiscoveryIndexRoute
   '/domains': typeof AppDomainsIndexRoute
+  '/features': typeof AppFeaturesIndexRoute
   '/migration': typeof AppMigrationIndexRoute
   '/nodes': typeof AppNodesIndexRoute
   '/projects': typeof AppProjectsIndexRoute
@@ -770,6 +778,7 @@ export interface FileRoutesById {
   '/_app/connectors/': typeof AppConnectorsIndexRoute
   '/_app/discovery/': typeof AppDiscoveryIndexRoute
   '/_app/domains/': typeof AppDomainsIndexRoute
+  '/_app/features/': typeof AppFeaturesIndexRoute
   '/_app/integrations/': typeof AppIntegrationsIndexRoute
   '/_app/migration/': typeof AppMigrationIndexRoute
   '/_app/nodes/': typeof AppNodesIndexRoute
@@ -859,6 +868,7 @@ export interface FileRouteTypes {
     | '/connectors/'
     | '/discovery/'
     | '/domains/'
+    | '/features/'
     | '/integrations/'
     | '/migration/'
     | '/nodes/'
@@ -945,6 +955,7 @@ export interface FileRouteTypes {
     | '/connectors'
     | '/discovery'
     | '/domains'
+    | '/features'
     | '/migration'
     | '/nodes'
     | '/projects'
@@ -1029,6 +1040,7 @@ export interface FileRouteTypes {
     | '/_app/connectors/'
     | '/_app/discovery/'
     | '/_app/domains/'
+    | '/_app/features/'
     | '/_app/integrations/'
     | '/_app/migration/'
     | '/_app/nodes/'
@@ -1229,6 +1241,13 @@ declare module '@tanstack/react-router' {
       path: '/domains/$domainId'
       fullPath: '/domains/$domainId'
       preLoaderRoute: typeof AppDomainsDomainIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/features/': {
+      id: '/_app/features/'
+      path: '/features'
+      fullPath: '/features/'
+      preLoaderRoute: typeof AppFeaturesIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/integrations/': {
@@ -1914,6 +1933,7 @@ interface AppRouteChildren {
   AppConnectorsIndexRoute: typeof AppConnectorsIndexRoute
   AppDiscoveryIndexRoute: typeof AppDiscoveryIndexRoute
   AppDomainsIndexRoute: typeof AppDomainsIndexRoute
+  AppFeaturesIndexRoute: typeof AppFeaturesIndexRoute
   AppIntegrationsIndexRoute: typeof AppIntegrationsIndexRoute
   AppMigrationIndexRoute: typeof AppMigrationIndexRoute
   AppNodesIndexRoute: typeof AppNodesIndexRoute
@@ -1943,6 +1963,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppConnectorsIndexRoute: AppConnectorsIndexRoute,
   AppDiscoveryIndexRoute: AppDiscoveryIndexRoute,
   AppDomainsIndexRoute: AppDomainsIndexRoute,
+  AppFeaturesIndexRoute: AppFeaturesIndexRoute,
   AppIntegrationsIndexRoute: AppIntegrationsIndexRoute,
   AppMigrationIndexRoute: AppMigrationIndexRoute,
   AppNodesIndexRoute: AppNodesIndexRoute,

@@ -16,6 +16,7 @@ import { HelpButton } from "@/help/help-button"
 import { allowedMachines, ApiError, placementText, poolState, runners, startCreateApp, startInstall, type RunnerSizeName, runsOnSnippet, type RunnerPool, type RunnersApp } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useIsAdmin, useOrgStore } from "@/store/org-store"
+import { useFeatures } from "@/lib/use-features"
 import { useNodeLabel } from "@/components/nodes/use-node-label"
 
 export const Route = createFileRoute("/_app/runners/")({
@@ -29,6 +30,7 @@ function RunnersPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
+  const features = useFeatures()
 
   // GitHub sends the browser back here once the runners App is made or installed.
   const search = useSearch({ strict: false }) as Record<string, string>
@@ -42,7 +44,7 @@ function RunnersPage() {
   const apps = useQuery({ queryKey: ["runner-apps", orgId], queryFn: () => runners.apps(orgId!, token), enabled: !!orgId })
   const pools = useQuery({ queryKey: ["runner-pools", orgId], queryFn: () => runners.pools(orgId!, token), enabled: !!orgId, refetchInterval: 10_000 })
 
-  if (apps.isLoading || pools.isLoading) {
+  if (features.loading || apps.isLoading || pools.isLoading) {
     return <div className="flex items-center justify-center h-64 gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /><span className="text-sm">Loading runners…</span></div>
   }
   if (apps.isError || pools.isError) {
@@ -53,6 +55,8 @@ function RunnersPage() {
       </div>
     )
   }
+
+  if (!features.runners) return <RunnersOff isAdmin={isAdmin} />
 
   const connected = (apps.data ?? []).filter(a => a.connected)
   const pending = (apps.data ?? []).filter(a => !a.connected)
@@ -88,6 +92,19 @@ function RunnersPage() {
       )}
 
       {installed && <NewPoolDialog open={creating} onOpenChange={setCreating} apps={connected} orgId={orgId!} token={token} />}
+    </div>
+  )
+}
+
+function RunnersOff({ isAdmin }: { isAdmin: boolean }) {
+  return (
+    <div className="console-page p-6 space-y-6">
+      <h1 className="text-xl font-semibold tracking-tight">Runners</h1>
+      <div className="rounded-lg border border-dashed border-border/60 py-14 px-6 flex flex-col items-center gap-4 text-center">
+        <Workflow className="h-8 w-8 text-muted-foreground/30" />
+        <p className="text-sm text-muted-foreground">CI runners are off in this workspace. {isAdmin ? "Turn them on under Features." : "An owner or admin can turn them on."}</p>
+        {isAdmin && <Button variant="outline" render={<Link to="/features" />}>Open Features</Button>}
+      </div>
     </div>
   )
 }

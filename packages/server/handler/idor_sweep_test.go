@@ -77,7 +77,7 @@ const sweepBlind = 26
 
 // sweepUnseeded is how many path parameters the sweep has nothing to fill
 // with, listed by the test: their routes are not swept on that id.
-const sweepUnseeded = 18
+const sweepUnseeded = 19
 
 // alternatives are body ids that stand in place of the others, so they are
 // sent only when they are what is foreign.
@@ -145,7 +145,7 @@ func addMember(t *testing.T, tx *gorm.DB, orgID uuid.UUID, name string, role db.
 func seedOrg(t *testing.T, tx *gorm.DB, tag string) (idSet, uuid.UUID) {
 	set := idSet{}
 	mk := func(v any) { t.Helper(); must(t, tx.Create(v).Error) }
-	org := db.Organization{Name: tag, Slug: tag}
+	org := db.Organization{RunnersEnabled: true, PreviewsEnabled: true, Name: tag, Slug: tag}
 	mk(&org)
 	person := func(name string, role db.MemberRole, kind db.UserType) uuid.UUID {
 		return addMember(t, tx, org.ID, tag+"-"+name, role, kind)

@@ -156,6 +156,7 @@ func runnerFixture(t *testing.T) (context.Context, *gorm.DB, *service.Services, 
 	cs := fake.NewSimpleClientset()
 	service.UseRunnerAPIForTest(svcs, func(*meshdb.RunnerPool, *meshdb.GitIntegration) service.RunnerAPI { return gh }, cs)
 	orgID := seedOrg(t, gdb, "acme", nil)
+	require.NoError(t, svcs.Features.Set(ctx, orgID, service.FeatureRunners, true))
 	app := meshdb.GitIntegration{OrganizationID: orgID, Provider: "github", AuthMethod: "app", Name: "acme-org",
 		Purpose: meshdb.GitPurposeRunners, InstallationID: "123", GHAppID: "1"}
 	require.NoError(t, gdb.Create(&app).Error)

@@ -283,6 +283,11 @@ func applyConstraints(db *gorm.DB) error {
 		`UPDATE volumes SET status = 'idle' WHERE status = 'pending'`,
 		`ALTER TABLE volumes ALTER COLUMN status SET DEFAULT 'idle'`,
 
+		// A workspace with runner pools has runners on: a feature in use is
+		// never off (service.FeatureService).
+		`UPDATE organizations SET runners_enabled = true
+		 WHERE NOT runners_enabled AND id IN (SELECT organization_id FROM runner_pools)`,
+
 		// Nixpacks was retired for Railpack, which reads the same projects: a
 		// service saved with it builds with Railpack from now on.
 		`UPDATE build_configs SET builder = 'railpack' WHERE builder = 'nixpacks'`,

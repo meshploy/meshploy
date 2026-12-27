@@ -7,6 +7,9 @@ export interface ApiOrg {
   slug: string
   /** Each project takes traffic only from its own services, its levels, the projects that use its published variables, and the machines. */
   network_isolation?: boolean
+  /** Features turned on for the workspace (Features). */
+  runners_enabled?: boolean
+  previews_enabled?: boolean
   created_at: string
   updated_at: string
 }
