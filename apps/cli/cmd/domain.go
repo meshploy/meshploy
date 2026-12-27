@@ -83,7 +83,19 @@ func runDomainApply(out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return applyEdgeSnapshot(out, *snap, nil, domainApplyDryRun, !domainApplyNoReload)
+	creds, err := dnsSetupCredentials()
+	if err != nil {
+		return err
+	}
+	if err := applyEdgeSnapshot(out, *snap, creds, domainApplyDryRun, !domainApplyNoReload); err != nil {
+		return err
+	}
+	if domainApplyFromEnv && !domainApplyDryRun && creds == nil {
+		// Left by an install that was since given another domain or DNS mode:
+		// a token nothing will read.
+		return hostagent.RemoveDNSSetup(hostDir)
+	}
+	return nil
 }
 
 // applyEdgeSnapshot renders a snapshot, installs what differs and puts it in
@@ -268,7 +280,11 @@ func applyEdgeConfigFromEnv(out io.Writer) ([]edgeconfig.Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	return applyEdgeSnapshotChanges(out, *snap, nil, false, false)
+	creds, err := dnsSetupCredentials()
+	if err != nil {
+		return nil, err
+	}
+	return applyEdgeSnapshotChanges(out, *snap, creds, false, false)
 }
 
 // loadEdgeSnapshot decides what to render from.
@@ -324,6 +340,17 @@ func mergeEnvIntoSnapshot(existing *hostagent.EdgeSnapshot) (*hostagent.EdgeSnap
 
 	publicIP := strings.TrimSpace(readEnvVar("PUBLIC_IP"))
 
+	// The provider the installer was given, until the API has it. From then on
+	// the snapshot already names it.
+	setup, err := hostagent.ReadDNSSetup(hostDir, name)
+	if err != nil {
+		return nil, err
+	}
+	var provider *hostagent.EdgeDNSProvider
+	if setup != nil && mode == hostagent.EdgeDNSOnDemand {
+		provider = &hostagent.EdgeDNSProvider{ID: setup.ProviderID, Kind: setup.Kind}
+	}
+
 	// A domain the snapshot already knows is not moved to primary. The console
 	// may have moved the primary since the install, and .env - which records
 	// only what the installer was told - would otherwise move it back. The
@@ -337,6 +364,9 @@ func mergeEnvIntoSnapshot(existing *hostagent.EdgeSnapshot) (*hostagent.EdgeSnap
 			snap := *existing
 			snap.Domains = append([]hostagent.EdgeDomain(nil), existing.Domains...)
 			snap.Domains[i].DNSMode = mode
+			if setup != nil {
+				snap.Domains[i].DNSProvider = provider
+			}
 			if publicIP != "" {
 				snap.PublicIP = publicIP
 			}
@@ -366,6 +396,7 @@ func mergeEnvIntoSnapshot(existing *hostagent.EdgeSnapshot) (*hostagent.EdgeSnap
 			InternalSubdomain: "internal",
 			DNSMode:           mode,
 			Primary:           true,
+			DNSProvider:       provider,
 		}},
 	}
 	if existing != nil {

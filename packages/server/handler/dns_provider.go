@@ -7,7 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	db "github.com/meshploy/packages/db"
-	"github.com/meshploy/packages/server/dnsprovider"
+	"github.com/meshploy/packages/hostagent/dnsprovider"
 	"github.com/meshploy/packages/server/service"
 	"gorm.io/gorm"
 )

@@ -361,6 +361,10 @@ func (s *DomainService) BaseDomainFor(ctx context.Context, hostname string) (*db
 // during gateway auto-seeding where DNS ownership is implicit (we control
 // CoreDNS). Silently returns nil if a domain already exists for the org.
 func (s *DomainService) CreateSeeded(ctx context.Context, orgID uuid.UUID, baseDomain string, mode db.DNSMode) error {
+	return s.createSeeded(ctx, orgID, baseDomain, mode, nil)
+}
+
+func (s *DomainService) createSeeded(ctx context.Context, orgID uuid.UUID, baseDomain string, mode db.DNSMode, setup *hostagent.DNSSetup) error {
 	var count int64
 	if err := s.db.WithContext(ctx).Model(&db.Domain{}).
 		Where("organization_id = ?", orgID).Count(&count).Error; err != nil {
@@ -381,5 +385,61 @@ func (s *DomainService) CreateSeeded(ctx context.Context, orgID uuid.UUID, baseD
 		IsPrimary:         true,
 		Verified:          true,
 	}
-	return s.db.WithContext(ctx).Create(domain).Error
+	if setup == nil || mode != db.DNSModeOnDemand {
+		return s.db.WithContext(ctx).Create(domain).Error
+	}
+	provider, err := seededProvider(orgID, setup)
+	if err != nil {
+		return err
+	}
+	if domain.ID, err = uuid.Parse(setup.DomainID); err != nil {
+		return err
+	}
+	domain.DNSProviderID = &provider.ID
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(provider).Error; err != nil {
+			return err
+		}
+		return tx.Create(domain).Error
+	})
+}
+
+// seededProvider is the row of the DNS provider the install was given, under
+// the ID Caddy already reads its token by.
+func seededProvider(orgID uuid.UUID, setup *hostagent.DNSSetup) (*db.DNSProvider, error) {
+	id, err := uuid.Parse(setup.ProviderID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	p := &db.DNSProvider{
+		OrganizationID: orgID,
+		Name:           "Cloudflare",
+		Kind:           setup.Kind,
+		Token:          db.EncryptedString(setup.Token),
+		Zones:          setup.Zones,
+		CheckedAt:      &now,
+	}
+	p.ID = id
+	return p, nil
+}
+
+// SeedFromInstall creates the install's own domain for an org (CreateSeeded),
+// with the DNS provider the installer was given, if any, and removes the file
+// that carried its token once the database holds it.
+func (s *DomainService) SeedFromInstall(ctx context.Context, orgID uuid.UUID, baseDomain string, mode db.DNSMode, hostDir string) error {
+	var setup *hostagent.DNSSetup
+	if hostDir != "" {
+		var err error
+		if setup, err = hostagent.ReadDNSSetup(hostDir, baseDomain); err != nil {
+			return fmt.Errorf("read the DNS provider given at install: %w", err)
+		}
+	}
+	if err := s.createSeeded(ctx, orgID, baseDomain, mode, setup); err != nil {
+		return err
+	}
+	if setup == nil {
+		return nil
+	}
+	return hostagent.RemoveDNSSetup(hostDir)
 }

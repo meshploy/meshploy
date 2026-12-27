@@ -3,23 +3,25 @@ package dnsprovider_test
 import (
 	"context"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
-	"github.com/meshploy/packages/server/dnsprovider"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/meshploy/packages/hostagent/dnsprovider"
 )
 
 func TestZoneForPrefersTheLongestMatch(t *testing.T) {
 	zones := []dnsprovider.Zone{{ID: "a", Name: "example.com"}, {ID: "b", Name: "eu.example.com"}, {ID: "c", Name: "ample.com"}}
 	z, ok := dnsprovider.ZoneFor(zones, "acme.eu.example.com")
-	require.True(t, ok)
-	assert.Equal(t, "b", z.ID)
+	if !ok || z.ID != "b" {
+		t.Errorf("got %+v, %v", z, ok)
+	}
 	z, ok = dnsprovider.ZoneFor(zones, "example.com")
-	require.True(t, ok)
-	assert.Equal(t, "a", z.ID, "a zone's own name is in it")
-	_, ok = dnsprovider.ZoneFor(zones, "notexample.com")
-	assert.False(t, ok, "a suffix that is not a parent label is not a match")
+	if !ok || z.ID != "a" {
+		t.Errorf("a zone's own name is in it: got %+v, %v", z, ok)
+	}
+	if _, ok = dnsprovider.ZoneFor(zones, "notexample.com"); ok {
+		t.Error("a suffix that is not a parent label is not a match")
+	}
 }
 
 func pointingFixture(t *testing.T) (*fakeCloudflare, dnsprovider.Provider, dnsprovider.Zone) {
@@ -37,22 +39,24 @@ func TestPointAndUnpointADomain(t *testing.T) {
 	cf, p, zone := pointingFixture(t)
 	ctx := context.Background()
 
-	require.NoError(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "203.0.113.7", "meshploy:d1"))
-	require.Len(t, cf.records["z1"], 2)
+	noErr(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "203.0.113.7", "meshploy:d1"))
+	count(t, cf.records["z1"], 2, "pointing")
 	for _, r := range cf.records["z1"] {
-		assert.Equal(t, "A", r.Type)
-		assert.Equal(t, "203.0.113.7", r.Content)
-		assert.Equal(t, "meshploy:d1", r.Comment)
+		if r.Type != "A" || r.Content != "203.0.113.7" || r.Comment != "meshploy:d1" {
+			t.Errorf("wrote %+v", r)
+		}
 	}
 	ok, err := dnsprovider.Pointed(ctx, p, zone, "acme.example.com", "203.0.113.7")
-	require.NoError(t, err)
-	assert.True(t, ok)
+	noErr(t, err)
+	if !ok {
+		t.Error("the domain is pointed here")
+	}
 
-	require.NoError(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "203.0.113.7", "meshploy:d1"))
-	assert.Len(t, cf.records["z1"], 2, "pointing twice writes nothing twice")
+	noErr(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "203.0.113.7", "meshploy:d1"))
+	count(t, cf.records["z1"], 2, "pointing twice writes nothing twice")
 
-	require.NoError(t, dnsprovider.UnpointDomain(ctx, p, zone, "acme.example.com", "meshploy:d1"))
-	assert.Empty(t, cf.records["z1"])
+	noErr(t, dnsprovider.UnpointDomain(ctx, p, zone, "acme.example.com", "meshploy:d1"))
+	count(t, cf.records["z1"], 0, "unpointing")
 }
 
 // The operator's records are theirs: one already pointing the wildcard here
@@ -65,15 +69,17 @@ func TestPointingLeavesTheOperatorsRecordsAlone(t *testing.T) {
 		{ID: "op1", Type: "A", Name: "*.acme.example.com", Content: "203.0.113.7"},
 		{ID: "op2", Type: "MX", Name: "acme.example.com", Content: "mail.example.com"},
 	}
-	require.NoError(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "203.0.113.7", "meshploy:d1"))
-	assert.Len(t, cf.records["z1"], 2, "nothing written: the wildcard already answers, and the name has records")
-	require.NoError(t, dnsprovider.UnpointDomain(ctx, p, zone, "acme.example.com", "meshploy:d1"))
-	assert.Len(t, cf.records["z1"], 2, "nothing removed that Meshploy did not write")
+	noErr(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "203.0.113.7", "meshploy:d1"))
+	count(t, cf.records["z1"], 2, "nothing written: the wildcard already answers, and the name has records")
+	noErr(t, dnsprovider.UnpointDomain(ctx, p, zone, "acme.example.com", "meshploy:d1"))
+	count(t, cf.records["z1"], 2, "nothing removed that Meshploy did not write")
 
 	cf.records["z1"] = []dnsprovider.Record{{ID: "op3", Type: "CNAME", Name: "*.other.example.com", Content: "elsewhere.net"}}
+	isErr(t, dnsprovider.CanPoint(ctx, p, zone, "other.example.com", "203.0.113.7", "meshploy:d2"), dnsprovider.ErrConflict, "elsewhere.net")
+	noErr(t, dnsprovider.CanPoint(ctx, p, zone, "free.example.com", "203.0.113.7", "meshploy:d2"))
+	count(t, cf.records["z1"], 1, "asking writes nothing")
 	err := dnsprovider.PointDomain(ctx, p, zone, "other.example.com", "203.0.113.7", "meshploy:d2")
-	assert.ErrorIs(t, err, dnsprovider.ErrConflict)
-	assert.Contains(t, err.Error(), "elsewhere.net")
+	isErr(t, err, dnsprovider.ErrConflict, "elsewhere.net")
 }
 
 // The gateway's address moved: Meshploy's own record is replaced, not left
@@ -81,15 +87,17 @@ func TestPointingLeavesTheOperatorsRecordsAlone(t *testing.T) {
 func TestPointingReplacesItsOwnStaleRecord(t *testing.T) {
 	cf, p, zone := pointingFixture(t)
 	ctx := context.Background()
-	require.NoError(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "203.0.113.7", "meshploy:d1"))
-	require.NoError(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "198.51.100.9", "meshploy:d1"))
+	noErr(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "203.0.113.7", "meshploy:d1"))
+	noErr(t, dnsprovider.PointDomain(ctx, p, zone, "acme.example.com", "198.51.100.9", "meshploy:d1"))
 	var wild []string
 	for _, r := range cf.records["z1"] {
 		if r.Name == "*.acme.example.com" {
 			wild = append(wild, r.Content)
 		}
 	}
-	assert.Equal(t, []string{"198.51.100.9"}, wild)
+	if !slices.Equal(wild, []string{"198.51.100.9"}) {
+		t.Errorf("the wildcard points at %v", wild)
+	}
 }
 
 // On Cloudflare a regional wildcard carries every domain under it: nothing is
@@ -100,13 +108,15 @@ func TestARegionalWildcardIsEnoughOnCloudflare(t *testing.T) {
 	ctx := context.Background()
 	cf.records["z1"] = []dnsprovider.Record{{ID: "op", Type: "A", Name: "*.eu.example.com", Content: "203.0.113.7"}}
 
-	require.NoError(t, dnsprovider.PointDomain(ctx, p, zone, "acme.eu.example.com", "203.0.113.7", "meshploy:d1"))
-	assert.Len(t, cf.records["z1"], 1, "nothing written under the regional wildcard")
+	noErr(t, dnsprovider.PointDomain(ctx, p, zone, "acme.eu.example.com", "203.0.113.7", "meshploy:d1"))
+	count(t, cf.records["z1"], 1, "nothing written under the regional wildcard")
 	ok, err := dnsprovider.Pointed(ctx, p, zone, "acme.eu.example.com", "203.0.113.7")
-	require.NoError(t, err)
-	assert.True(t, ok)
+	noErr(t, err)
+	if !ok {
+		t.Error("the domain is pointed here")
+	}
 
 	cf.records["z1"] = []dnsprovider.Record{{ID: "op", Type: "A", Name: "*.eu.example.com", Content: "198.51.100.1"}}
-	require.NoError(t, dnsprovider.PointDomain(ctx, p, zone, "acme.eu.example.com", "203.0.113.7", "meshploy:d1"))
-	assert.Len(t, cf.records["z1"], 3, "a wildcard pointing elsewhere: the domain's own two")
+	noErr(t, dnsprovider.PointDomain(ctx, p, zone, "acme.eu.example.com", "203.0.113.7", "meshploy:d1"))
+	count(t, cf.records["z1"], 3, "a wildcard pointing elsewhere: the domain's own two")
 }

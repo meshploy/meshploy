@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
-	"github.com/meshploy/packages/server/dnsprovider"
+	"github.com/meshploy/packages/hostagent/dnsprovider"
 	"github.com/meshploy/packages/server/service"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

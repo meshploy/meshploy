@@ -27,6 +27,9 @@ var (
 	// ErrRejected: the provider refused the token itself (wrong, revoked,
 	// expired, or not allowed from this address).
 	ErrRejected = errors.New("the provider rejected the token")
+	// ErrLockedOut: the provider answers no token from this address for now,
+	// after too many it refused. It says nothing about the token.
+	ErrLockedOut = errors.New("the provider refuses this server for a while after too many wrong tokens; wait about 15 minutes, then try again")
 	// ErrNoZones: the token works but sees no zone it may write records in.
 	ErrNoZones = errors.New("the token cannot edit records in any zone")
 )

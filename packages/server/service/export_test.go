@@ -8,8 +8,8 @@ import (
 
 	meshdb "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/hostagent"
+	"github.com/meshploy/packages/hostagent/dnsprovider"
 	"github.com/meshploy/packages/server/config"
-	"github.com/meshploy/packages/server/dnsprovider"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"

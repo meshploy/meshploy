@@ -96,31 +96,14 @@ func PointDomain(ctx context.Context, p Provider, zone Zone, domain, ip, comment
 	}
 	typ := pointingType(ip)
 	wildcard := "*." + domain
-	recs, err := p.Records(ctx, zone, wildcard)
+	answered, stale, err := wildcardState(ctx, p, zone, domain, ip, comment)
 	if err != nil {
 		return err
 	}
-	answered := false
-	for _, r := range recs {
-		if !pointing(r) {
-			continue
+	for _, r := range stale {
+		if err := p.DeleteRecord(ctx, zone, r.ID); err != nil {
+			return err
 		}
-		if r.Comment == comment {
-			if r.Type == typ && r.Content == ip {
-				answered = true
-				continue
-			}
-			// Ours, and stale: the gateway's address changed.
-			if err := p.DeleteRecord(ctx, zone, r.ID); err != nil {
-				return err
-			}
-			continue
-		}
-		if r.Type == typ && r.Content == ip {
-			answered = true
-			continue
-		}
-		return fmt.Errorf("%w: %s has a %s record for %s; remove it, or point it at %s", ErrConflict, wildcard, r.Type, r.Content, ip)
 	}
 	if !answered {
 		if _, err := p.CreateRecord(ctx, zone, Record{Type: typ, Name: wildcard, Content: ip, Comment: comment}); err != nil {
@@ -138,6 +121,41 @@ func PointDomain(ctx context.Context, p Provider, zone Zone, domain, ip, comment
 		}
 	}
 	return nil
+}
+
+// CanPoint reports what would stop PointDomain, writing nothing: ErrConflict
+// for a record of the operator's in the way, or nil.
+func CanPoint(ctx context.Context, p Provider, zone Zone, domain, ip, comment string) error {
+	if ok, err := parentAnswers(ctx, p, zone, domain, ip); err != nil || ok {
+		return err
+	}
+	_, _, err := wildcardState(ctx, p, zone, domain, ip, comment)
+	return err
+}
+
+// wildcardState reads the domain's own wildcard: whether it already points at
+// ip, and the records marked with comment that point elsewhere, left from when
+// the gateway had another address. One of the operator's pointing elsewhere is
+// ErrConflict.
+func wildcardState(ctx context.Context, p Provider, zone Zone, domain, ip, comment string) (answered bool, stale []Record, err error) {
+	typ := pointingType(ip)
+	wildcard := "*." + domain
+	recs, err := p.Records(ctx, zone, wildcard)
+	if err != nil {
+		return false, nil, err
+	}
+	for _, r := range recs {
+		switch {
+		case !pointing(r):
+		case r.Type == typ && r.Content == ip:
+			answered = true
+		case r.Comment == comment:
+			stale = append(stale, r)
+		default:
+			return false, nil, fmt.Errorf("%w: %s has a %s record for %s; remove it, or point it at %s", ErrConflict, wildcard, r.Type, r.Content, ip)
+		}
+	}
+	return answered, stale, nil
 }
 
 // Pointed reports whether the domain's names answer with ip, through its own

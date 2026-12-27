@@ -316,7 +316,7 @@ Adding a **worker** later needs no prompt of this size: the console's **Mesh →
 
 ### DNS setup
 
-Pick a domain for Meshploy, ideally a dedicated subdomain such as `meshploy.example.com`. The console, the API and every app you deploy get hostnames under it. There are two ways to point it at the server; the installer asks which one when it cannot see a delegation already in place.
+Pick a domain for Meshploy, ideally a dedicated subdomain such as `meshploy.example.com`. The console, the API and every app you deploy get hostnames under it. There are three ways to point it at the server; the installer asks which one when it cannot see a delegation already in place.
 
 **NS delegation (default).** The gateway runs its own authoritative DNS (CoreDNS) for the domain, which lets it obtain one wildcard certificate. Add two records where the *parent* zone is hosted (for `meshploy.example.com`, that is `example.com`), the A record first:
 
@@ -343,6 +343,8 @@ Some providers call the second one the root or `@` record. Verify:
 ```bash
 dig +short console.meshploy.example.com A
 ```
+
+**Cloudflare.** When the domain's DNS is on Cloudflare, the terminal installer offers to connect it. Create an API token under **My Profile → API Tokens** with **Zone · DNS · Edit** and **Zone · Zone · Read** for that zone, and paste it when asked. Meshploy then adds the two A records itself and gets one wildcard certificate, with nothing for you to add. The token is checked before anything is changed, kept readable by root only, and listed in the console under **Integrations** once you register. If you answered the setup questions in a browser instead, choose self-managed DNS there and connect Cloudflare in the console afterwards.
 
 Re-running the installer keeps whichever mode the server was installed with.
 

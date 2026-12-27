@@ -231,6 +231,67 @@ ns_points_here() {
   return 1
 }
 
+# on_cloudflare <domain>: whether the zone holding <domain> is on Cloudflare.
+# The closest name with nameservers of its own is the zone: a domain is often a
+# subdomain with none.
+on_cloudflare() {
+  local name="$1" ns
+  while [[ "$name" == *.* ]]; do
+    ns="$(ns_lookup "$name")"
+    if [[ -n "$ns" ]]; then
+      grep -q '\.ns\.cloudflare\.com$' <<<"$ns"
+      return
+    fi
+    name="${name#*.}"
+  done
+  return 1
+}
+
+# connect_cloudflare: asks for a Cloudflare token until one can edit the zone
+# holding $DOMAIN, and leaves it in CF_TOKEN. Enter alone goes back, with a
+# status of 1. Nothing is written yet: that waits for the summary to be
+# confirmed. The token goes to the CLI on stdin, so it is in no process list.
+connect_cloudflare() {
+  local out
+  echo
+  echo -e "  Create a token in Cloudflare under ${BOLD}My Profile → API Tokens → Create Token${RESET}"
+  echo -e "  → ${BOLD}Create Custom Token${RESET}, for the zone holding ${CYAN}${DOMAIN}${RESET}, with:"
+  echo -e "       ${CYAN}Zone · DNS · Edit${RESET}"
+  echo -e "       ${CYAN}Zone · Zone · Read${RESET}"
+  echo -e "  If you limit it by IP address, include ${CYAN}${PUBLIC_IP}${RESET}."
+  echo -e "  It is kept on this server, and in the console under Integrations."
+  echo
+  while true; do
+    printf "  ${BOLD}Cloudflare API token${RESET} (hidden, or press Enter to go back): "
+    CF_TOKEN=""
+    read -rs CF_TOKEN || true
+    echo
+    [[ -n "$CF_TOKEN" ]] || return 1
+    info "Checking the token…"
+    if out="$(printf '%s' "$CF_TOKEN" | "$MESHPLOY_CLI" domain connect-dns --check --domain "$DOMAIN" --public-ip "$PUBLIC_IP" 2>&1)"; then
+      success "$out"
+      return 0
+    fi
+    warn "${out#error: }"
+  done
+}
+
+# dns_provider_here: the ID of the DNS provider this server already gets
+# $DOMAIN's certificates through; a status of 1 when there is none.
+dns_provider_here() {
+  [[ "$DNS_MODE" == "ondemand" && -x "$MESHPLOY_CLI" ]] || return 1
+  "$MESHPLOY_CLI" domain connect-dns --connected --domain "$DOMAIN" 2>/dev/null
+}
+
+# keep_dns_provider: before a wipe takes the database that holds the provider,
+# its token goes back to CF_TOKEN, to be connected again as on a first install.
+keep_dns_provider() {
+  local id
+  [[ -z "${CF_TOKEN:-}" ]] || return 0
+  id="$(dns_provider_here)" || return 0
+  CF_TOKEN="$(cat "caddy/secrets/${id}" 2>/dev/null || true)"
+}
+
 # caddy_cert_stage <identifier>: two lines, the stage Caddy has reached for that
 # certificate and the error from its latest failed attempt (empty if none).
 # Matches the exact "identifier" field and a fixed set of issuance messages:
@@ -1253,6 +1314,7 @@ if [[ "$NODE_TYPE" == "master" ]]; then
     # install would otherwise find no NS delegation, fall into the prompt, and on
     # a bare Enter take the default and restore the delegation Caddyfile --
     # breaking TLS on a gateway that was serving fine.
+    CF_TOKEN=""
     DNS_MODE_PREV=""
     if [[ -f .env ]]; then
       DNS_MODE_PREV="$(grep -E '^DNS_MODE=' .env 2>/dev/null | tail -1 | cut -d= -f2- || true)"
@@ -1269,11 +1331,33 @@ if [[ "$NODE_TYPE" == "master" ]]; then
       _NS_RESULT=""
       _NS_RESULT="$(ns_lookup "${DOMAIN}" | head -1 || true)"
 
-      if [[ -n "$_NS_RESULT" ]]; then
+      # Not offered beside another platform's edge: it still serves this
+      # server's names, and the wildcard would send it every other one too.
+      _CF_OFFERED=false
+      if [[ -x "$MESHPLOY_CLI" && "$EDGE_DEFERRED" != "true" ]]; then _CF_OFFERED=true; fi
+      _ON_CLOUDFLARE=false
+      if on_cloudflare "$DOMAIN"; then
+        _ON_CLOUDFLARE=true
+        # Cloudflare's own nameservers, when the domain is a whole zone there:
+        # no delegation to this server.
+        _NS_RESULT=""
+      fi
+      if $_ON_CLOUDFLARE && $_CF_OFFERED; then
+        success "${DOMAIN} is on Cloudflare."
+        echo -e "  With an API token, Meshploy adds the DNS records itself and gets one"
+        echo -e "  certificate for ${CYAN}*.${DOMAIN}${RESET}."
+        if ask_yn "Connect Cloudflare?" && connect_cloudflare; then
+          DNS_MODE="ondemand"
+        fi
+      fi
+
+      if [[ -n "$CF_TOKEN" ]]; then
+        : # connected above
+      elif [[ -n "$_NS_RESULT" ]]; then
         success "NS delegation found for ${DOMAIN} → ${_NS_RESULT}"
         DNS_MODE="delegation"
       else
-        warn "NS delegation for '${DOMAIN}' isn't visible at 8.8.8.8 yet."
+        $_ON_CLOUDFLARE || warn "NS delegation for '${DOMAIN}' isn't visible at 8.8.8.8 yet."
         echo
         echo -e "  Your registrar may not have propagated the NS record — or may not"
         echo -e "  support delegating a subdomain by NS at all (e.g. Hostinger)."
@@ -1297,8 +1381,16 @@ if [[ "$NODE_TYPE" == "master" ]]; then
         echo -e "             ${CYAN}${DOMAIN}${RESET}     A   ${PUBLIC_IP}"
         echo -e "       • Trade-off: a cert per subdomain instead of a single wildcard."
         echo
+        _DNS_CHOICES="2"
+        if $_CF_OFFERED; then
+          _DNS_CHOICES="2/3"
+          echo -e "  ${BOLD}3) Connect Cloudflare${RESET}  (for a domain whose DNS is on Cloudflare)"
+          echo -e "       • Meshploy adds the records itself, with an API token you create."
+          echo -e "       • One wildcard certificate for ${CYAN}*.${DOMAIN}${RESET}."
+          echo
+        fi
         while true; do
-          printf "  ${BOLD}Select DNS mode${RESET} [${BOLD}1${RESET}/2]: "
+          printf "  ${BOLD}Select DNS mode${RESET} [${BOLD}1${RESET}/${_DNS_CHOICES}]: "
           read -r _DNS_CHOICE
           case "${_DNS_CHOICE:-1}" in
             1) DNS_MODE="delegation"
@@ -1307,7 +1399,13 @@ if [[ "$NODE_TYPE" == "master" ]]; then
             2) DNS_MODE="ondemand"
                success "On-demand TLS selected. Ensure the wildcard A record above is in place."
                break ;;
-            *) warn "Please enter 1 or 2." ;;
+            3) if ! $_CF_OFFERED; then
+                 warn "Please enter 1 or 2."
+               elif connect_cloudflare; then
+                 DNS_MODE="ondemand"
+                 break
+               fi ;;
+            *) warn "Please enter one of 1/${_DNS_CHOICES}." ;;
           esac
         done
       fi
@@ -1380,6 +1478,10 @@ if [[ "$NODE_TYPE" == "master" ]]; then
   if $LOCAL_INSTALL; then
     echo -e "  DNS mode       ${CYAN}local${RESET} (this network only, certificates from this machine's own authority)"
     echo -e "  LAN address    ${CYAN}${LAN_IP}${RESET} (also ${LAN_NAME})"
+  elif [[ -n "${CF_TOKEN:-}" ]]; then
+    echo -e "  DNS mode       ${CYAN}Cloudflare${RESET} (Meshploy adds *.${DOMAIN} → ${PUBLIC_IP}, wildcard DNS-01)"
+  elif dns_provider_here >/dev/null; then
+    echo -e "  DNS mode       ${CYAN}DNS provider${RESET} (*.${DOMAIN} → ${PUBLIC_IP}, wildcard DNS-01)"
   elif [[ "$DNS_MODE" == "ondemand" ]]; then
     echo -e "  DNS mode       ${CYAN}on-demand TLS${RESET} (wildcard A record: *.${DOMAIN} → ${PUBLIC_IP})"
   else
@@ -1409,6 +1511,7 @@ if [[ "$NODE_TYPE" == "master" ]]; then
   if $CONTAINER_RUNTIME volume inspect "$CADDY_VOLUME" &>/dev/null; then
     if $WIPE_DATA; then
       info "Wiping existing data volumes…"
+      keep_dns_provider
       $COMPOSE_CMD down --remove-orphans 2>/dev/null || true
       $CONTAINER_RUNTIME volume rm meshploy_caddy_data meshploy_caddy_config meshploy_postgres_data 2>/dev/null || true
       success "Volumes wiped — starting fresh"
@@ -1420,6 +1523,7 @@ if [[ "$NODE_TYPE" == "master" ]]; then
       echo
       warn "Existing Meshploy data detected (TLS certs + database)."
       if ask_yn "Wipe existing data for a clean install?" "n"; then
+        keep_dns_provider
         $COMPOSE_CMD down --remove-orphans 2>/dev/null || true
         $CONTAINER_RUNTIME volume rm meshploy_caddy_data meshploy_caddy_config meshploy_postgres_data 2>/dev/null || true
         success "Volumes wiped — starting fresh"
@@ -1695,6 +1799,17 @@ ENVEOF
      Install through get.sh, which installs it first:
        sudo bash -c \"\$(curl -fsSL https://meshploy.com/install.sh)\""
   fi
+  # Before the configuration is generated, which names the provider. A failure
+  # here leaves an on-demand domain with records to add by hand.
+  if [[ -n "${CF_TOKEN:-}" ]]; then
+    if _CF_OUT="$(printf '%s' "$CF_TOKEN" | "$MESHPLOY_CLI" domain connect-dns --domain "$DOMAIN" --public-ip "$PUBLIC_IP" 2>&1)"; then
+      success "Cloudflare: ${_CF_OUT}"
+    else
+      warn "Cloudflare could not be connected: ${_CF_OUT#error: }"
+      warn "Going on without it. The records to add by hand are shown at the end."
+    fi
+    CF_TOKEN=""
+  fi
   # Headscale's configuration is generated with the rest: its split DNS has to
   # name every base domain's internal zone, and its server_url follows the
   # primary domain, so it cannot be a template substituted once from DOMAIN.
@@ -1702,6 +1817,9 @@ ENVEOF
     die "Could not generate the Caddy, CoreDNS and Headscale configuration. Nothing was changed."
   fi
   success "Caddy, CoreDNS and Headscale configuration generated"
+  # Asked of what was generated, so a re-run knows it too.
+  DNS_CONNECTED=false
+  if dns_provider_here >/dev/null; then DNS_CONNECTED=true; fi
 
 
 
@@ -2188,6 +2306,10 @@ NEUNIT
     echo -e "       anywhere, add a domain you own in the console, or link it to a"
     echo -e "       Meshploy account."
     echo -e "    3. Check mesh:  meshploy mesh status"
+  elif $DNS_CONNECTED; then
+    echo -e "    1. Verify DNS:  dig +short console.${DOMAIN} A     ${YELLOW}# expect ${PUBLIC_IP}${RESET}"
+    echo -e "    2. Check TLS:   curl -I https://api.${DOMAIN}"
+    echo -e "    3. Check mesh:  meshploy mesh status"
   elif [[ "$DNS_MODE" == "ondemand" ]]; then
     echo -e "    1. Add these records at your DNS provider:"
     echo -e "         ${CYAN}*.${DOMAIN}${RESET}   A   ${PUBLIC_IP}"
@@ -2209,6 +2331,7 @@ NEUNIT
   # Shown after the summary so keys are always visible even if you Ctrl+C.
   # The wait differs by DNS mode:
   #   delegation — DNS-01 wildcard cert; needs the NS delegation to point here.
+  #   connected  — the same wildcard, through the DNS provider's API.
   #   ondemand   — no propagation to wait on; Caddy issues a cert per hostname
   #                on first request, so the probe itself warms console's cert.
   echo
@@ -2224,7 +2347,7 @@ NEUNIT
     # ports. Cutover carries them across.
     info "Certificates stay with the platform being migrated until cutover."
     TLS_SKIPPED=1
-  elif [[ "$DNS_MODE" == "ondemand" ]]; then
+  elif [[ "$DNS_MODE" == "ondemand" ]] && ! $DNS_CONNECTED; then
     echo -e "  ${YELLOW}On-demand TLS: Caddy issues a certificate per hostname on first request.${RESET}"
     echo -e "  ${YELLOW}Make sure the wildcard A record is live:  *.${DOMAIN} → ${PUBLIC_IP}${RESET}"
     echo
@@ -2255,8 +2378,10 @@ NEUNIT
     # with --auto, which skips the pre-install NS check, so nothing had checked
     # it. Check it here and skip the wait when it is not in place: Caddy keeps
     # retrying on its own, so the certificate still arrives once DNS catches up.
-    if ns_points_here "$DOMAIN" "$PUBLIC_IP"; then
-      info "NS delegation for ${DOMAIN} points here. Requesting the wildcard certificate (usually about a minute)."
+    # A connected provider answers the challenge itself, with nothing to wait on.
+    if $DNS_CONNECTED || ns_points_here "$DOMAIN" "$PUBLIC_IP"; then
+      $DNS_CONNECTED || info "NS delegation for ${DOMAIN} points here."
+      info "Requesting the wildcard certificate (usually about a minute)."
       info "Press Ctrl+C to skip; the certificate finishes in the background."
       TLS_MAX_WAIT=300
       TLS_INTERVAL=5
@@ -2302,7 +2427,7 @@ NEUNIT
 
   if [[ $TLS_OK -eq 1 ]]; then
     success "TLS certificate issued — ${CYAN}https://console.${DOMAIN}${RESET} is live!"
-  elif [[ "$DNS_MODE" == "ondemand" ]]; then
+  elif [[ "$DNS_MODE" == "ondemand" ]] && ! $DNS_CONNECTED; then
     warn "Certificate not confirmed yet — it will be issued on first visit once the"
     warn "wildcard A record (*.${DOMAIN} → ${PUBLIC_IP}) has propagated."
     warn "Monitor: $COMPOSE_CMD logs -f caddy"

@@ -42,6 +42,14 @@ type cfEnvelope struct {
 	} `json:"result_info"`
 }
 
+const (
+	// cfBadHeaders answers a token that does not even have a token's form.
+	cfBadHeaders = 6003
+	// cfLockedOut answers every token, a good one included, from an address
+	// that sent too many bad ones.
+	cfLockedOut = 10502
+)
+
 type cfError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
@@ -70,6 +78,14 @@ func (c *cloudflare) call(ctx context.Context, method, path string, body any, ou
 	var env cfEnvelope
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&env); err != nil {
 		return nil, fmt.Errorf("cloudflare: %s: unreadable answer (%s)", path, resp.Status)
+	}
+	for _, e := range env.Errors {
+		switch e.Code {
+		case cfBadHeaders:
+			return nil, fmt.Errorf("%w: it is not a Cloudflare API token", ErrRejected)
+		case cfLockedOut:
+			return nil, ErrLockedOut
+		}
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		return nil, fmt.Errorf("%w: %s", ErrRejected, cfMessage(env.Errors, resp.Status))

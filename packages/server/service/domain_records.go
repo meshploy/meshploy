@@ -10,7 +10,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
-	"github.com/meshploy/packages/server/dnsprovider"
+	"github.com/meshploy/packages/hostagent"
+	"github.com/meshploy/packages/hostagent/dnsprovider"
 	"gorm.io/gorm"
 )
 
@@ -23,7 +24,7 @@ import (
 // recordComment marks the records Meshploy writes for a domain. It names the
 // domain row, so the records of one installation's domain are never mistaken
 // for another's, nor for the operator's.
-func recordComment(d *db.Domain) string { return "meshploy:" + d.ID.String() }
+func recordComment(d *db.Domain) string { return hostagent.DNSRecordComment(d.ID.String()) }
 
 // CreateThroughProvider adds an on-demand base domain whose records the
 // provider writes. It is verified once they read back; if they cannot be

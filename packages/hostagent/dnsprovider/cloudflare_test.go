@@ -6,13 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
-	"github.com/meshploy/packages/server/dnsprovider"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"github.com/meshploy/packages/hostagent/dnsprovider"
 )
 
 // fakeCloudflare answers like Cloudflare's API for two zones, of which the
@@ -88,12 +87,15 @@ func TestCheckFindsTheZonesATokenMayWriteIn(t *testing.T) {
 	defer srv.Close()
 
 	zones, err := dnsprovider.Check(context.Background(), dnsprovider.NewCloudflare("good", srv.URL))
-	require.NoError(t, err)
-	assert.Equal(t, []dnsprovider.Zone{
+	noErr(t, err)
+	want := []dnsprovider.Zone{
 		{ID: "z1", Name: "example.com", CanEdit: true},
 		{ID: "z2", Name: "example.org", CanEdit: false},
-	}, zones)
-	assert.Empty(t, cf.records["z1"], "the check record is removed again")
+	}
+	if !slices.Equal(zones, want) {
+		t.Errorf("zones = %+v, want %+v", zones, want)
+	}
+	count(t, cf.records["z1"], 0, "the check record is removed again")
 }
 
 func TestCheckRefusesATokenThatCannotWriteAnywhere(t *testing.T) {
@@ -102,7 +104,7 @@ func TestCheckRefusesATokenThatCannotWriteAnywhere(t *testing.T) {
 	defer srv.Close()
 
 	_, err := dnsprovider.Check(context.Background(), dnsprovider.NewCloudflare("good", srv.URL))
-	assert.ErrorIs(t, err, dnsprovider.ErrNoZones)
+	isErr(t, err, dnsprovider.ErrNoZones, "")
 }
 
 func TestAWrongTokenIsRejected(t *testing.T) {
@@ -111,8 +113,25 @@ func TestAWrongTokenIsRejected(t *testing.T) {
 	defer srv.Close()
 
 	_, err := dnsprovider.Check(context.Background(), dnsprovider.NewCloudflare("wrong", srv.URL))
-	assert.True(t, errors.Is(err, dnsprovider.ErrRejected), "got %v", err)
-	assert.Contains(t, err.Error(), "Invalid access token", "the provider's own reason is kept")
+	// The provider's own reason is kept.
+	isErr(t, err, dnsprovider.ErrRejected, "Invalid access token")
+}
+
+// Cloudflare answers a token without a token's form, and an address that sent
+// too many wrong ones, with errors that name neither.
+func TestCloudflaresUnclearRefusalsAreExplained(t *testing.T) {
+	for code, want := range map[int]error{6003: dnsprovider.ErrRejected, 10502: dnsprovider.ErrLockedOut} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"errors": []map[string]any{{"code": code, "message": "unclear"}}})
+		}))
+		_, err := dnsprovider.Check(context.Background(), dnsprovider.NewCloudflare("x", srv.URL))
+		srv.Close()
+		isErr(t, err, want, "")
+		if errors.Is(err, dnsprovider.ErrRejected) != (code == 6003) {
+			t.Errorf("%d: %v", code, err)
+		}
+	}
 }
 
 // Records are written DNS only, with the comment that marks them as
@@ -126,14 +145,43 @@ func TestRecordsRoundTrip(t *testing.T) {
 	zone := dnsprovider.Zone{ID: "z1", Name: "example.com"}
 
 	rec, err := p.CreateRecord(ctx, zone, dnsprovider.Record{Type: "A", Name: "*.example.com", Content: "203.0.113.7", Comment: "meshploy:x"})
-	require.NoError(t, err)
-	require.NotEmpty(t, rec.ID)
+	noErr(t, err)
+	if rec.ID == "" {
+		t.Fatal("the record has no ID")
+	}
 	got, err := p.Records(ctx, zone, "*.example.com")
-	require.NoError(t, err)
-	require.Len(t, got, 1)
-	assert.Equal(t, "meshploy:x", got[0].Comment)
-	require.NoError(t, p.DeleteRecord(ctx, zone, rec.ID))
+	noErr(t, err)
+	count(t, got, 1, "the record is found by name")
+	if got[0].Comment != "meshploy:x" {
+		t.Errorf("comment = %q", got[0].Comment)
+	}
+	noErr(t, p.DeleteRecord(ctx, zone, rec.ID))
 	got, err = p.Records(ctx, zone, "*.example.com")
-	require.NoError(t, err)
-	assert.Empty(t, got)
+	noErr(t, err)
+	count(t, got, 0, "the record is gone")
+}
+
+func noErr(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// isErr checks err is want and says text.
+func isErr(t *testing.T, err, want error, text string) {
+	t.Helper()
+	if !errors.Is(err, want) {
+		t.Fatalf("got %v, want %v", err, want)
+	}
+	if !strings.Contains(err.Error(), text) {
+		t.Errorf("%q does not say %q", err, text)
+	}
+}
+
+func count(t *testing.T, records []dnsprovider.Record, want int, why string) {
+	t.Helper()
+	if len(records) != want {
+		t.Fatalf("%s: got %d records, want %d: %+v", why, len(records), want, records)
+	}
 }

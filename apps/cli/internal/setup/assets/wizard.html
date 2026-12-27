@@ -673,7 +673,8 @@ button:focus-visible { outline:none; border-color:var(--ring);
       ];
     } else {
       $("modeHint").textContent =
-        "Works with any provider, including those that cannot delegate. You keep control of DNS.";
+        "Works with any provider, including those that cannot delegate. You keep control of DNS. " +
+        "On Cloudflare, connect it in the console afterwards, under Integrations, for one wildcard certificate instead.";
       head = "Two records, at your DNS provider";
       rows = [
         { name: "*." + d, type: "A", val: ip,

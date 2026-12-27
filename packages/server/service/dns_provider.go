@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
-	"github.com/meshploy/packages/server/dnsprovider"
+	"github.com/meshploy/packages/hostagent/dnsprovider"
 	"gorm.io/gorm"
 )
 

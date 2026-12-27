@@ -219,7 +219,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 			Update("mesh_role", meshdb.MeshRoleWorkloadBuilder).Error; err != nil {
 			log.Printf("warning: default the gateway to a build node: %v", err)
 		}
-		if err := domains.CreateSeeded(ctx, orgID, c.Domain, meshdb.DNSMode(c.DNSMode)); err != nil {
+		if err := domains.SeedFromInstall(ctx, orgID, c.Domain, meshdb.DNSMode(c.DNSMode), c.HostDir); err != nil {
 			log.Printf("warning: seed domain: %v", err)
 		}
 	}

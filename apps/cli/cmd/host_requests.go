@@ -113,6 +113,9 @@ func (rr *requestRunner) check(report func(hostagent.Task)) {
 		if e.Name() == filepath.Base(hostagent.DNSCredentialsFile) {
 			continue // the DNS providers' tokens, taken by the same apply
 		}
+		if e.Name() == filepath.Base(hostagent.DNSSetupFile) {
+			continue // the DNS provider given at install, taken by the API with the first account
+		}
 		req, err := hostagent.ReadRequestFile(path)
 		if err != nil {
 			// Not a request the agent will ever run: take it out of the way.
