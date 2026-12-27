@@ -9,7 +9,7 @@ Commands are grouped by what they act on:
 | [First-time setup](#first-time-setup) | `auth`, `link`, `member` |
 | [Server management](#server-management) | `node install`, `node uninstall`, `node status`, `server-upgrade`, `updater`, `domain apply`, `setup serve`, `setup-token`, `reset-2fa`, `install node-exporter`, `install sandbox`, `install cluster-agent`, `license` |
 | [Cluster and nodes](#cluster-and-nodes) | `node list`, `node add`, `node init`, `node remove`, `node delete`, `node token` |
-| [Projects and workloads](#projects-and-workloads) | `project`, `service`, `stack`, `apply`, `job`, `secret`, `volume`, `route` |
+| [Projects and workloads](#projects-and-workloads) | `project`, `preview`, `service`, `stack`, `apply`, `job`, `secret`, `volume`, `route` |
 | [Integrations](#integrations) | `integration git`, `integration registry`, `integration storage` |
 | [The CLI itself](#the-cli-itself) | `version`, `update`, `alias` |
 | [AI agents](#ai-agents) | `mcp` |
@@ -358,6 +358,22 @@ These act on a project, or on one of its environment levels: pass its slug or ID
 | `project list` | List all projects in the org, each followed by its environment levels, with their slugs |
 | `project create <name>` | Create a new project |
 | `project delete <name\|id>` | Delete a project |
+
+---
+
+### `meshploy preview`
+
+Runs each open pull request in a temporary copy of the project. An owner or admin first turns previews on for the workspace, on the console's Features page.
+
+| Command | Description |
+|---|---|
+| `preview list` | The open pull requests, how each preview is doing, and its address |
+| `preview on` | Turn previews on, copying the project's lowest level, or change them: `--level`, `--max` (5), `--idle-days` (7), `--comments=false`, `--production-databases`. A setting not named stays as it is |
+| `preview off` | Turn previews off and delete the ones there are |
+| `preview check` | Look at the pull requests now, rather than in a few minutes |
+| `preview delete <number>` | Delete one preview until its pull request's next push; `--repo` when two repositories have that number |
+
+`on`, when it would make the previews again or open production's databases to them, `off` and `delete` ask first; `--yes` skips the question. A running preview is a project to every other command, by its slug: `meshploy service logs web -p shop-pr-12`.
 
 ---
 

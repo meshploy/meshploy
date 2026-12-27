@@ -144,7 +144,7 @@ func (c *Client) ListEnvironments(orgID, projectID string) ([]EnvironmentLevel, 
 }
 
 // GetProjectOrLevel resolves a project, or an environment level of one, by ID
-// or slug.
+// or slug, a pull request's preview (shop-pr-12) included.
 func (c *Client) GetProjectOrLevel(orgID, ref string) (*Project, error) {
 	projects, err := c.ListProjects(orgID)
 	if err != nil {
@@ -177,6 +177,22 @@ func (c *Client) GetProjectOrLevel(orgID, ref string) (*Project, error) {
 			}
 			if l.Namespace != p.Slug {
 				seen = append(seen, l.Namespace+" ("+l.Name+")")
+			}
+		}
+	}
+	// A pull request's preview is a level no list of levels holds.
+	for _, p := range projects {
+		name, ok := strings.CutPrefix(ref, p.Slug+"-")
+		if !ok || !strings.HasPrefix(name, "pr-") {
+			continue
+		}
+		previews, err := c.ListPreviews(orgID, p.ID)
+		if err != nil {
+			continue // a server without previews, or a project closed to the caller
+		}
+		for _, v := range previews {
+			if v.LevelID != "" && v.LevelName == name {
+				return &Project{ID: v.LevelID, Name: p.Name + " (" + name + ")", Slug: ref}, nil
 			}
 		}
 	}
