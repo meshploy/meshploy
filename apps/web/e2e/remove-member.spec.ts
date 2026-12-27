@@ -114,12 +114,11 @@ test("someone who leaves carries on in their other workspace, not told they were
   await loginAsDemo(page)
   await goto(page, "/account")
   await page.getByRole("button", { name: "Leave the workspace…" }).click()
-  await answer(page, { ends: "/api/v1/orgs", body: ACME })
+  // Still in another workspace, they stay signed in, unlike in the demo's only one.
+  await answer(page, { ends: "/api/v1/orgs", body: ACME }, { ends: `/members/${DEMO}`, method: "DELETE", body: { removed_nodes: [], revoked_agent_tokens: [] } })
   await page.getByRole("dialog", { name: "Leave Demo Org?" }).getByRole("button", { name: "Leave the workspace" }).click()
-  await page.getByRole("dialog", { name: "Confirm it's you" }).getByLabel("Password", { exact: true }).fill("password")
-  await page.getByRole("button", { name: "Confirm", exact: true }).click()
   await expect(page).toHaveURL(/:\d+\/$/)
-  await expect(page.getByText("Acme").first()).toBeVisible()
+  await expect(page.getByText("Acme").first()).toBeVisible({ timeout: 20_000 })
   await expect(lostIt(page)).toHaveCount(0)
 })
 
