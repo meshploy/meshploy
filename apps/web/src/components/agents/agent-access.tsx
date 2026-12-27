@@ -5,7 +5,6 @@ import { Link } from "@tanstack/react-router"
 import { rebaseKeys, useConfigDraft, useConfigSave } from "@/components/layout/config-save-bar"
 import { buildOverrideMap, buildProjectGrantMap, buildProjectViaMap, groupByResource } from "@/components/permissions/grants"
 import {
-  agents as agentsApi,
   permissions as permissionsApi,
   projects as projectsApi,
   services as servicesApi,
@@ -17,24 +16,24 @@ import {
   type ResourceAction,
   type ResourceType,
   type ApiPermission,
+  type GridRule,
   type PermissionBody,
 } from "@/lib/api"
-import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-type Mark = "yes" | "from" | "no" | "ask" | "part"
+type Mark = "yes" | "from" | "no" | "below" | "part"
 
 const MARK_LABEL: Record<Mark, string> = {
   yes: "allowed",
   no: "not allowed",
-  ask: "needs “Actions that ask to confirm” on",
+  below: "allowed below production only",
   part: "granted on some of it",
   from: "from above, changed there",
 }
 
 function MarkIcon({ mark, label }: { mark: Mark; label?: string }) {
-  const Icon = mark === "yes" || mark === "from" ? Check : mark === "ask" ? Lock : mark === "part" ? CircleDot : Minus
+  const Icon = mark === "yes" || mark === "from" ? Check : mark === "below" ? Lock : mark === "part" ? CircleDot : Minus
   const text = label ?? MARK_LABEL[mark]
   return (
     <span role="img" aria-label={text} title={text}
@@ -43,7 +42,7 @@ function MarkIcon({ mark, label }: { mark: Mark; label?: string }) {
         mark === "part" && "bg-emerald-500/10 text-emerald-400/80",
         // Given by the project or the level above: a check that cannot be clicked here.
         mark === "from" && "border border-dashed border-emerald-500/35 text-emerald-400/55",
-        mark === "ask" && "bg-amber-500/15 text-amber-400",
+        mark === "below" && "bg-amber-500/15 text-amber-400",
         mark === "no" && "text-muted-foreground/50")}>
       <Icon className="size-3" strokeWidth={2.6} />
     </span>
@@ -52,27 +51,6 @@ function MarkIcon({ mark, label }: { mark: Mark; label?: string }) {
 
 /** The workspace areas a member sees and only an admin changes. */
 const WORKSPACE = ["Nodes, mesh and domains", "Integrations and notifications", "Members and agents"]
-/**
- * What asks a person to confirm it's them, and an agent only when allowed, in
- * a few rows: who may do it at all (the admin role or an action on a
- * project), and what each holds, listed on hover. Deleting the workspace and
- * the mesh policy are the owner's, and handing an agent power a person's:
- * no agent does them, so they are not offered. Kept by hand in step with the
- * server's calls to requireReauth.
- */
-const CONFIRMED_ROWS: { label: string; needs: "admin" | ResourceAction; holds: string[] }[] = [
-  { label: "Members", needs: "admin", holds: ["Remove a member"] },
-  { label: "Backups", needs: "admin", holds: ["Remove where backups go", "Restore the system database, delete or pause its backup schedule, or keep its backups for fewer days"] },
-  { label: "Unowned workloads", needs: "admin", holds: ["Remove a workload no service owns, with its data (in production)"] },
-  { label: "Wipe or restore a database", needs: "deploy", holds: ["Wipe a database, or restore a backup over it (in production)", "Destroy a stack that holds a database, or with its volumes (in production)"] },
-  { label: "Write to a database", needs: "update", holds: ["Write to a database from the Explorer (in production)", "Delete or pause its backup schedule, or keep its backups for fewer days (in production)"] },
-  {
-    label: "Delete data",
-    needs: "delete",
-    holds: ["Delete a database, a volume or a project (in production)"],
-  },
-]
-
 export interface ProjectAccess {
   id: string
   name: string
@@ -84,8 +62,8 @@ export interface ProjectAccess {
   via: Map<ResourceAction, string>
   /** What is granted on a service, stack or job inside it, or on one of its levels. */
   inside: ReturnType<typeof groupByResource>
-  /** Actions granted on something inside it in production: what asks to confirm. */
-  insideProduction: Set<ResourceAction>
+  /** Actions granted on one of its levels below production, or on something in one. */
+  insideLevels: Set<ResourceAction>
 }
 
 /** What a toggle grants or revokes: a project, or something inside one. */
@@ -251,15 +229,13 @@ function TickBox({ label, ticked, mark, onClick }: { label: string; ticked: bool
 }
 
 /**
- * What an agent can do, from its role, its project permissions and whether it
- * may do what asks to confirm. Fixed columns, so switching the role moves nothing.
+ * What an agent can do, from its role, its project permissions and the server's
+ * grid. Fixed columns, so switching the role moves nothing.
  */
-export function AgentAccessTable({ role, projects, mayConfirm, onToggle, confirmControl, inside, member }: {
+export function AgentAccessTable({ role, projects, token, onToggle, inside, member }: {
   role: AgentRole
   projects: ProjectAccess[]
-  mayConfirm: boolean
-  /** Where these actions are allowed: shown in their group's header. */
-  confirmControl?: ReactNode
+  token: string
   /** A member's table: its projects alone, nothing that is only an agent's. */
   member?: boolean
   /** Everything in a project, once unfolded; absent, the table only shows. */
@@ -270,10 +246,16 @@ export function AgentAccessTable({ role, projects, mayConfirm, onToggle, confirm
   const admin = role === "admin"
   const [open, setOpen] = useState<Set<string>>(new Set())
   const flip = (id: string) => setOpen((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
-  // What it could do once allowed: the admin role, or deploy, update or delete on something in production.
-  const mayDo = (needs: "admin" | ResourceAction) =>
-    admin || (needs !== "admin" && projects.some((p) => p.granted.has(needs) || p.via.has(needs) || p.insideProduction.has(needs)))
-  const useful = CONFIRMED_ROWS.some((r) => mayDo(r.needs))
+  const { data: grid = [] } = useQuery({ queryKey: ["access-grid"], queryFn: () => permissionsApi.grid(token), enabled: !member })
+  // The rest is a person's alone, whatever the agent was given: named in one line.
+  const agentRules = grid.filter((r) => r.agent)
+  const personOnly = grid.filter((r) => !r.agent)
+  const ruleMark = (r: GridRule, app: boolean): Mark => {
+    const needs = r.needs as ResourceAction
+    if (app && !r.app) return "no"
+    if (!admin && !projects.some((p) => p.granted.has(needs) || p.via.has(needs) || p.insideLevels.has(needs))) return "no"
+    return r.confirm === "in_production" ? "below" : "yes"
+  }
   const blanks = (n: number) => Array.from({ length: n }, (_, i) => <td key={i} />)
   const group = (label: string, heads: string[]) => (
     <tr className="bg-muted/20 text-[11px] text-muted-foreground">
@@ -339,39 +321,26 @@ export function AgentAccessTable({ role, projects, mayConfirm, onToggle, confirm
           ))}
           <tr><td className="px-3.5 py-1.5">New projects</td><td />
             <td className="text-center"><MarkIcon mark={admin ? "yes" : "no"} /></td>{blanks(3)}</tr>
-          {confirmControl ? (
-              <tr className="bg-muted/20">
-                <td colSpan={RESOURCE_ACTIONS.length + 1} className="px-3.5">
-                  <div className="flex items-center gap-3">
-                    <span className="flex-1 text-[13px] font-medium">Actions that ask to confirm</span>
-                    {(useful || mayConfirm) && confirmControl}
-                  </div>
-                  <p className="mt-0.5 max-w-[72ch] text-xs text-muted-foreground">
-                    {!useful && !mayConfirm
-                      ? "Nothing to allow: these need the admin role, or deploy, update or delete on a project in production."
-                      : mayConfirm
-                      ? "On: this agent does them without a person confirming. The notification channels that follow “Agent did what asks to confirm” are told each time."
-                      : "A person confirms these with a code or their password; an agent cannot, so it does them only when this is on. Anyone holding one of its keys could."}
-                  </p>
-                </td>
-              </tr>
-          ) : group("Actions that ask to confirm", ["do"])}
-          {CONFIRMED_ROWS.map(({ label, needs, holds }) => {
-            const may = mayDo(needs)
-            return (
-              <tr key={label}><td className="px-3.5 py-1.5">
-                <Tooltip>
-                  <TooltipTrigger render={<span tabIndex={0} className="block w-fit max-w-full truncate cursor-help underline decoration-dotted decoration-muted-foreground/40 underline-offset-4" />}>
-                    {label}
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="max-w-xs">
-                    <ul className="list-disc space-y-0.5 pl-4 text-left">{holds.map((h) => <li key={h}>{h}</li>)}</ul>
-                  </TooltipContent>
-                </Tooltip>
-              </td>
-                <td className="text-center"><MarkIcon mark={!may ? "no" : mayConfirm ? "yes" : "ask"} /></td>{blanks(4)}</tr>
-            )
-          })}
+          {agentRules.length > 0 && group("Sensitive actions", ["with a key", "in an app"])}
+          {agentRules.map((r) => (
+            <tr key={r.label}><td className="px-3.5 py-1.5">
+              <Tooltip>
+                <TooltipTrigger render={<span tabIndex={0} className="block w-fit max-w-full truncate cursor-help underline decoration-dotted decoration-muted-foreground/40 underline-offset-4" />}>
+                  {r.label}
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-xs">
+                  <ul className="list-disc space-y-0.5 pl-4 text-left">{r.holds.map((h) => <li key={h}>{h}</li>)}</ul>
+                </TooltipContent>
+              </Tooltip>
+            </td>
+              <td className="text-center"><MarkIcon mark={ruleMark(r, false)} /></td>
+              <td className="text-center"><MarkIcon mark={ruleMark(r, true)} /></td>{blanks(3)}</tr>
+          ))}
+          {personOnly.length > 0 && (
+            <tr><td colSpan={RESOURCE_ACTIONS.length + 1} className="px-3.5 text-xs text-muted-foreground">
+              Only a person can: {personOnly.map((r) => r.label.toLowerCase()).join("; ")}.
+            </td></tr>
+          )}
           </>}
         </tbody>
       </table>
@@ -381,7 +350,7 @@ export function AgentAccessTable({ role, projects, mayConfirm, onToggle, confirm
         </p>
       )}
       <div className="flex flex-wrap gap-4 border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground">
-        {((member ? ["yes", "from", "part", "no"] : ["yes", "from", "part", "no", "ask"]) as Mark[]).map((m) => (
+        {((member ? ["yes", "from", "part", "no"] : ["yes", "from", "part", "no", "below"]) as Mark[]).map((m) => (
           <span key={m} className="inline-flex items-center gap-1.5"><MarkIcon mark={m} />{MARK_LABEL[m]}</span>
         ))}
       </div>
@@ -392,10 +361,10 @@ export function AgentAccessTable({ role, projects, mayConfirm, onToggle, confirm
 /** The workspace's projects, with none granted: what a new agent starts with. */
 export function useFreshProjects(orgId: string, token: string): ProjectAccess[] {
   const { data = [] } = useQuery({ queryKey: ["projects", orgId], queryFn: () => projectsApi.list(orgId, token), enabled: !!orgId })
-  return data.map((p) => ({ id: p.id, name: p.name, slug: p.slug, granted: new Set(), via: new Map(), inside: [], insideProduction: new Set() }))
+  return data.map((p) => ({ id: p.id, name: p.name, slug: p.slug, granted: new Set(), via: new Map(), inside: [], insideLevels: new Set() }))
 }
 
-type AccessProps = { orgId: string; agent: Pick<AgentDTO, "id" | "role" | "may_confirm">; token: string; member?: boolean }
+type AccessProps = { orgId: string; agent: Pick<AgentDTO, "id" | "role">; token: string; member?: boolean }
 
 /** A member's page: the same table, with only what a member has. */
 export function MemberAccess({ orgId, userId, token }: { orgId: string; userId: string; token: string }) {
@@ -403,8 +372,8 @@ export function MemberAccess({ orgId, userId, token }: { orgId: string; userId: 
 }
 
 /**
- * An agent's page: what it can do, and whether it may do what asks to confirm,
- * as a draft saved by the page's ConfigSaveBar, which must wrap it.
+ * An agent's page: what it can do, as a draft saved by the page's
+ * ConfigSaveBar, which must wrap it.
  */
 export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
   const qc = useQueryClient()
@@ -422,12 +391,12 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
   // Changes are a draft until Save, as everywhere else in the console.
   const key = (p: { resource_type: string; resource_id: string; action: string }) => `${p.resource_type}|${p.resource_id}|${p.action}`
   const direct = perms.filter((p) => !p.via)
-  const saved = { keys: direct.map(key).sort(), mayConfirm: !!agent.may_confirm }
+  const saved = { keys: direct.map(key).sort() }
   const draft = useConfigDraft(saved)
   const savedJSON = JSON.stringify(saved)
   const { sync } = draft
-  useEffect(() => sync(JSON.parse(savedJSON), (v, b, i) => ({ keys: rebaseKeys(v.keys, b.keys, i.keys), mayConfirm: v.mayConfirm === b.mayConfirm ? i.mayConfirm : v.mayConfirm })), [sync, savedJSON])
-  const { keys, mayConfirm } = draft.value
+  useEffect(() => sync(JSON.parse(savedJSON), (v, b, i) => ({ keys: rebaseKeys(v.keys, b.keys, i.keys) })), [sync, savedJSON])
+  const { keys } = draft.value
   const perms_ = [
     ...perms.filter((p) => p.via || keys.includes(key(p))),
     ...keys.filter((k) => !direct.some((p) => key(p) === k)).map((k) => {
@@ -438,8 +407,7 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
   ].map((p) => p.resource_type === "production" ? { ...p, resource_name: "production", parent_project_id: p.resource_id } : p)
   useConfigSave("Access", draft, async () => {
     try {
-      // First: it asks to confirm, and giving up must leave nothing changed.
-      if (mayConfirm !== saved.mayConfirm) await agentsApi.update(orgId, agent.id, { may_confirm: mayConfirm }, token)
+      // Given first: an agent's asks to confirm, and giving up must leave nothing changed.
       for (const k of keys.filter((k) => !saved.keys.includes(k))) {
         const [resource_type, resource_id, action] = k.split("|")
         await permissionsApi.grant(orgId, agent.id, { resource_type, resource_id, action } as PermissionBody, token)
@@ -497,13 +465,13 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
     return l ? [{ ...p, resource_name: `${p.resource_name ?? p.resource_id.slice(0, 8)} · ${l.name}`, parent_project_id: l.root }] : []
   })
   const inside = buildOverrideMap([...production, ...inLevels])
-  const insideProduction = buildOverrideMap(production)
+  const insideLevels = buildOverrideMap(inLevels)
   const rows = list.map((p) => ({
     id: p.id, name: p.name, slug: p.slug,
     granted: grants.get(p.id) ?? new Set<ResourceAction>(),
     via: vias.get(p.id) ?? new Map<ResourceAction, string>(),
     inside: groupByResource(inside.get(p.id) ?? []),
-    insideProduction: new Set((insideProduction.get(p.id) ?? []).map((g) => g.action)),
+    insideLevels: new Set((insideLevels.get(p.id) ?? []).map((g) => g.action)),
     levels: [...levelOf].filter(([, l]) => l.root === p.id).map(([id, l]) => ({ id, name: l.name })),
   }))
 
@@ -517,12 +485,10 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
           <h2 className="text-sm font-medium">{member ? "What this member can do" : "What this agent can do"}</h2>
           <p className="text-xs text-muted-foreground">Tick an action on a project, a level or anything inside it. Nothing changes until Save.</p>
         </div>
-        <AgentAccessTable role={agent.role} projects={rows} mayConfirm={mayConfirm} member={member}
+        <AgentAccessTable role={agent.role} projects={rows} token={token} member={member}
           onToggle={toggle}
           inside={(p, admin) => <ProjectInside orgId={orgId} token={token} project={p} admin={admin} envOf={envOf}
-            edit={{ has: (type, id, a) => keys.includes(key({ resource_type: type, resource_id: id, action: a })), toggle }} />}
-          confirmControl={<Switch className="cursor-pointer" aria-label="Can do actions that ask to confirm" checked={mayConfirm}
-            onCheckedChange={(v) => draft.setValue((d) => ({ ...d, mayConfirm: Boolean(v) }))} />} />
+            edit={{ has: (type, id, a) => keys.includes(key({ resource_type: type, resource_id: id, action: a })), toggle }} />} />
       </section>
     </div>
   )

@@ -47,7 +47,22 @@ export interface PermissionsWithUserDTO {
   via?: GrantVia
 }
 
+/** Who may do one kind of action with a lasting impact, as the server applies it. */
+export interface GridRule {
+  label: string
+  /** The actions it covers. */
+  holds: string[]
+  needs: "update" | "delete" | "admin" | "owner" | "server_owner"
+  /** Whether an agent, or an application through OAuth, may, where nothing is to confirm. */
+  agent: boolean
+  app: boolean
+  /** When a person confirms it's them: no agent and no application does it then. */
+  confirm: "never" | "in_production" | "always"
+}
+
 export const permissions = {
+  grid: (token: string) => apiFetch<GridRule[]>("/api/v1/access-grid", {}, token),
+
   listForMember: (orgId: string, userId: string, token: string) =>
     apiFetch<ApiPermission[]>(`/api/v1/orgs/${orgId}/members/${userId}/permissions`, {}, token),
 

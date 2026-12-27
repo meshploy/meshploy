@@ -753,7 +753,6 @@ export const workspaceHandlers = [
       { event: "restore.failed", group: "Backup", title: "Restore failed", description: "A restore did not finish. The service may be holding partial data.", tone: "bad", recommended: true },
       { event: "member.joined", group: "Organization", title: "Member joined", description: "Someone accepted an invitation and can now sign in to this organization.", tone: "warning", recommended: true },
       { event: "member.two_factor_reset", group: "Organization", title: "Two-factor reset", description: "Someone's two-factor sign-in was turned off for them, by an owner or admin or on the gateway. Their password alone signs them in until they turn it on again.", tone: "warning", recommended: true },
-      { event: "agent.confirmed_action", group: "Organization", title: "Agent did what asks to confirm", description: "An agent allowed to do what asks a person to confirm it's them did it: removed a member, or deleted data in production. Unexpected, its key may be in the wrong hands.", tone: "warning", recommended: true },
       { event: "agent.token_created", group: "Organization", title: "Agent token created", description: "A token was minted for an agent. It can act on this organization until revoked.", tone: "warning", recommended: true },
       { event: "node.offline", group: "Node", title: "Node went offline", description: "A node stopped answering on the mesh. Its workloads reschedule only if another node can take them.", tone: "warning", recommended: true },
       { event: "node.online", group: "Node", title: "Node came back", description: "A node that was reported offline is answering again.", tone: "good", recommended: false },
@@ -1758,6 +1757,20 @@ export const workspaceHandlers = [
       edge: { ahead_by: 0, commits: [] },
       unavailable: "Release information is unavailable in the browser demo.",
     })
+  ),
+  http.get("/api/v1/access-grid", () =>
+    json([
+      { label: "Erase or overwrite data", needs: "delete", agent: true, app: true, confirm: "in_production", holds: ["Delete a database, a volume or a project", "Wipe a database, or restore a backup over it"] },
+      { label: "Write to a database", needs: "update", agent: true, app: false, confirm: "in_production", holds: ["Run a query that may write, from the Explorer"] },
+      { label: "Cut back backups", needs: "update", agent: true, app: true, confirm: "in_production", holds: ["Delete or pause the backups of a database or a volume, or keep them for fewer days"] },
+      { label: "Open a terminal in a service", needs: "update", agent: true, app: false, confirm: "in_production", holds: ["A shell in one of its containers"] },
+      { label: "Add or remove a machine", needs: "admin", agent: true, app: false, confirm: "never", holds: ["Make a token a machine joins with", "Remove a machine"] },
+      { label: "Open a terminal on a machine", needs: "admin", agent: false, app: false, confirm: "always", holds: ["A root shell on it"] },
+      { label: "Give access", needs: "admin", agent: false, app: false, confirm: "never", holds: ["Invite or add a member", "Grant a member a right"] },
+      { label: "Remove a member", needs: "admin", agent: false, app: false, confirm: "always", holds: ["Remove a member; an admin is removed by the owner alone"] },
+      { label: "Make an admin, or give an agent access", needs: "admin", agent: false, app: false, confirm: "always", holds: ["Make, add or invite an admin", "Grant an agent a right"] },
+      { label: "Delete the workspace", needs: "owner", agent: false, app: false, confirm: "always", holds: ["Delete it and everything in it"] },
+    ])
   ),
   http.post("/api/v1/terminal/ticket", () =>
     json({

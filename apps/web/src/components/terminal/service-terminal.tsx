@@ -77,11 +77,11 @@ export function ServiceTerminal({ payload }: { payload: ServiceTerminalPayload }
     void (async () => {
       let ticket: string
       try {
-        ticket = (await terminalApi.createTicket(token)).ticket
-      } catch {
+        ticket = (await terminalApi.createTicket({ project_id: payload.projectId }, token)).ticket
+      } catch (e) {
         if (!cancelled) {
           setConnState("error")
-          term.write("\r\n\x1b[31mCould not authorize the terminal session.\x1b[0m\r\n")
+          term.write(`\r\n\x1b[31mCould not open the terminal: ${(e as Error).message || "you did not confirm it's you"}\x1b[0m\r\n`)
         }
         return
       }

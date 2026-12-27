@@ -9,15 +9,17 @@ test("a new key shows what its agent can do, and ends in 90 days unless told oth
   const dialog = page.getByRole("dialog", { name: "New key" })
   const can = dialog.getByRole("table", { name: "What this agent can do" })
 
-  const removing = can.getByRole("row", { name: /^Members(?! and agents)/ })
-  await expect(removing.getByRole("img", { name: "not allowed" })).toBeVisible()
+  const erase = can.getByRole("row", { name: /^Erase or overwrite data/ })
+  const machine = can.getByRole("row", { name: /^Add or remove a machine/ })
+  await expect(erase.getByRole("img", { name: "not allowed" })).toHaveCount(2)
   await dialog.getByRole("button", { name: "admin", exact: true }).click()
-  await expect(removing.getByRole("img", { name: "needs “Actions that ask to confirm” on" })).toBeVisible()
-  // Handing an agent power is a person's alone, so it is no row an agent is allowed.
-  for (const row of ["Members(?! and agents)", "Backups", "Unowned workloads", "Wipe or restore a database", "Write to a database", "Delete data"]) {
-    await expect(can.getByRole("row", { name: new RegExp(row) })).toBeVisible()
-  }
-  await expect(can.getByText(/admin agent/)).toHaveCount(0)
+  // With a key, then through an app connected as it.
+  await expect(erase.getByRole("img", { name: "allowed below production only" })).toHaveCount(2)
+  await expect(machine.getByRole("img", { name: "allowed", exact: true })).toHaveCount(1)
+  await expect(machine.getByRole("img", { name: "not allowed" })).toHaveCount(1)
+  // What is a person's alone is no row an agent is allowed.
+  await expect(can.getByRole("row", { name: /^Remove a member/ })).toHaveCount(0)
+  await expect(can.getByText(/^Only a person can: .*remove a member/)).toBeVisible()
   // Switching the role moves nothing: the same columns either way.
   const columns = () => can.locator("th").evaluateAll((ths) => ths.map((th) => th.getBoundingClientRect().width))
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
@@ -54,35 +56,25 @@ test("a key can end on a date of one's own", async ({ page }) => {
   expect(new Date((await created).postDataJSON().expires_at)).toEqual(new Date("2030-06-30T00:00"))
 })
 
-test("an agent's page shows what it can do, and allows it what asks to confirm only when checked", async ({ page }) => {
+test("an agent's page changes nothing until Save", async ({ page }) => {
   await loginAsDemo(page)
   await goto(page, `/agents/${AGENT}`)
   const can = page.getByRole("table", { name: "What this agent can do" })
-  await expect(can.getByRole("row", { name: /Demo Project/ })).toBeVisible()
   await expect(can.getByRole("row", { name: /Nodes, mesh and domains/ }).getByRole("img", { name: "allowed", exact: true })).toBeVisible()
-
-  // It deploys a production service, so what asks to confirm can be allowed.
-  const allow = page.getByRole("switch", { name: "Can do actions that ask to confirm" })
-  await expect(allow).not.toBeChecked()
-  // Nothing is sent until Save, as elsewhere in the console; Reset puts it back.
-  const sent: string[] = []
-  page.on("request", (r) => { if (["POST", "PATCH", "DELETE"].includes(r.method()) && r.url().includes(AGENT)) sent.push(r.method()) })
+  const sent = sentGrants(page)
   await can.getByRole("button", { name: "Grant deploy on Demo Project" }).click()
-  await allow.click()
-  await expect(allow).toBeChecked()
-  expect(sent).toEqual([])
   await page.getByRole("button", { name: "Reset", exact: true }).click()
-  await expect(allow).not.toBeChecked()
+  await expect(can.getByRole("button", { name: "Grant deploy on Demo Project" })).toBeVisible()
+  expect(sent).toEqual([])
 
-  await can.getByRole("button", { name: "Grant deploy on Demo Project" }).click()
-  await allow.click()
-  const granted = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`/members/${AGENT}/permissions`))
-  const patched = page.waitForRequest((r) => r.method() === "PATCH" && r.url().endsWith(`/agents/${AGENT}`))
+  // What a right opens shows as it is ticked: data is erased below production only.
+  const erase = can.getByRole("row", { name: /^Erase or overwrite data/ })
+  await expect(erase.getByRole("img", { name: "not allowed" })).toHaveCount(2)
+  await can.getByRole("button", { name: "Grant delete on Demo Project" }).click()
+  await expect(erase.getByRole("img", { name: "allowed below production only" })).toHaveCount(2)
   await page.getByRole("button", { name: "Save", exact: true }).click()
-  expect((await granted).postDataJSON()).toMatchObject({ resource_type: "project", action: "deploy" })
-  expect((await patched).postDataJSON()).toEqual({ may_confirm: true })
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
-  await expect(allow).toBeChecked()
+  expect(sent.map((s) => s.body)).toMatchObject([{ resource_type: "project", action: "delete" }])
 })
 
 test("an agent's page shows a CI that deploys with one of its keys", async ({ page }) => {
@@ -160,21 +152,23 @@ test("an agent's page shows what is granted on a single service, changed on the 
   await expect(page.getByText("Deployment assistant").first()).toBeVisible()
 })
 
-test("what an agent may do inside projects and levels counts, and owner-only actions are not offered", async ({ page }) => {
+test("what an agent may do inside levels counts, and what is an owner's is not offered", async ({ page }) => {
   await loginAsDemo(page)
   await goto(page, "/connectors")
   await page.evaluate(async (agent) => {
     const org = JSON.parse(localStorage.getItem("meshploy-org") ?? "{}").state?.currentOrg?.id
     const grant = (resource_type: string, resource_id: string, action: string) =>
       fetch(`/api/v1/orgs/${org}/members/${agent}/permissions`, { method: "POST", body: JSON.stringify({ resource_type, resource_id, action }) })
-    await grant("service", "00000000-0000-0000-0000-000000000006", "deploy")
+    await grant("service", "00000000-0000-0000-0000-000000000006", "delete")
     await grant("project", "00000000-0000-0000-0000-0000000000b1", "view")
+    await grant("project", "00000000-0000-0000-0000-0000000000b1", "update")
   }, AGENT)
   await page.getByRole("link", { name: /Deployment assistant/ }).click()
 
   const can = page.getByRole("table", { name: "What this agent can do" })
-  // Deploy on one production service is enough to wipe that database, once allowed.
-  await expect(can.getByRole("row", { name: /Wipe or restore a database/ }).getByRole("img", { name: "needs “Actions that ask to confirm” on" })).toBeVisible()
+  // Delete on a production service alone erases nothing: a person confirms there. Update on a level opens its terminals.
+  await expect(can.getByRole("row", { name: /^Erase or overwrite data/ }).getByRole("img", { name: "not allowed" })).toHaveCount(2)
+  await expect(can.getByRole("row", { name: /^Open a terminal in a service/ }).getByRole("img", { name: "allowed below production only" })).toHaveCount(1)
   await can.getByRole("button", { name: "Show what is inside Demo Project" }).click()
   // A level is a heading of its own, with what is granted on the whole of it, then its resources.
   const staging = can.getByRole("row", { name: /what is in staging of Demo Project/ })
@@ -182,7 +176,7 @@ test("what an agent may do inside projects and levels counts, and owner-only act
   await expect(staging.getByRole("link", { name: "staging" })).toHaveAttribute("href", "/projects/00000000-0000-0000-0000-0000000000b1")
 
   // No agent deletes the workspace or turns the mesh policy off: an owner does.
-  await expect(page.getByText("Delete the workspace")).toHaveCount(0)
+  await expect(can.getByRole("row", { name: /^Delete the workspace/ })).toHaveCount(0)
   await expect(page.getByText(/mesh policy/)).toHaveCount(0)
 })
 
@@ -294,7 +288,7 @@ test("a member's page has the same table, without what is an agent's", async ({ 
   await goto(page, "/users/00000000-0000-0000-0000-000000000011")
   const can = page.getByRole("table", { name: "What this member can do" })
   await expect(can.getByRole("row", { name: /Demo Project/ })).toBeVisible()
-  await expect(can.getByText("Actions that ask to confirm")).toHaveCount(0)
+  await expect(can.getByText("Sensitive actions")).toHaveCount(0)
   const sent = sentGrants(page)
   await can.getByRole("button", { name: "Grant view on Experiments" }).click()
   await page.getByRole("button", { name: "Save", exact: true }).click()
@@ -458,16 +452,26 @@ test("giving access on a level says it is that level alone", async ({ page }) =>
 })
 
 test("giving up on confirming it's you leaves an agent's access as it was", async ({ page }) => {
-  await answer(page, "PATCH", `/agents/${AGENT}`, 403, { title: "Reauthentication required", detail: "confirm it's you" })
+  await answer(page, "POST", `/members/${AGENT}/permissions`, 403, { title: "Reauthentication required", detail: "confirm it's you" })
   await loginAsDemo(page)
   await goto(page, `/agents/${AGENT}`)
   const sent = sentGrants(page)
+  await page.getByRole("button", { name: "Revoke view on Demo Project" }).click()
   await page.getByRole("button", { name: "Grant deploy on Demo Project" }).click()
-  await page.getByRole("switch", { name: "Can do actions that ask to confirm" }).click()
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await page.getByRole("dialog", { name: "Confirm it's you" }).getByRole("button", { name: "Cancel" }).click()
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled()
   expect(sent).toEqual([])
+})
+
+test("a terminal on a machine asks to confirm it's you, and says so when it was given up", async ({ page }) => {
+  await answer(page, "POST", "/terminal/ticket", 403, { title: "Reauthentication required", detail: "confirm it's you" })
+  await loginAsDemo(page)
+  await goto(page, "/nodes")
+  await page.getByRole("link", { name: /worker/ }).first().click()
+  await page.getByRole("button", { name: "Terminal", exact: true }).click()
+  await page.getByRole("dialog", { name: "Confirm it's you" }).getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByText("Could not open the terminal: you did not confirm it's you").first()).toBeVisible()
 })
 
 for (const [where, path, on] of [
