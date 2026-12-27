@@ -251,6 +251,18 @@ func TestCLILoginsAndTokensLapse(t *testing.T) {
 	if code := g.call("GET", "/api/v1/me/cli-sessions", idle, nil, nil); code != http.StatusOK {
 		t.Fatalf("fresh token: %d", code)
 	}
+	// The use is recorded after the answer: ageing the token before that would
+	// be overwritten by it.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		var used int64
+		database.Model(&db.CLIToken{}).Where("last_used_at IS NOT NULL").Count(&used)
+		if used == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the token's use was never recorded")
+		}
+	}
 	long := time.Now().Add(-service.CLITokenIdle - time.Hour)
 	database.Model(&db.CLIToken{}).Where("1 = 1").Updates(map[string]any{"last_used_at": long, "created_at": long})
 	if code := g.call("GET", "/api/v1/me/cli-sessions", idle, nil, nil); code != http.StatusUnauthorized {
