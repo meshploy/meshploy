@@ -20,6 +20,7 @@ type AgentTokenDTO struct {
 	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
 	RevokedAt   *time.Time `json:"revoked_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
+	CreatedBy   string     `json:"created_by" doc:"The person who made it"`
 }
 
 type AgentDTO struct {
@@ -39,6 +40,7 @@ func tokenDTO(t db.AgentToken) AgentTokenDTO {
 		ExpiresAt:   t.ExpiresAt,
 		RevokedAt:   t.RevokedAt,
 		CreatedAt:   t.CreatedAt,
+		CreatedBy:   t.CreatedBy.String(),
 	}
 }
 

@@ -135,7 +135,7 @@ curl -H "Authorization: Bearer <token>" https://api.<your-domain>/openapi.json
 
 Some actions with a lasting impact need a person who confirmed it was them (`POST /me/reauth`) within the last 15 minutes, through the same console session or CLI token. A console session that began within them counts too, one opened by a sign-in link included; a CLI token just approved does not, nor does a session opened by an app linked through Meshploy Cloud. Otherwise they answer 403 titled `Reauthentication required`: confirm, then send the request again.
 
-- Making a member an admin; adding or inviting an admin.
+- Removing a member, or leaving; making a member an admin; adding or inviting an admin.
 - Creating an admin agent, or minting a token for one, which the Dokploy migration's `credential` and `prepare` do; approving an OAuth client that acts as one.
 - Deleting the organization.
 - Turning the mesh policy on or off.
@@ -233,7 +233,7 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | GET | `/orgs/{orgId}/members` | ✓ | List organization members. Owners and admins also get `totp_enabled`, except for someone who is in another organization too |
 | POST | `/orgs/{orgId}/members` | ✓ | Add a member to an organization. 409 for one who is already in it. As admin: a person only. As admin, [asks to confirm](#actions-that-ask-to-confirm) |
 | PATCH | `/orgs/{orgId}/members/{userId}` | ✓ | Update a member's role. Another admin's: the owner only. Admin: a person only, not an agent. To admin, [asks to confirm](#actions-that-ask-to-confirm) |
-| DELETE | `/orgs/{orgId}/members/{userId}` | ✓ | Remove a member from an organization. Another admin: the owner only. Their phones leave the network within a minute; their other machines stay |
+| DELETE | `/orgs/{orgId}/members/{userId}` | ✓ | Remove a member from an organization, or leave it. Another admin: the owner only; never the owner, nor an agent (422: [delete it](#agents) instead). The optional body, `{"remove_nodes": [], "revoke_agent_tokens": []}`, names by id their machines that leave the mesh and the agent tokens they created that are revoked (422 for one not theirs, and nothing is done). Their phones always leave; the rest of their machines become the organisation's (no owner). Their OAuth connections here are revoked, and with no organisation left, so are their console sessions and CLI tokens. 200 with `{"removed_nodes": [], "revoked_agent_tokens": []}`, what goes with them: a machine is off the mesh within a minute, or once Headscale answers. [Asks to confirm](#actions-that-ask-to-confirm) |
 | POST | `/orgs/{orgId}/members/{userId}/reset-totp` | ✓ admin | Turn off the 2FA of a member who lost it, with the caller's own `password` and TOTP `code`, so the caller needs 2FA on (403 otherwise): the owner for anyone else, an admin for a plain member, never an agent. Signs them out of the console. Refused (409) while they also belong to another organisation |
 
 ### Permissions
@@ -252,7 +252,7 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/orgs/{orgId}/agents` | ✓ | List agent principals in an org |
+| GET | `/orgs/{orgId}/agents` | ✓ | List agent principals in an org, with their tokens' metadata; `created_by` is the person who made each token |
 | POST | `/orgs/{orgId}/agents` | ✓ | Create an agent principal and mint its first token. An admin one: a person only. An admin one [asks to confirm](#actions-that-ask-to-confirm) |
 | DELETE | `/orgs/{orgId}/agents/{agentId}` | ✓ | Delete an agent principal and all its tokens/grants |
 | POST | `/orgs/{orgId}/agents/{agentId}/tokens` | ✓ | Mint an additional token for an agent (rotation). For an admin one: a person only. For an admin one, [asks to confirm](#actions-that-ask-to-confirm) |

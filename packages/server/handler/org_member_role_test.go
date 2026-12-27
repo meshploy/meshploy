@@ -27,7 +27,7 @@ func TestOnlyTheOwnerDemotesOrRemovesAnotherAdmin(t *testing.T) {
 		return user.ID
 	}
 	owner, admin, other := person("owner", db.RoleOwner), person("admin", db.RoleAdmin), person("other", db.RoleAdmin)
-	plain, leaver := person("plain", db.RoleMember), person("leaver", db.RoleAdmin)
+	plain, leaver, peer := person("plain", db.RoleMember), person("leaver", db.RoleAdmin), person("peer", db.RoleMember)
 
 	for _, step := range []struct {
 		what           string
@@ -35,6 +35,9 @@ func TestOnlyTheOwnerDemotesOrRemovesAnotherAdmin(t *testing.T) {
 		role           string // empty removes them
 		refused        bool
 	}{
+		{"a member removes an admin", plain, leaver, "", true},
+		{"a member removes another", plain, peer, "", true},
+		{"an admin removes the owner", admin, owner, "", true},
 		{"an admin demotes another", admin, other, "member", true},
 		{"an admin removes another", admin, other, "", true},
 		{"an admin appoints an admin", admin, plain, "admin", false},
@@ -44,10 +47,13 @@ func TestOnlyTheOwnerDemotesOrRemovesAnotherAdmin(t *testing.T) {
 		{"an admin leaves", leaver, leaver, "", false},
 		{"an admin steps down", admin, admin, "member", false},
 	} {
-		// A sign-in made just now, which making someone an admin asks for.
+		// A sign-in made just now, which removing someone asks for.
 		ctx := withSession(t, database, middleware.ContextWithUser(context.Background(), step.caller), step.caller, 0)
 		path := "/api/v1/orgs/" + org.ID.String() + "/members/" + step.target.String()
 		want := http.StatusNoContent
+		if step.role == "" {
+			want = http.StatusOK // a removal answers what went with them
+		}
 		if step.refused {
 			want = http.StatusForbidden
 		}

@@ -10,9 +10,7 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { BookOpen, ExternalLink, LogOut, User } from "lucide-react"
 import { useMe } from "@/components/auth/use-me"
-import { auth } from "@/lib/api"
-import { useAuthStore } from "@/store/auth-store"
-import { useOrgStore } from "@/store/org-store"
+import { useSignOut } from "@/components/auth/use-sign-out"
 
 const DOCS_URL = "https://docs.meshploy.com"
 
@@ -27,20 +25,9 @@ function initials(username: string) {
 
 export function UserMenu() {
   const navigate = useNavigate()
-  const token = useAuthStore((s) => s.token)!
-  const clearAuth = useAuthStore((s) => s.clearAuth)
-  const resetOrg = useOrgStore((s) => s.reset)
+  const signOut = useSignOut()
 
   const { data: me } = useMe()
-
-  function signOut() {
-    // Ended on the server too, so the token stops working wherever it is;
-    // the browser forgets it whatever the answer.
-    auth.logout(token).catch(() => {})
-    clearAuth()
-    resetOrg()
-    navigate({ to: "/login" })
-  }
 
   const abbr = me ? initials(me.username) : "…"
 
@@ -76,7 +63,7 @@ export function UserMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className={`${item} text-destructive focus:text-destructive`}
-          onClick={signOut}
+          onClick={() => signOut({ to: "/login" })}
         >
           <LogOut className="h-3.5 w-3.5" />
           Sign out

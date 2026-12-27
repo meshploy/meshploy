@@ -6,7 +6,7 @@ Commands are grouped by what they act on:
 
 | Group | Commands |
 |---|---|
-| [First-time setup](#first-time-setup) | `auth`, `link` |
+| [First-time setup](#first-time-setup) | `auth`, `link`, `member` |
 | [Server management](#server-management) | `node install`, `node uninstall`, `node status`, `server-upgrade`, `updater`, `domain apply`, `setup serve`, `setup-token`, `reset-2fa`, `install node-exporter`, `install sandbox`, `install cluster-agent`, `license` |
 | [Cluster and nodes](#cluster-and-nodes) | `node list`, `node add`, `node init`, `node remove`, `node delete`, `node token` |
 | [Projects and workloads](#projects-and-workloads) | `project`, `service`, `stack`, `apply`, `job`, `secret`, `volume`, `route` |
@@ -64,9 +64,23 @@ Every CLI signed in as you is listed in the console under **Account → CLI sess
 | `auth whoami` | Print the server, token preview and organisation commands use, the environment's included |
 | `auth confirm` | Confirm it's you with a code from your authenticator app, or your password without two-factor. The actions that ask again then go through for 15 minutes, from this CLI and from `meshploy mcp` |
 
-Commands that the API asks to confirm, such as `project delete` or deleting a production database, do not ask by themselves: they stop and say to run `meshploy auth confirm`, then try again.
+Apart from [`member remove`](#meshploy-member), commands that the API asks to confirm, such as `project delete` or deleting a production database, do not ask by themselves: they stop and say to run `meshploy auth confirm`, then try again.
 
 With `--password`, an account with two-factor is asked for its 6-digit code after the password; a recovery code works instead if you have lost your authenticator app.
+
+### `meshploy member`
+
+```bash
+meshploy member remove bob@example.com --remove-machine bob-laptop --revoke-agent-token lovable-prod
+```
+
+Removes someone from the organisation: they lose every project here and their grants, and their AI assistant connections here are disconnected. Their phones leave the network with them. Their other machines on the mesh and the agent tokens they created go only when named, by exact name, display name or id, with `--remove-machine` and `--revoke-agent-token` (repeat each); in a terminal, with neither, each is offered in turn, and Enter keeps it. It then asks before removing them; `--yes` skips these questions, and is needed outside a terminal. A name that is not theirs is refused with the list of what they have. One that fits several is refused too, with the full name and id of each: give the full name, such as `"deploy (ci-bot)"` for a token and its agent, or the id. A machine named exactly `mac` is the one `mac` means, even beside a `mac (Work Mac)`. A machine is off the mesh within a minute, or once Headscale answers, and a TCP port forwarded to it is paused. A terminal they already have open stays open until it is closed. An email names whose it is, even when someone else's username is spelled like it.
+
+What did not go with them is named at the end, whether you left it out or the server is too old to take it, for example `Removed bob from the organisation. Still on the mesh: laptop. An admin can remove them on the Nodes page.`
+
+Naming yourself leaves the organisation, and the CLI no longer acts on it. A plain member is offered only their own machines, since only owners and admins see agent tokens, and is told that any they created still work. With no organisation left, they are signed out of the console and the CLI everywhere.
+
+It asks for a code from your authenticator app, or your password if you do not use two-factor, unless you confirmed in the last 15 minutes; approving a login does not count. Outside a terminal it cannot ask, and says to run `meshploy auth confirm` first.
 
 ### `meshploy link`
 
@@ -588,6 +602,8 @@ meshploy mcp
 Starts an MCP (Model Context Protocol) server over stdio, exposing Meshploy operations as tools for Claude Code or any MCP-compatible agent. It uses the credentials saved by `meshploy auth login`, or the [environment's](#in-ci), and acts as that user or agent.
 
 Deploying an app is one call: `apply_manifest` takes the compose, the values it interpolates as `${NAME}` and the contents of the files its `configs:` name. `list_templates`, `get_template` and `deploy_template` do the same from the one-click catalog, and `create_stack` can point a stack at a git repository for `sync_stack` to reconcile. Variables and prompt values are write-only: no tool reads them back, so a password an agent sets does not return through a transcript.
+
+`remove_org_member` removes someone as `meshploy member remove` does, taking by name or id what goes with them in `remove_machines` and `revoke_agent_tokens`, comma-separated. When the API asks to confirm it's you, this tool, like any other, says to run `meshploy auth confirm` in a terminal and try again; none asks for a code itself.
 
 An app the agent just wrote is two calls. `deploy_folder` does what `meshploy deploy` does from a folder on this machine: packs it, makes the service when it is missing, builds it and answers once it is up, with its link, or with the end of the build's log. `share_app` shares it with people by email, each getting a sign-in link; sharing is part of Enterprise and Meshploy Cloud, and on Community the tool answers with where to get it, for the agent to pass on.
 

@@ -3,6 +3,7 @@ import { useState } from "react"
 import { Loader2, ShieldCheck } from "lucide-react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { auth, orgs, ApiError } from "@/lib/api"
+import { toOrg } from "@/lib/api/orgs"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { Button } from "@/components/ui/button"
@@ -44,7 +45,7 @@ function LoginPage() {
     queryClient.clear()
     setAuth(token, userId)
     const orgList = await orgs.list(token)
-    setOrgs(orgList.map((o) => ({ id: o.id, name: o.name, slug: o.slug })))
+    setOrgs(orgList.map(toOrg))
     if (next) navigate({ href: next })
     else navigate({ to: "/" })
   }

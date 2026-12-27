@@ -17,6 +17,7 @@ import { Route as AuthCliLoginRouteImport } from './routes/_auth/cli-login'
 import { Route as AuthJoinPhoneRouteImport } from './routes/_auth/join-phone'
 import { Route as AuthLinkRouteImport } from './routes/_auth/link'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
+import { Route as AuthNoWorkspaceRouteImport } from './routes/_auth/no-workspace'
 import { Route as AuthRegisterRouteImport } from './routes/_auth/register'
 import { Route as AppAccessIndexRouteImport } from './routes/_app/access/index'
 import { Route as AppAccountIndexRouteImport } from './routes/_app/account/index'
@@ -132,6 +133,11 @@ const AuthLinkRoute = AuthLinkRouteImport.update({
 const AuthLoginRoute = AuthLoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => AuthRoute,
+} as any)
+const AuthNoWorkspaceRoute = AuthNoWorkspaceRouteImport.update({
+  id: '/no-workspace',
+  path: '/no-workspace',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthRegisterRoute = AuthRegisterRouteImport.update({
@@ -573,6 +579,7 @@ export interface FileRoutesByFullPath {
   '/join-phone': typeof AuthJoinPhoneRoute
   '/link': typeof AuthLinkRoute
   '/login': typeof AuthLoginRoute
+  '/no-workspace': typeof AuthNoWorkspaceRoute
   '/register': typeof AuthRegisterRoute
   '/projects/$id': typeof AppProjectsIdRouteRouteWithChildren
   '/agents/$agentId': typeof AppAgentsAgentIdRoute
@@ -659,6 +666,7 @@ export interface FileRoutesByTo {
   '/join-phone': typeof AuthJoinPhoneRoute
   '/link': typeof AuthLinkRoute
   '/login': typeof AuthLoginRoute
+  '/no-workspace': typeof AuthNoWorkspaceRoute
   '/register': typeof AuthRegisterRoute
   '/agents/$agentId': typeof AppAgentsAgentIdRoute
   '/domains/$domainId': typeof AppDomainsDomainIdRoute
@@ -741,6 +749,7 @@ export interface FileRoutesById {
   '/_auth/join-phone': typeof AuthJoinPhoneRoute
   '/_auth/link': typeof AuthLinkRoute
   '/_auth/login': typeof AuthLoginRoute
+  '/_auth/no-workspace': typeof AuthNoWorkspaceRoute
   '/_auth/register': typeof AuthRegisterRoute
   '/_app/': typeof AppIndexRoute
   '/_app/projects/$id': typeof AppProjectsIdRouteRouteWithChildren
@@ -830,6 +839,7 @@ export interface FileRouteTypes {
     | '/join-phone'
     | '/link'
     | '/login'
+    | '/no-workspace'
     | '/register'
     | '/projects/$id'
     | '/agents/$agentId'
@@ -916,6 +926,7 @@ export interface FileRouteTypes {
     | '/join-phone'
     | '/link'
     | '/login'
+    | '/no-workspace'
     | '/register'
     | '/agents/$agentId'
     | '/domains/$domainId'
@@ -997,6 +1008,7 @@ export interface FileRouteTypes {
     | '/_auth/join-phone'
     | '/_auth/link'
     | '/_auth/login'
+    | '/_auth/no-workspace'
     | '/_auth/register'
     | '/_app/'
     | '/_app/projects/$id'
@@ -1140,6 +1152,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/no-workspace': {
+      id: '/_auth/no-workspace'
+      path: '/no-workspace'
+      fullPath: '/no-workspace'
+      preLoaderRoute: typeof AuthNoWorkspaceRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/register': {
@@ -1941,6 +1960,7 @@ interface AuthRouteChildren {
   AuthJoinPhoneRoute: typeof AuthJoinPhoneRoute
   AuthLinkRoute: typeof AuthLinkRoute
   AuthLoginRoute: typeof AuthLoginRoute
+  AuthNoWorkspaceRoute: typeof AuthNoWorkspaceRoute
   AuthRegisterRoute: typeof AuthRegisterRoute
   AuthOauthAuthorizeRoute: typeof AuthOauthAuthorizeRoute
 }
@@ -1950,6 +1970,7 @@ const AuthRouteChildren: AuthRouteChildren = {
   AuthJoinPhoneRoute: AuthJoinPhoneRoute,
   AuthLinkRoute: AuthLinkRoute,
   AuthLoginRoute: AuthLoginRoute,
+  AuthNoWorkspaceRoute: AuthNoWorkspaceRoute,
   AuthRegisterRoute: AuthRegisterRoute,
   AuthOauthAuthorizeRoute: AuthOauthAuthorizeRoute,
 }

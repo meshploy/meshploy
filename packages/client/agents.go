@@ -1,13 +1,24 @@
 package client
 
+import "time"
+
 // Agent principals: a machine that acts on an organisation, with its own
 // membership and permissions, and a token instead of a password.
 
 type Agent struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Role      string `json:"role,omitempty"`
-	CreatedAt string `json:"created_at,omitempty"`
+	ID        string       `json:"id"`
+	Name      string       `json:"name"`
+	Role      string       `json:"role,omitempty"`
+	CreatedAt string       `json:"created_at,omitempty"`
+	Tokens    []AgentToken `json:"tokens,omitempty"`
+}
+
+type AgentToken struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	CreatedBy string     `json:"created_by"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	RevokedAt *string    `json:"revoked_at,omitempty"`
 }
 
 func (c *Client) ListAgents(orgID string) ([]Agent, error) {

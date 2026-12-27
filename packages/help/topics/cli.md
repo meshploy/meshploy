@@ -23,7 +23,7 @@ A logged-in CLI can do anything you can, with your permissions, until you sign i
 
 ## Confirming it's you {#confirm}
 
-Some actions, such as deleting a production database, ask you to [confirm it's you](/concepts/users#confirm). When a command, or an assistant using `meshploy mcp`, is refused for it, run `meshploy auth confirm`, then try again. Just after logging in too: approving a login does not count as confirming. It asks for a code from your authenticator app, or your password without two-factor, and is good for 15 minutes.
+Some actions, such as removing someone or deleting a production database, ask you to [confirm it's you](/concepts/users#confirm). `meshploy member remove` asks by itself. When another command, or an assistant using `meshploy mcp`, is refused for it, run `meshploy auth confirm`, then try again. Just after logging in too: approving a login does not count as confirming. It asks for a code from your authenticator app, or your password without two-factor, and is good for 15 minutes.
 
 ## CLI sessions {#sessions}
 

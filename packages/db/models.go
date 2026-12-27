@@ -956,7 +956,7 @@ type Node struct {
 	// the provisioning token it joined with, or whom an admin gave it to. A
 	// member's machine reaches what that member may use; nil is a machine of
 	// the organisation's, which reaches only what every node needs. Cleared
-	// when the person is deleted.
+	// when the person is deleted or leaves the organisation.
 	OwnerID *uuid.UUID `gorm:"type:uuid;index" json:"owner_id,omitempty"`
 
 	// NeedsReview is a machine that joined by itself (with a registration or

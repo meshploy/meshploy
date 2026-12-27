@@ -284,7 +284,7 @@ export const db: Record<string, DemoRecord[]> = {
       attached_services: [],
     }),
   ],
-  nodes: [seed.demoNodeGateway, seed.demoNodeWorker, seed.demoLaptop, seed.demoPhone].map((n) => ({
+  nodes: [seed.demoNodeGateway, seed.demoNodeWorker, seed.demoLaptop, seed.demoPhone, seed.demoLeavingMac].map((n) => ({
     ...n,
     // What runs where: the worker carries staging and the Experiments
     // project too, so the workspace map has each level on a machine.
@@ -317,6 +317,7 @@ export const db: Record<string, DemoRecord[]> = {
           name: "CI pipeline",
           token_prefix: "mpa_demo",
           last_used_at: now(),
+          created_by: seed.DEMO_MEMBER_ID,
         }),
       ],
     }),

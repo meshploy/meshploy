@@ -2,12 +2,12 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Check, CheckCircle2, Copy, EllipsisVertical, Ellipsis, Loader2, Smartphone, XCircle } from "lucide-react"
-import { ApiError, auth, nodes, system } from "@/lib/api"
+import { ApiError, nodes, system } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
-import { useOrgStore } from "@/store/org-store"
 import { Button } from "@/components/ui/button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { useMe } from "./use-me"
+import { useSignOut } from "./use-sign-out"
 
 // Made for a phone first: no box around the page, text at reading size and
 // controls a thumb can hit. From sm up it is the sign-in pages' card.
@@ -96,7 +96,7 @@ export function JoinPhoneConfirm({ joinKey }: { joinKey: string }) {
   const navigate = useNavigate()
   const token = useAuthStore((s) => s.token)!
   const clearAuth = useAuthStore((s) => s.clearAuth)
-  const resetOrg = useOrgStore((s) => s.reset)
+  const signOut = useSignOut()
   const me = useMe()
   const allowed = useQuery({ queryKey: ["phone-allowed"], queryFn: () => nodes.phoneAllowed(token) })
   const join = useMutation({ mutationFn: () => nodes.joinPhone(joinKey, token) })
@@ -112,12 +112,7 @@ export function JoinPhoneConfirm({ joinKey }: { joinKey: string }) {
   if (signedOut) return null
 
   // The browser keeps its session, so the way to another account is here.
-  const switchAccount = () => {
-    auth.logout(token).catch(() => {})
-    clearAuth()
-    resetOrg()
-    navigate({ href: joinPhoneSignIn(joinKey) })
-  }
+  const switchAccount = () => signOut({ href: joinPhoneSignIn(joinKey) })
   const email = me.data && <span className="break-words font-medium text-foreground">{me.data.email}</span>
 
   if (join.data) {

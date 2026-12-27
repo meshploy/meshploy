@@ -1,3 +1,4 @@
+import type { Org } from "@/types"
 import { apiFetch } from "./core"
 
 export interface ApiOrg {
@@ -9,6 +10,9 @@ export interface ApiOrg {
   created_at: string
   updated_at: string
 }
+
+/** What the console keeps of a workspace. */
+export const toOrg = (o: ApiOrg): Org => ({ id: o.id, name: o.name, slug: o.slug })
 
 export interface ApiSandboxedProject {
   id: string
@@ -94,8 +98,9 @@ export const orgs = {
   updateMember: (orgId: string, userId: string, role: "admin" | "member", token: string) =>
     apiFetch<void>(`/api/v1/orgs/${orgId}/members/${userId}`, { method: "PATCH", body: JSON.stringify({ role }) }, token),
 
-  removeMember: (orgId: string, userId: string, token: string) =>
-    apiFetch<void>(`/api/v1/orgs/${orgId}/members/${userId}`, { method: "DELETE" }, token),
+  /** Removes a member, with their machines that leave the mesh and the agent tokens they created that are revoked. */
+  removeMember: (orgId: string, userId: string, take: { remove_nodes: string[]; revoke_agent_tokens: string[] }, token: string) =>
+    apiFetch<void>(`/api/v1/orgs/${orgId}/members/${userId}`, { method: "DELETE", body: JSON.stringify(take) }, token),
 
   /** Turn off the two-factor of a member who lost it; password and code (from the authenticator app) are the caller's own. */
   resetMemberTOTP: (orgId: string, userId: string, password: string, code: string, token: string) =>

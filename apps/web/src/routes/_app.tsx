@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router"
+import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useUIStore } from "@/store/ui-store"
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { Topbar } from "@/components/layout/topbar"
@@ -14,8 +14,10 @@ import { useTabStore, type SessionTab, type ExplorerPayload, type TerminalPayloa
 import { cn } from "@/lib/utils"
 import { useQuery } from "@tanstack/react-query"
 import { orgs as orgsApi, auth } from "@/lib/api"
+import { toOrg } from "@/lib/api/orgs"
 import { HelpDrawer } from "@/help/help-drawer"
 import { ReauthDialog } from "@/components/auth/reauth-dialog"
+import { LostWorkspace } from "@/components/layout/lost-workspace"
 import { useHelp } from "@/help/store"
 
 export const Route = createFileRoute("/_app")({
@@ -65,7 +67,24 @@ function AppLayout() {
   }, [mobileNavOpen, setMobileNavOpen])
   const token = useAuthStore((s) => s.token)!
   const userId = useAuthStore((s) => s.userId)!
-  const { currentOrg, setCurrentRole } = useOrgStore()
+  const { currentOrg, setCurrentRole, setOrgs } = useOrgStore()
+  const navigate = useNavigate()
+
+  // The workspaces this person is in, read again on coming back to the tab
+  // and when the API refuses a page (main.tsx): one they were removed from goes,
+  // and with none left there is nothing to show but their account.
+  const { data: remaining } = useQuery({ queryKey: ["orgs"], queryFn: () => orgsApi.list(token), enabled: !!token, staleTime: 0, select: (list) => list.map(toOrg) })
+  // The one they were in, gone while others remain: they choose where to go on.
+  const lost = remaining?.length && currentOrg && !remaining.some((o) => o.id === currentOrg.id) ? currentOrg : null
+  useEffect(() => {
+    if (!remaining) return
+    // Not setOrgs, which would move to another at once: the lost one stays
+    // current, for the card that says they were removed and lets them choose.
+    if (lost) useOrgStore.setState({ orgs: remaining })
+    else setOrgs(remaining)
+  }, [remaining, lost, setOrgs])
+  const homeless = remaining?.length === 0 && !pathname.startsWith("/account")
+  useEffect(() => { if (homeless) navigate({ to: "/no-workspace" }) }, [homeless, navigate])
 
   // Keep currentRole in sync with the server. staleTime of 5 min - no need to
   // re-fetch on every navigation, but refreshes after an org switch (currentRole
@@ -93,11 +112,11 @@ function AppLayout() {
         {import.meta.env.VITE_DEMO_MODE === "true" && <div className="console-demo-banner"><span><strong>Demo workspace</strong> · Changes stay in this browser session. No infrastructure is connected.</span><button onClick={() => window.location.reload()}>Reset demo</button></div>}
         <TabBar />
         <main className="flex-1 overflow-hidden flex flex-col min-h-0">
-          <div className={cn("console-route flex-1 overflow-y-auto", activeTabId !== null && "hidden")}>
-            <Outlet />
+          <div className={cn("console-route flex-1 overflow-y-auto", activeTabId !== null && !lost && "hidden")}>
+            {lost ? <LostWorkspace lost={lost} remaining={remaining!} /> : <Outlet />}
           </div>
           {tabs.map((tab) => (
-            <div key={tab.id} className={cn("flex-1 overflow-hidden", activeTabId !== tab.id && "hidden")}>
+            <div key={tab.id} className={cn("flex-1 overflow-hidden", (activeTabId !== tab.id || lost) && "hidden")}>
               <SessionContent tab={tab} />
             </div>
           ))}

@@ -9,6 +9,7 @@ import { Route as consoleLayout } from "./routes/_app"
 import { eeRoutes } from "@/ee"
 import { useAuthStore } from "@/store/auth-store"
 import { returnHere } from "@/lib/safe-next"
+import { ApiError } from "@/lib/api/core"
 import "./index.css"
 
 // An edition's routes join the generated tree before the router reads it.
@@ -24,6 +25,8 @@ const router = createRouter({ routeTree })
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error) => {
+      // A refusal may be a workspace they were just removed from.
+      if (error instanceof ApiError && error.status === 403) queryClient.invalidateQueries({ queryKey: ["orgs"] })
       // A session that ran out: sign in again and come back to this page.
       // Without next, a page with its own way back (a CLI or an assistant
       // asking for approval) would be left for the dashboard, because this

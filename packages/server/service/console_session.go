@@ -113,6 +113,17 @@ func (s *ConsoleSessionService) forget(ids ...uuid.UUID) {
 	s.mu.Unlock()
 }
 
+// forgetUser forgets the checks of every session of userID.
+func (s *ConsoleSessionService) forgetUser(userID uuid.UUID) {
+	s.mu.Lock()
+	for id, c := range s.cache {
+		if c.userID == userID {
+			delete(s.cache, id)
+		}
+	}
+	s.mu.Unlock()
+}
+
 // end revokes the sessions q selects, on q's own connection so that it can be
 // part of a transaction, and forgets their checks.
 func (s *ConsoleSessionService) end(ctx context.Context, q *gorm.DB) (int64, error) {

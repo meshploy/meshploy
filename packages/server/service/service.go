@@ -338,7 +338,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		Sessions:        sessions,
 		OAuth:           &OAuthService{db: db},
 		MeshAccess:      &MeshAccessService{db: db, headscale: headscaleSvc, api: meshAPIOf(c)},
-		Orgs:            &OrgService{db: db, notif: notif, email: emailConfig},
+		Orgs:            &OrgService{db: db, notif: notif, email: emailConfig, sessions: sessions},
 		Permissions:     &PermissionService{db: db},
 		Projects:        projects,
 		Promotions:      &PromotionService{db: db, projects: projects, deployments: deployments, workloads: workloads, backups: backups},

@@ -1,12 +1,14 @@
 import { SettingsWorkspace } from "@/components/layout/settings-workspace"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy, Loader2, RefreshCw, ShieldCheck, ShieldOff, X } from "lucide-react"
 import QRCode from "qrcode"
 import { Button } from "@/components/ui/button"
-import { auth as authApi } from "@/lib/api"
+import { auth as authApi, orgs as orgsApi } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
+import { useOrgStore } from "@/store/org-store"
+import { RemoveMember } from "@/components/users/remove-member"
 import { Section, Field, inputCls } from "@/components/services/form-primitives"
 import { PasswordInput } from "@/components/forms/password-input"
 import { cn } from "@/lib/utils"
@@ -18,6 +20,17 @@ export const Route = createFileRoute("/_app/account/")({
 })
 
 function AccountPage() {
+  const token = useAuthStore((s) => s.token)!
+  const userId = useAuthStore((s) => s.userId)
+  const orgId = useOrgStore((s) => s.currentOrg?.id)
+  const { data: members = [] } = useQuery({
+    queryKey: ["org-members", orgId],
+    queryFn: () => orgsApi.listMembers(orgId!, token),
+    enabled: !!orgId,
+  })
+  // The owner cannot leave.
+  const leaving = members.find((m) => m.user_id === userId && m.role !== "owner")
+
   return (
     <div className="console-page settings-page space-y-6">
       <div>
@@ -25,7 +38,7 @@ function AccountPage() {
         <p className="text-sm text-muted-foreground mt-0.5">Manage your personal profile and security settings</p>
       </div>
 
-      <SettingsWorkspace sections={[["account-profile", "Profile"], ["account-password", "Password"], ["account-security", "Two-factor authentication"], ["account-sessions", "Where you're signed in"]]}>
+      <SettingsWorkspace sections={[["account-profile", "Profile"], ["account-password", "Password"], ["account-security", "Two-factor authentication"], ["account-sessions", "Where you're signed in"], ...(leaving ? [["account-leave", "Leave the workspace"] as [string, string]] : [])]}>
         <div id="account-profile"><ProfileSection /></div>
         <div id="account-password"><PasswordSection /></div>
         <div id="account-security"><TwoFactorSection /></div>
@@ -37,6 +50,7 @@ function AccountPage() {
             </div>
           </Section>
         </div>
+        {leaving && <div id="account-leave"><RemoveMember member={leaving} orgId={orgId!} token={token} /></div>}
       </SettingsWorkspace>
     </div>
   )

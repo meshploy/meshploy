@@ -211,7 +211,7 @@ func TestAPhoneAllowanceGoesWithTheMembership(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, other.ID, row.OrganizationID)
 
-	require.NoError(t, e.svcs.Orgs.RemoveMember(ctx, other.ID, paul.ID))
+	require.NoError(t, e.svcs.Orgs.RemoveMember(ctx, other.ID, paul.ID, service.MemberLeaving{}))
 	_, err = e.svcs.Orgs.AddMember(ctx, other.ID, service.AddMemberInput{Email: paul.Email, Role: meshdb.RoleMember})
 	require.NoError(t, err)
 	_, err = e.svcs.Nodes.PhoneAllowance(ctx, paul.ID)
@@ -229,7 +229,7 @@ func TestAPhoneLeavesWithItsOwner(t *testing.T) {
 	mac := meshdb.Node{OrganizationID: e.org.ID, Name: "paul-mac", TailscaleIP: "100.64.0.9", OS: meshdb.NodeOSDarwin, MeshRole: meshdb.MeshRoleMesh, OwnerID: &paul.ID}
 	require.NoError(t, e.db.Create(&mac).Error)
 
-	require.NoError(t, e.svcs.Orgs.RemoveMember(ctx, e.org.ID, paul.ID))
+	require.NoError(t, e.svcs.Orgs.RemoveMember(ctx, e.org.ID, paul.ID, service.MemberLeaving{}))
 	stored, _ := e.exists(t, phone.ID)
 	assert.NotNil(t, stored.RemovalRequestedAt, "on its way out in the same step, so nothing is lost if the API stops")
 

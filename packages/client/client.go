@@ -196,6 +196,10 @@ type Node struct {
 	K3sRole     string `json:"k3s_role"`
 	MeshRole    string `json:"mesh_role"`
 	HeadscaleID string `json:"headscale_id"`
+	OS          string `json:"os,omitempty"`       // "phone", "darwin", "windows"; empty is Linux
+	OwnerID     string `json:"owner_id,omitempty"` // the person it acts as on the mesh
+	// RemovalRequestedAt is set while it is leaving the mesh.
+	RemovalRequestedAt *string `json:"removal_requested_at,omitempty"`
 	// PublicIP is set on the gateway, the one node the internet reaches.
 	PublicIP  string `json:"public_ip"`
 	CreatedAt string `json:"created_at"`

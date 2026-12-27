@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -102,8 +103,9 @@ type UpdateMemberInput struct {
 }
 
 type RemoveMemberInput struct {
-	OrgID  string `path:"orgId"`
-	UserID string `path:"userId"`
+	OrgID  string             `path:"orgId"`
+	UserID string             `path:"userId"`
+	Body   *svc.MemberLeaving `required:"false"`
 }
 
 type CreateInvitationInput struct {
@@ -273,9 +275,12 @@ func (h *Handler) registerOrgRoutes(api huma.API) {
 		Method:      "DELETE",
 		Path:        "/api/v1/orgs/{orgId}/members/{userId}",
 		Summary:     "Remove a member from an organization",
-		Description: "Their phones leave the network within a minute. Their other machines stay, for an admin to give to someone else.",
-		Tags:        []string{"Organizations"},
-		Security:    []map[string][]string{{"bearer": {}}},
+		Description: "Removes someone, or leaves when it is the caller. Another admin: the owner only; never the owner, nor an agent, which is deleted instead. " +
+			"remove_nodes names by id their machines that leave the mesh with them, and revoke_agent_tokens the agent tokens they created that are revoked: 422 for one not theirs, and nothing is done. " +
+			"Their phones always leave; the rest of their machines become the organisation's. Their OAuth connections here are revoked and, with no organisation left, so are their console sessions and CLI tokens. " +
+			"The answer lists what goes with them: a machine is off the mesh within a minute, or once Headscale answers. Asks the caller to confirm it is them.",
+		Tags:     []string{"Organizations"},
+		Security: []map[string][]string{{"bearer": {}}},
 	}, h.RemoveMember)
 
 	huma.Register(api, huma.Operation{
@@ -722,7 +727,16 @@ func (h *Handler) ResetMemberTOTP(ctx context.Context, input *ResetMemberTOTPInp
 	return nil, tooManyOr(err, huma.Error422UnprocessableEntity)
 }
 
-func (h *Handler) RemoveMember(ctx context.Context, input *RemoveMemberInput) (*struct{}, error) {
+// RemoveMemberOutput is what went with the person, each once: a client tells
+// by it a server that takes nothing but the person, which answers nothing.
+type RemoveMemberOutput struct {
+	Body struct {
+		Nodes       []uuid.UUID `json:"removed_nodes"`
+		AgentTokens []uuid.UUID `json:"revoked_agent_tokens"`
+	}
+}
+
+func (h *Handler) RemoveMember(ctx context.Context, input *RemoveMemberInput) (*RemoveMemberOutput, error) {
 	userID, err := requireUser(ctx)
 	if err != nil {
 		return nil, err
@@ -752,11 +766,23 @@ func (h *Handler) RemoveMember(ctx context.Context, input *RemoveMemberInput) (*
 	if callerRole == db.RoleAdmin && targetRole == db.RoleAdmin && targetID != userID {
 		return nil, huma.Error403Forbidden("only the owner can remove another admin")
 	}
-	err = h.svc.Orgs.RemoveMember(ctx, orgID, targetID)
+	if err := h.requireReauth(ctx); err != nil {
+		return nil, err
+	}
+	take := cmp.Or(input.Body, &svc.MemberLeaving{}).Once()
+	err = h.svc.Orgs.RemoveMember(ctx, orgID, targetID, take)
 	if errors.Is(err, svc.ErrOwnerMembership) {
 		return nil, huma.Error403Forbidden("cannot remove the owner")
 	}
-	return nil, err
+	if errors.Is(err, svc.ErrNotTheirs) || errors.Is(err, svc.ErrAgentMembership) {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := &RemoveMemberOutput{}
+	out.Body.Nodes, out.Body.AgentTokens = take.Nodes, take.AgentTokens
+	return out, nil
 }
 
 type OrgSandboxOutput struct {

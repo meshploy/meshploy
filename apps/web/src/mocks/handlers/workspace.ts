@@ -26,6 +26,7 @@ import {
   demoBuildConfig,
   DEMO_ORG_ID,
   DEMO_TOKEN,
+  DEMO_USER_ID,
   DEMO_SVC_DB,
   demoAt,
 } from "../data"
@@ -664,7 +665,8 @@ export const workspaceHandlers = [
       recovery_codes: ["demo-5555", "demo-6666", "demo-7777", "demo-8888"],
     })
   ),
-  http.get("/api/v1/orgs", () => json([org])),
+  // The demo user's workspaces: none once they were removed from it.
+  http.get("/api/v1/orgs", () => json(db.members.some((m) => m.user_id === DEMO_USER_ID) ? [org] : [])),
   http.get(O, () => json(org)),
   http.patch(O, async ({ request }) => {
     Object.assign(org, await body(request))

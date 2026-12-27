@@ -3,10 +3,12 @@ import { useState } from "react"
 import { Loader2, Lock, Mail } from "lucide-react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { auth, orgs as orgsApi, ApiError, type ApiInvitationInfo } from "@/lib/api"
+import { toOrg } from "@/lib/api/orgs"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { Button } from "@/components/ui/button"
 import { PasswordInput } from "@/components/forms/password-input"
+import { useSignOut } from "@/components/auth/use-sign-out"
 
 export const Route = createFileRoute("/_auth/register")({
   validateSearch: (search): { token?: string } => ({ token: (search.token as string) || undefined }),
@@ -101,7 +103,7 @@ function FirstBootRegisterForm() {
       const payload = JSON.parse(atob(token.split(".")[1]))
       setAuth(token, payload.uid)
       const orgList = await orgsApi.list(token)
-      setOrgs(orgList.map((o) => ({ id: o.id, name: o.name, slug: o.slug })))
+      setOrgs(orgList.map(toOrg))
     },
     onSuccess: () => navigate({ to: "/" }),
     onError: (err) => setError(err instanceof ApiError ? err.detail : "Something went wrong"),
@@ -192,23 +194,20 @@ function JoinAsYou({ info, inviteToken, token }: { info: ApiInvitationInfo; invi
   const navigate = useNavigate()
   const setOrgs = useOrgStore((s) => s.setOrgs)
   const setCurrentOrg = useOrgStore((s) => s.setCurrentOrg)
-  const clearAuth = useAuthStore((s) => s.clearAuth)
+  const signOut = useSignOut()
   const { data: me } = useQuery({ queryKey: ["me"], queryFn: () => auth.getMe(token) })
   const mine = !me || me.email.toLowerCase() === info.email.toLowerCase()
   const join = useMutation({
     mutationFn: async () => {
       await orgsApi.joinInvitation(inviteToken, token)
-      const list = (await orgsApi.list(token)).map((o) => ({ id: o.id, name: o.name, slug: o.slug }))
+      const list = (await orgsApi.list(token)).map(toOrg)
       setOrgs(list)
       const joined = list.find((o) => o.name === info.org_name)
       if (joined) setCurrentOrg(joined)
     },
     onSuccess: () => navigate({ to: "/" }),
   })
-  const useOther = () => {
-    auth.logout(token).catch(() => {})
-    clearAuth()
-  }
+  const useOther = () => signOut()
   return (
     <InvitationCard info={info}>
       {mine ? (
@@ -250,7 +249,7 @@ function InviteRegisterForm({ info, inviteToken }: { info: ApiInvitationInfo; in
       const payload = JSON.parse(atob(token.split(".")[1]))
       setAuth(token, payload.uid)
       const orgList = await orgsApi.list(token)
-      setOrgs(orgList.map((o) => ({ id: o.id, name: o.name, slug: o.slug })))
+      setOrgs(orgList.map(toOrg))
     },
     onSuccess: () => navigate({ to: "/" }),
     onError: (err) => setError(err instanceof ApiError ? err.detail : "Something went wrong"),

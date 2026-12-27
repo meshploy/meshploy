@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -63,8 +64,10 @@ func (s *srv) registerWriteToolsExtended(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("remove_org_member",
-			mcp.WithDescription("DESTRUCTIVE — remove a member from the organization; their phones leave the network too. Confirm with user before calling."),
+			mcp.WithDescription("DESTRUCTIVE — remove a member from the organization; their phones leave the network too, and their AI assistant connections here are disconnected. Their other machines on the mesh and the agent tokens they created go only when named; a name that is not theirs is refused with the list of what they have. Confirm with user before calling."+confirms),
 			mcp.WithString("user_id", mcp.Required(), mcp.Description("User ID from list_org_members")),
+			mcp.WithString("remove_machines", mcp.Description("Comma-separated names or ids of their machines on the mesh that leave it with them")),
+			mcp.WithString("revoke_agent_tokens", mcp.Description("Comma-separated names or ids of agent tokens they created that are revoked")),
 		),
 		s.handleRemoveOrgMember,
 	)
@@ -465,10 +468,22 @@ func (s *srv) handleUpdateMemberRole(_ context.Context, req mcp.CallToolRequest)
 
 func (s *srv) handleRemoveOrgMember(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	userID := mcp.ParseString(req, "user_id", "")
-	if err := s.c.RemoveMember(s.orgID, userID); err != nil {
+	theirs, err := s.c.Theirs(s.orgID, userID)
+	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
-	return mcp.NewToolResultText(fmt.Sprintf("member %s removed from org", userID)), nil
+	var take client.MemberLeaving
+	if take.Nodes, err = client.Pick(theirs.Machines, splitComma(mcp.ParseString(req, "remove_machines", "")), "machines on the mesh"); err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	if take.AgentTokens, err = client.Pick(theirs.Tokens, splitComma(mcp.ParseString(req, "revoke_agent_tokens", "")), "agent tokens"); err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	took, err := s.c.RemoveMember(s.orgID, userID, take)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	return mcp.NewToolResultText(theirs.Removed(userID, took)), nil
 }
 
 func (s *srv) handleGrantPermission(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -608,14 +623,7 @@ func (s *srv) handleCreateNotificationChannel(_ context.Context, req mcp.CallToo
 		config["url"] = webhookURL
 	}
 
-	var events []string
-	if eventsStr != "" {
-		for _, e := range splitComma(eventsStr) {
-			if e != "" {
-				events = append(events, e)
-			}
-		}
-	}
+	events := splitComma(eventsStr)
 
 	ch, err := s.c.CreateNotificationChannel(s.orgID, client.CreateNotificationBody{
 		Name:   name,
@@ -857,26 +865,14 @@ func (s *srv) handleDeleteDNSProvider(_ context.Context, req mcp.CallToolRequest
 	return mcp.NewToolResultText("DNS provider disconnected"), nil
 }
 
-// splitComma splits a comma-separated string, trimming whitespace.
+// splitComma splits a comma-separated string, trimming whitespace and leaving
+// out what is empty.
 func splitComma(s string) []string {
 	var out []string
-	start := 0
-	for i := 0; i <= len(s); i++ {
-		if i == len(s) || s[i] == ',' {
-			v := trimSpace(s[start:i])
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
 			out = append(out, v)
-			start = i + 1
 		}
 	}
 	return out
-}
-
-func trimSpace(s string) string {
-	for len(s) > 0 && (s[0] == ' ' || s[0] == '\t') {
-		s = s[1:]
-	}
-	for len(s) > 0 && (s[len(s)-1] == ' ' || s[len(s)-1] == '\t') {
-		s = s[:len(s)-1]
-	}
-	return s
 }
