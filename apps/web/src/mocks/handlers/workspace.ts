@@ -1766,7 +1766,7 @@ export const workspaceHandlers = [
       { label: "Open a terminal in a service", needs: "update", agent: true, app: false, confirm: "in_production", holds: ["A shell in one of its containers"] },
       { label: "Add or remove a machine", needs: "admin", agent: true, app: false, confirm: "never", holds: ["Make a token a machine joins with", "Remove a machine"] },
       { label: "Open a terminal on a machine", needs: "admin", agent: false, app: false, confirm: "always", holds: ["A root shell on it"] },
-      { label: "Give access", needs: "admin", agent: false, app: false, confirm: "never", holds: ["Invite or add a member", "Grant a member a right"] },
+      { label: "Give access", needs: "admin", agent: false, app: false, confirm: "never", holds: ["Invite or add a member", "Grant a member a right", "Make a member agent, or give it a key or a connection"] },
       { label: "Remove a member", needs: "admin", agent: false, app: false, confirm: "always", holds: ["Remove a member; an admin is removed by the owner alone"] },
       { label: "Make an admin, or give an agent access", needs: "admin", agent: false, app: false, confirm: "always", holds: ["Make, add or invite an admin", "Grant an agent a right"] },
       { label: "Delete the workspace", needs: "owner", agent: false, app: false, confirm: "always", holds: ["Delete it and everything in it"] },

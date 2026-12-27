@@ -15,7 +15,7 @@ Claude on the web connects from the internet, so the console has to be reachable
 
 An **agent** is a member of your workspace that is not a person: an AI assistant, a CI job, a script. It is added like a member and granted access the same way, per project or per resource, so it can do exactly what it was given and nothing more. It signs in with a **token** instead of a password.
 
-An agent hands out no lasting power: only a person invites a member, makes someone admin, gives an admin agent a key, or grants anyone access, and from the console or the CLI, not through an assistant connected over MCP. A key that leaks cannot leave behind someone with access that outlives it.
+An agent hands out no lasting power: only a person invites a member, makes someone admin, creates an agent, gives one a key, or grants anyone access, and from the console or the CLI, not through an assistant connected over MCP. A key that leaks cannot leave behind someone with access that outlives it.
 
 ## What an agent can do {#access}
 

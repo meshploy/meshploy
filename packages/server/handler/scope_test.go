@@ -275,8 +275,8 @@ func TestAnAgentGivesNoAgentAdmin(t *testing.T) {
 	g.want(403, robot, "an agent makes itself another key", "POST", key(robot), `{"name":"spare"}`)
 	g.want(403, robot, "an agent makes another agent admin", "PATCH", role, `{"role":"admin"}`)
 
-	g.want(201, robot, "an agent creates a member agent", "POST", org+"/agents", `{"name":"helper","role":"member"}`)
-	g.want(201, robot, "an agent gives a member agent a key", "POST", key(plain), `{"name":"ci"}`)
+	g.want(403, robot, "an agent creates a member agent", "POST", org+"/agents", `{"name":"helper","role":"member"}`)
+	g.want(403, robot, "an agent gives a member agent a key", "POST", key(plain), `{"name":"ci"}`)
 	// Nor a person admin: their account would outlive the key.
 	g.want(403, robot, "an agent makes a person admin", "PATCH", org+"/members/"+g.member.String(), `{"role":"admin"}`)
 	newcomer := db.User{Username: "newcomer", Email: "newcomer@example.test"}

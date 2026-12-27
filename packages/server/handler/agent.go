@@ -190,10 +190,8 @@ func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*Cr
 	if err != nil {
 		return nil, err
 	}
-	if input.Body.Role == db.RoleAdmin {
-		if err := h.allow(ctx, givePower, uuid.Nil); err != nil {
-			return nil, err
-		}
+	if err := h.allow(ctx, accessAs(input.Body.Role), uuid.Nil); err != nil {
+		return nil, err
 	}
 	agent, token, err := h.svc.Agents.CreateAgent(
 		ctx, orgID, input.Body.Name, input.Body.Role, input.Body.TokenName, input.Body.ExpiresAt, callerID,
@@ -208,15 +206,15 @@ func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*Cr
 }
 
 // allowKey is asked before a credential of the agent is handed out, a key or
-// an OAuth connection: an admin agent's opens the whole organization.
+// an OAuth connection: whoever holds it does what that agent may.
 func (h *Handler) allowKey(ctx context.Context, orgID, agentID uuid.UUID) error {
 	role, err := h.svc.Orgs.MemberRole(ctx, orgID, agentID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return huma.Error404NotFound("that agent is not in this organisation")
-	} else if err != nil || role != db.RoleAdmin {
+	} else if err != nil {
 		return err
 	}
-	return h.allow(ctx, givePower, uuid.Nil)
+	return h.allow(ctx, accessAs(role), uuid.Nil)
 }
 
 func (h *Handler) CreateAgentToken(ctx context.Context, input *AgentTokenPathInput) (*AddTokenOutput, error) {

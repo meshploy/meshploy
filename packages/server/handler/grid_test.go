@@ -127,6 +127,9 @@ func TestTheGrid(t *testing.T) {
 		{"invite a member", "POST", func() string { return org + "/invitations" }, func() map[string]any {
 			return map[string]any{"email": uuid.NewString() + "@example.test", "role": "member"}
 		}, adminPeople},
+		{"make a member agent", "POST", func() string { return org + "/agents" }, func() map[string]any { n := name(); n["role"] = "member"; return n }, adminPeople},
+		{"give a member agent a key", "POST", func() string { return org + "/agents/" + memberBot.String() + "/tokens" }, name, adminPeople},
+		{"give an admin agent a key", "POST", func() string { return org + "/agents/" + adminBot.String() + "/tokens" }, name, adminsConfirm},
 		{"grant a member a right", "POST", func() string { return grant(someone(db.RoleMember)) }, func() map[string]any { return viewShop }, adminPeople},
 		{"open the network to someone", "PUT", func() string { return org + "/mesh/reach" }, func() map[string]any {
 			return map[string]any{"user_id": member, "resource_type": "project", "resource_id": prod.ID, "reach": true}

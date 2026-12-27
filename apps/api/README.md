@@ -143,7 +143,7 @@ On top of the role or right each takes, the actions with a lasting impact follow
 | Open a terminal in a service | update | below production | no | in production |
 | Add or remove a machine: its tokens, a phone, a cluster agent | admin | yes | no | never |
 | Open a terminal on a machine | admin | no | no | always |
-| Give access: invite or add a member, grant one a right, open the network (a rule, someone's reach, a machine's owner), let previews use production's databases | admin | no | no | never |
+| Give access: invite or add a member, grant one a right, create a member agent or give it a token or a connection, open the network (a rule, someone's reach, a machine's owner), let previews use production's databases | admin | no | no | never |
 | Remove a member, or leave | admin | no | no | always |
 | Make, add or invite an admin; create an admin agent, or give it a token or a connection; grant an agent a right | admin | no | no | always |
 | Cut back the system's backups, or remove a storage integration | admin | no | no | always |
@@ -267,9 +267,9 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/orgs/{orgId}/agents` | ✓ | List agent principals in an org, with their tokens' metadata; `created_by` is the person who made each token |
-| POST | `/orgs/{orgId}/agents` | ✓ | Create an agent principal and mint its first token. An admin one: a person only, and it [asks to confirm](#actions-that-ask-to-confirm). `expires_at` ends the token; left out, it never ends (the console sends 90 days) |
+| POST | `/orgs/{orgId}/agents` | ✓ | Create an agent principal and mint its first token. A person only; an admin one [asks to confirm](#actions-that-ask-to-confirm). `expires_at` ends the token; left out, it never ends (the console sends 90 days) |
 | DELETE | `/orgs/{orgId}/agents/{agentId}` | ✓ | Delete an agent principal and all its tokens/grants |
-| POST | `/orgs/{orgId}/agents/{agentId}/tokens` | ✓ admin | Mint an additional token for an agent (rotation); `expires_at` as above. For an admin agent: a person only, and it asks to confirm |
+| POST | `/orgs/{orgId}/agents/{agentId}/tokens` | ✓ admin | Mint an additional token for an agent (rotation); `expires_at` as above. A person only; for an admin agent, it asks to confirm |
 | DELETE | `/orgs/{orgId}/agents/{agentId}/tokens/{tokenId}` | ✓ | Revoke an agent token |
 
 ### Licence & entitlements

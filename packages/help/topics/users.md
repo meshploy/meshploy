@@ -29,7 +29,7 @@ An agent has a role too, admin or member, and a connected app acts as whoever ap
 | Add or remove a machine | yes | yes | no | yes | no | no |
 | Erase data, write to a database, cut back backups or open a service's terminal in production | confirms | confirms | if granted, confirms | no | no | no |
 | Open a machine's terminal | confirms | confirms | no | no | no | no |
-| Invite a member, give a member access, open the network | yes | yes | no | no | no | no |
+| Invite a member, give a member access, create an agent or its keys, open the network | yes | yes | no | no | no | no |
 | Remove a member | confirms | confirms | no | no | no | no |
 | Make an admin, or give an agent access | confirms | confirms | no | no | no | no |
 | Remove an admin, delete the workspace | confirms | no | no | no | no | no |

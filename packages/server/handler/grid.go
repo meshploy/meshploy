@@ -45,7 +45,7 @@ var (
 	openNodeTerminal = GridRule{Label: "Open a terminal on a machine", Needs: "admin", Confirm: confirmAlways, Holds: []string{
 		"A root shell on it"}}
 	giveAccess = GridRule{Label: "Give access", Needs: "admin", Confirm: confirmNever, Holds: []string{
-		"Invite or add a member", "Grant a member a right", "Open the network: a rule, someone's reach, a machine's owner", "Let previews use production's databases"}}
+		"Invite or add a member", "Grant a member a right", "Make a member agent, or give it a key or a connection", "Open the network: a rule, someone's reach, a machine's owner", "Let previews use production's databases"}}
 	removeMember = GridRule{Label: "Remove a member", Needs: "admin", Confirm: confirmAlways, Holds: []string{
 		"Remove a member; an admin is removed by the owner alone"}}
 	givePower = GridRule{Label: "Make an admin, or give an agent access", Needs: "admin", Confirm: confirmAlways, Holds: []string{
