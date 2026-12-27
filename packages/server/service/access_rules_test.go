@@ -190,3 +190,59 @@ func TestAGrantSaysWhatItOpensAndARouteWhoItAnswers(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"Every connected machine"}, who.Rules)
 }
+
+// Production granted alone opens production's services on the mesh, and none
+// of the other levels'.
+func TestAGrantOnProductionAloneOnTheMesh(t *testing.T) {
+	ctx := context.Background()
+	svcs, orgID, _, gdb := setupAgentFixture(t)
+	ravi := meshdb.User{Username: "ravi", Email: "ravi@example.com", Kind: meshdb.UserHuman}
+	require.NoError(t, gdb.Create(&ravi).Error)
+	_, err := svcs.Orgs.AddMember(ctx, orgID, service.AddMemberInput{Email: ravi.Email, Role: meshdb.RoleMember})
+	require.NoError(t, err)
+	_, err = svcs.Nodes.Register(ctx, orgID, "gw-1", "100.64.0.1", meshdb.K3sRoleServer)
+	require.NoError(t, err)
+	token, _, err := svcs.Nodes.CreateProvisioningTokenBy(ctx, orgID, &ravi.ID, "laptop", nil, meshdb.MeshRoleMesh)
+	require.NoError(t, err)
+	laptop, _, err := svcs.Nodes.RegisterWithProvisioningToken(ctx, token, "ravi-laptop", "100.64.0.4", meshdb.MeshRoleMesh, meshdb.NodeOSLinux)
+	require.NoError(t, err)
+
+	shop := meshdb.Project{OrganizationID: orgID, Name: "shop", Slug: "shop"}
+	require.NoError(t, gdb.Create(&shop).Error)
+	staging := meshdb.Project{OrganizationID: orgID, Name: "shop", Slug: "shop-staging", ParentProjectID: &shop.ID, EnvLevel: 1, EnvName: "staging"}
+	require.NoError(t, gdb.Create(&staging).Error)
+	live := meshdb.Service{ProjectID: shop.ID, Name: "web", Slug: "web"}
+	test := meshdb.Service{ProjectID: staging.ID, Name: "web", Slug: "web"}
+	require.NoError(t, gdb.Create(&live).Error)
+	require.NoError(t, gdb.Create(&test).Error)
+	require.NoError(t, gdb.Create(&meshdb.ServicePort{ServiceID: live.ID, Name: "http", Port: 3000, IsPublic: true, NodePort: 30300}).Error)
+	require.NoError(t, gdb.Create(&meshdb.ServicePort{ServiceID: test.ID, Name: "http", Port: 3000, IsPublic: true, NodePort: 30301}).Error)
+	route := meshdb.Route{OrganizationID: orgID, ProjectID: shop.ID, Zone: meshdb.RouteZoneInternal, Hostname: "web.internal.acme.dev", Published: true}
+	require.NoError(t, gdb.Create(&route).Error)
+	require.NoError(t, gdb.Create(&meshdb.RouteTarget{RouteID: route.ID, Path: "/", ServiceID: &live.ID, TargetPort: 30300}).Error)
+	require.NoError(t, svcs.Permissions.Grant(ctx, orgID, ravi.ID, shop.ID, meshdb.ResourceProduction, meshdb.ActionView))
+
+	policy, err := svcs.MeshAccess.Policy(ctx)
+	require.NoError(t, err)
+	var reached []int
+	for _, m := range policy.Machines {
+		if m.ID == laptop.ID {
+			for _, r := range m.Reaches {
+				reached = append(reached, r.Ports...)
+			}
+		}
+	}
+	require.Contains(t, reached, 30300, "production's service")
+	require.NotContains(t, reached, 30301, "staging's")
+
+	rules, err := svcs.MeshAccess.Rules(ctx, orgID)
+	require.NoError(t, err)
+	require.Len(t, rules, 1)
+	require.Equal(t, "production of shop", rules[0].To.Name)
+	require.Equal(t, []int{30300}, rules[0].Ports)
+
+	who, err := svcs.MeshAccess.RouteOpeners(ctx, orgID, route.ID)
+	require.NoError(t, err)
+	require.Len(t, who.Members, 1)
+	require.Equal(t, "production of shop", who.Members[0].Via)
+}

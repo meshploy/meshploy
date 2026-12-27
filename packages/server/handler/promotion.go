@@ -120,7 +120,7 @@ type PreflightOutput struct {
 }
 
 func (h *Handler) PromotePreflight(ctx context.Context, input *GroupPathInput) (*PreflightOutput, error) {
-	_, _, level, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, level, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (h *Handler) PromotePreflight(ctx context.Context, input *GroupPathInput) (
 }
 
 func (h *Handler) GetBoard(ctx context.Context, input *ProjectPathInput) (*BoardOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +230,7 @@ func (h *Handler) PromoteGroup(ctx context.Context, input *PromoteGroupInput) (*
 	if err != nil {
 		return nil, promotionError(err)
 	}
-	if err := h.svc.Permissions.CheckAccess(ctx, orgID, userID, next, db.ResourceProject, db.ActionUpdate, &next); err != nil {
+	if err := h.svc.Permissions.CheckAccess(ctx, orgID, userID, next, db.ResourceProduction, db.ActionUpdate, &next); err != nil {
 		return nil, huma.Error403Forbidden("you cannot change the level this group promotes to")
 	}
 	promote := h.svc.Promotions.Promote

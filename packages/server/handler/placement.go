@@ -59,7 +59,7 @@ type ProjectMapOutput struct {
 }
 
 func (h *Handler) GetProjectMap(ctx context.Context, input *ProjectPathInput) (*ProjectMapOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}

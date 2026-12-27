@@ -91,7 +91,8 @@ export interface ProjectAccess {
 
 /** What a toggle grants or revokes: a project, or something inside one. */
 export interface GrantTarget {
-  type: "project" | "service" | "stack" | "job"
+  type: Exclude<ResourceType, "route">
+  /** Production is named by its project's id. */
   id: string
 }
 
@@ -181,8 +182,8 @@ function ResourceRows({ orgId, token, envId, above, edit }: {
 
 /**
  * Everything in a project, by level when it has levels: production, then
- * each level with what is granted on the whole of it. A grant on the project
- * covers its levels.
+ * each level, with what is granted on the whole of it. A grant on the project
+ * covers them all.
  */
 function ProjectInside({ orgId, token, project: p, admin, edit }: { orgId: string; token: string; project: ProjectAccess; admin: boolean; edit: Edit }) {
   const fromProject = (a: ResourceAction) => admin ? "from its role" : p.granted.has(a) || p.via.has(a) ? "from the project" : null
@@ -190,19 +191,27 @@ function ProjectInside({ orgId, token, project: p, admin, edit }: { orgId: strin
   // With levels, each one folds by itself, folded at first: its resources load when opened.
   const [openEnv, setOpenEnv] = useState<Set<string>>(new Set())
   const flipEnv = (id: string) => setOpenEnv((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n })
-  const production = <ResourceRows orgId={orgId} token={token} envId={p.id} above={fromProject} edit={edit} />
+  const inProduction = (a: ResourceAction) => edit.has("production", p.id, a)
+  // Without levels, production is the whole project; granted alone earlier, it still shows.
+  const apart = levels.length > 0 || RESOURCE_ACTIONS.some(inProduction)
+  const envMarks = (type: "project" | "production", id: string, name: string) => (a: ResourceAction) => {
+    if (fromProject(a)) return <MarkIcon mark="from" label={`allowed, ${fromProject(a)}`} />
+    const has = edit.has(type, id, a)
+    return <TickBox label={`${has ? "Revoke" : "Grant"} ${a} on ${name}`} ticked={has} onClick={() => edit.toggle({ type, id }, a)} />
+  }
+  const alone = <span className="font-normal"> · this level only</span>
   return (
     <>
-      {levels.length > 0 && <EnvRow label={`production of ${p.name}`} name="production" open={openEnv.has(p.id)} onFlip={() => flipEnv(p.id)} />}
-      {(levels.length === 0 || openEnv.has(p.id)) && production}
+      {apart && <EnvRow label={`production of ${p.name}`} name={<>production{alone}</>} open={openEnv.has(p.id)} onFlip={() => flipEnv(p.id)}
+        marks={envMarks("production", p.id, `production of ${p.name}`)} />}
+      {(!apart || openEnv.has(p.id)) && <ResourceRows orgId={orgId} token={token} envId={p.id} above={(a) => fromProject(a) ?? (inProduction(a) ? "from production" : null)} edit={edit} />}
       {levels.map((l) => {
         const onLevel = (a: ResourceAction) => edit.has("project", l.id, a)
         return (
           <Fragment key={l.id}>
-            <EnvRow label={`${l.name} of ${p.name}`} name={<><Link to="/projects/$id" params={{ id: l.id }} className={LINK}>{l.name}</Link><span className="font-normal"> · this level only</span></>}
+            <EnvRow label={`${l.name} of ${p.name}`} name={<><Link to="/projects/$id" params={{ id: l.id }} className={LINK}>{l.name}</Link>{alone}</>}
               open={openEnv.has(l.id)} onFlip={() => flipEnv(l.id)}
-              marks={(a) => fromProject(a) ? <MarkIcon mark="from" label={`allowed, ${fromProject(a)}`} />
-                : <TickBox label={`${onLevel(a) ? "Revoke" : "Grant"} ${a} on ${l.name}`} ticked={onLevel(a)} onClick={() => edit.toggle({ type: "project", id: l.id }, a)} />} />
+              marks={envMarks("project", l.id, l.name)} />
             {openEnv.has(l.id) && <ResourceRows orgId={orgId} token={token} envId={l.id} above={(a) => fromProject(a) ?? (onLevel(a) ? "from the level" : null)} edit={edit} />}
           </Fragment>
         )
@@ -358,7 +367,7 @@ export function AgentAccessTable({ role, projects, mayConfirm, onToggle, confirm
       </table>
       {projects.some((p) => p.levels?.length) && (
         <p className="border-t border-border px-3.5 py-2 text-xs text-muted-foreground">
-          A project's row covers all its environments. To give one level only, tick that level.
+          A project's row covers all its environments. To give one level only, production or another, tick that level.
         </p>
       )}
       <div className="flex flex-wrap gap-4 border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground">
@@ -413,7 +422,8 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
       const [resource_type, resource_id, action] = k.split("|")
       return { id: k, resource_type, resource_id, action } as ApiPermission
     }),
-  ]
+    // Production alone is something inside its project.
+  ].map((p) => p.resource_type === "production" ? { ...p, resource_name: "production", parent_project_id: p.resource_id } : p)
   useConfigSave("Access", draft, async () => {
     for (const k of keys.filter((k) => !saved.keys.includes(k))) {
       const [resource_type, resource_id, action] = k.split("|")
@@ -443,7 +453,10 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
       // what is in it and in its levels; a level's, what is in that level.
       const covered = (x: string) => {
         const [type, id, a] = x.split("|")
-        if (a !== action || target.type !== "project") return false
+        if (a !== action) return false
+        if (target.type === "production") return type !== "project" && envOf(id) === target.id
+        if (target.type !== "project") return false
+        if (type === "production") return id === target.id
         return type === "project" ? levelOf.get(id)?.root === target.id : within(target.id, envOf(id))
       }
       return { ...d, keys: [...d.keys.filter((x) => !covered(x)), k].sort() }

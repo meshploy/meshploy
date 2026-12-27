@@ -357,7 +357,7 @@ func (h *Handler) ListWorkloads(ctx context.Context, input *ListWorkloadsInput) 
 }
 
 func (h *Handler) CreateWorkload(ctx context.Context, input *CreateWorkloadInput) (*CreateWorkloadOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}
@@ -473,7 +473,7 @@ func (h *Handler) GetWorkload(ctx context.Context, input *WorkloadPathInput) (*G
 	return &GetServiceViewOutput{Body: ServiceView{
 		Service:   service,
 		Can:       h.svc.Permissions.Actions(ctx, orgID, userID, serviceID, db.ResourceService, parentID),
-		CanRoute:  h.svc.Permissions.CheckAccess(ctx, orgID, userID, *parentID, db.ResourceProject, db.ActionCreate, parentID) == nil,
+		CanRoute:  h.svc.Permissions.CheckAccess(ctx, orgID, userID, *parentID, db.ResourceProduction, db.ActionCreate, parentID) == nil,
 		StackName: h.svc.Workloads.StackName(ctx, service),
 	}}, nil
 }

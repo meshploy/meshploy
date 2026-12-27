@@ -109,7 +109,8 @@ export const nodesHandlers = [
       g.actions.push(p.action)
       grants.set(k, g)
     }
-    const nameOf = (type: string, id: string) => {
+    const nameOf = (type: string, id: string): { name?: string; project_id?: string; type?: string } | undefined => {
+      if (type === "production") return { name: `production of ${nameOf("project", id)?.name}`, project_id: id }
       const list = (db as Record<string, { id: string; name?: string; project_id?: string; type?: string }[]>)[type === "service" ? "services" : `${type}s`] ?? []
       return list.find((r) => r.id === id)
     }

@@ -8,6 +8,7 @@ import { useAuthStore } from "@/store/auth-store"
 import { useIsAdmin, useOrgStore } from "@/store/org-store"
 import { Button } from "@/components/ui/button"
 import { livePoll } from "@/lib/live-poll"
+import { projectMay } from "@/components/projects/use-project-limited"
 import { EnvironmentSwitcher, LevelDot } from "@/components/projects/environment-switcher"
 import { ProjectBadge } from "@/components/projects/project-badge"
 import { EeProjectLinks } from "@/ee"
@@ -30,9 +31,7 @@ function ProjectLayout() {
   if (isPending) return <div className="console-page flex items-center gap-3 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading project…</div>
   if (error || !data) return <div className="console-page space-y-4"><h1>Unable to load project</h1><p className="text-muted-foreground">{error?.message}</p><Button onClick={() => refetch()}>Try again</Button></div>
   const project = toProject(data)
-  // What the caller may do to the project itself; an older API that does not
-  // say leaves everything offered.
-  const may = (a: "create" | "update") => !Array.isArray(data.can) || data.can.includes(a)
+  const may = (a: "create" | "update") => projectMay(data, a)
   const tabs = [
     { segment: "", label: "Overview", icon: Home, count: null },
     { segment: "map", label: "Map", icon: Network, count: null },

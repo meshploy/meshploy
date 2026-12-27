@@ -40,8 +40,8 @@ func (s *srv) registerReadToolsExtended(ms *mcpsdk.MCPServer) {
 	ms.AddTool(
 		mcp.NewTool("list_resource_permissions",
 			mcp.WithDescription("List all users who have explicit permissions on a resource."),
-			mcp.WithString("resource_type", mcp.Required(), mcp.Description("Resource type: project, service, stack, or job"),
-				mcp.Enum("project", "service", "stack", "job")),
+			mcp.WithString("resource_type", mcp.Required(), mcp.Description("Resource type: project (all its environments), production (that one alone, by the project's ID), service, stack, or job"),
+				mcp.Enum("project", "production", "service", "stack", "job")),
 			mcp.WithString("resource_id", mcp.Required(), mcp.Description("Resource ID")),
 		),
 		s.handleListResourcePermissions,

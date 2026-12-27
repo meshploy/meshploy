@@ -21,7 +21,7 @@ An agent hands out no lasting power: only a person makes someone admin (a person
 
 **What this agent can do**, on the agent's page, shows it in one table, from its role and its permissions: each action on each project, what it sees and changes in the workspace, and the actions that ask to confirm. Nothing changes until you **Save**.
 
-Tick an action on a project's row for all its environments, or open the project with its arrow to tick it on one level, service, database, stack or job. A project with levels opens on its environments first, each with an arrow of its own. It works as a member's page does, and the same access can be given from the resource's **Access** tab: see [Granting access](/concepts/users#grants).
+Tick an action on a project's row for all its environments, or open the project with its arrow to tick it on one level (production or another), service, database, stack or job. A project with levels opens on its environments first, each with an arrow of its own. It works as a member's page does, and the same access can be given from the resource's **Access** tab: see [Granting access](/concepts/users#grants).
 
 The **New key** dialog shows the same table for the role you pick, before the agent exists: a **member** starts with no project, an **admin** has them all.
 
@@ -37,7 +37,7 @@ An agent's key (its token) starts with `magt-` and is shown **once**, when it is
 
 ## Deploying from CI {#ci}
 
-A CI job uses the CLI with an agent's key; no AI is involved. Create a key for a **member** agent, grant the agent **view** and **deploy** on the project, which covers all its levels, production included, or on one level such as staging, or on the service alone with **Give access** on its **Access** tab, and save the key as a secret of the repository. With GitHub Actions, in `.github/workflows/deploy.yml`:
+A CI job uses the CLI with an agent's key; no AI is involved. Create a key for a **member** agent, grant the agent **view** and **deploy** on the project, which covers all its levels, production included, or on one level alone, production or staging, or on the service alone with **Give access** on its **Access** tab, and save the key as a secret of the repository. With GitHub Actions, in `.github/workflows/deploy.yml`:
 
 ```yaml
 on:

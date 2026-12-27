@@ -187,7 +187,12 @@ func (h *Handler) gitIntegrationAccess(ctx context.Context, orgIDStr, idStr stri
 		return orgID, id, huma.Error404NotFound("git integration not found")
 	}
 	if row.ProjectID != nil {
-		if h.svc.Permissions.CheckAccess(ctx, orgID, callerID, *row.ProjectID, db.ResourceProject, action, nil) != nil {
+		// Building from it is done in a level; changing it touches them all.
+		on := db.ResourceProject
+		if action == db.ActionView {
+			on = db.ResourceProduction
+		}
+		if h.svc.Permissions.CheckAccess(ctx, orgID, callerID, *row.ProjectID, on, action, row.ProjectID) != nil {
 			return orgID, id, huma.Error404NotFound("git integration not found")
 		}
 		return orgID, id, nil
@@ -232,7 +237,7 @@ func (h *Handler) registerGitIntegrationRoutes(api huma.API) {
 		// view it.
 		shown := rows[:0]
 		for _, r := range rows {
-			if r.ProjectID != nil && h.svc.Permissions.CheckAccess(ctx, orgID, callerID, *r.ProjectID, db.ResourceProject, db.ActionView, nil) != nil {
+			if r.ProjectID != nil && h.svc.Permissions.CheckAccess(ctx, orgID, callerID, *r.ProjectID, db.ResourceProduction, db.ActionView, r.ProjectID) != nil {
 				continue
 			}
 			if in.Project != "" && h.svc.GitIntegrations.UsableIn(ctx, orgID, r.ID, projectID) != nil {

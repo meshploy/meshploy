@@ -26,7 +26,7 @@ interface Props {
   orgId: string
   projectId: string
   /** A project's own tab, with projectId its parent when it is a level (else empty). */
-  resourceType: "project" | "service" | "stack" | "job"
+  resourceType: "project" | "production" | "service" | "stack" | "job"
   resourceId: string
   /** Its name, for the title of "Give access". */
   resourceName?: string
@@ -98,7 +98,7 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
 
   // Whether each member's own machines reach this on the mesh. Jobs have no
   // ports to reach; only admins change it.
-  const meshKind = resourceType === "job" || resourceType === "project" ? null : resourceType
+  const meshKind = resourceType === "service" || resourceType === "stack" ? resourceType : null
   const reachKey = ["mesh-reach", orgId, resourceType, resourceId]
   const { data: reachRows = [] } = useQuery({
     queryKey: reachKey,
@@ -121,7 +121,7 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
   const savedJSON = JSON.stringify(savedKeys)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => draft.sync(JSON.parse(savedJSON), rebaseKeys), [savedJSON])
-  useConfigSave("Access", draft, async () => {
+  useConfigSave(resourceType === "production" ? "Access to production only" : "Access", draft, async () => {
     const body = (action: string) => ({ resource_type: resourceType as ResourceType, resource_id: resourceId, action: action as ResourceAction })
     for (const k of draft.value.filter((k) => !savedKeys.includes(k))) {
       const [userId, action] = k.split("|")
@@ -161,7 +161,7 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
           {(resourceType !== "project" || projectId) && <Lock className="inline h-3 w-3 mr-0.5 mb-0.5" />}
           {resourceType === "project"
             ? projectId ? "Locked ones come from the project above. The others apply to this level and all in it." : "Applies to everything in this project and its levels."
-            : <>Locked ones come from the project. The others apply to this {resourceType} only.</>}
+            : <>Locked ones come from the project. The others apply to {resourceType === "production" ? "production" : `this ${resourceType}`} only.</>}
         </p>
         {isAdmin && (
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="size-3.5" />Give access</Button>
@@ -177,7 +177,7 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
       {userGrants.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 py-8 flex flex-col items-center gap-2 text-muted-foreground">
           <p className="text-xs">No one besides owners and admins.</p>
-          <p className="text-xs">Give access to a member or an agent to let them work on this {resourceType}.</p>
+          <p className="text-xs">Give access to a member or an agent to let them work on {resourceType === "production" ? "production alone" : `this ${resourceType}`}.</p>
         </div>
       ) : (
         <div className="console-record-list rounded-xl border border-border overflow-hidden divide-y divide-border/40">
@@ -306,7 +306,7 @@ function AddMemberDialog({ orgId, token, resourceType, resourceId, title, listed
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{resourceType === "project"
             ? "They get what you pick on everything in this project and its levels."
-            : `They get what you pick on this ${resourceType} alone, and nothing else in its project.`}</DialogDescription>
+            : `They get what you pick on ${resourceType === "production" ? "production" : `this ${resourceType}`} alone, and nothing else in its project.`}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">

@@ -180,7 +180,7 @@ func (h *Handler) ListOrgTCPRoutes(ctx context.Context, input *ListOrgTCPRoutesI
 }
 
 func (h *Handler) CreateTCPRoute(ctx context.Context, input *CreateTCPRouteInput) (*GetTCPRouteOutput, error) {
-	userID, orgID, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	userID, orgID, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +232,7 @@ func (h *Handler) CreateTCPRoute(ctx context.Context, input *CreateTCPRouteInput
 }
 
 func (h *Handler) GetTCPRoute(ctx context.Context, input *TCPRoutePathInput) (*GetTCPRouteOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +256,7 @@ func (h *Handler) PauseTCPRoute(ctx context.Context, input *TCPRoutePathInput) (
 }
 
 func (h *Handler) setTCPRoutePublished(ctx context.Context, input *TCPRoutePathInput, published bool) (*GetTCPRouteOutput, error) {
-	userID, orgID, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, "")
+	userID, orgID, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
 	if err != nil {
 		return nil, err
 	}
@@ -282,7 +282,7 @@ func (h *Handler) setTCPRoutePublished(ctx context.Context, input *TCPRoutePathI
 }
 
 func (h *Handler) UpdateTCPRoute(ctx context.Context, input *UpdateTCPRouteInput) (*GetTCPRouteOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +301,7 @@ func (h *Handler) UpdateTCPRoute(ctx context.Context, input *UpdateTCPRouteInput
 }
 
 func (h *Handler) DeleteTCPRoute(ctx context.Context, input *TCPRoutePathInput) (*struct{}, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionDelete, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionDelete)
 	if err != nil {
 		return nil, err
 	}

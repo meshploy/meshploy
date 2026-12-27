@@ -336,7 +336,7 @@ func (h *Handler) ListStacks(ctx context.Context, input *StackProjectPathInput) 
 }
 
 func (h *Handler) CreateStack(ctx context.Context, input *CreateStackInput) (*GetStackOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +368,7 @@ func (h *Handler) CreateStack(ctx context.Context, input *CreateStackInput) (*Ge
 }
 
 func (h *Handler) AddMeshployConfig(ctx context.Context, input *MeshployConfigInput) (*MeshployConfigOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView); err != nil {
 		return nil, err
 	}
 	spec, err := service.FillMeshployDefaults(input.Body.Spec)
@@ -525,7 +525,7 @@ type ApplyManifestInput struct {
 }
 
 func (h *Handler) ApplyManifest(ctx context.Context, input *ApplyManifestInput) (*ApplyResultOutput, error) {
-	userID, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	userID, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}

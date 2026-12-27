@@ -244,8 +244,9 @@ Meshploy is the OAuth authorization server for its own `/mcp`, so a client that 
 |---|---|---|---|
 | GET | `/orgs/{orgId}/jobs/{resourceId}/permissions` | ✓ | List permissions on a job |
 | GET | `/orgs/{orgId}/members/{userId}/permissions` | ✓ | List all permission grants for a member |
-| POST | `/orgs/{orgId}/members/{userId}/permissions` | ✓ | Grant a permission to a member. 404 for a resource of another organisation. To an agent: a person only |
+| POST | `/orgs/{orgId}/members/{userId}/permissions` | ✓ | Grant a permission to a member. `resource_type` `project` covers all its levels; `production`, with the project's ID, that level alone and not the project itself. 404 for a resource of another organisation. To an agent: a person only |
 | DELETE | `/orgs/{orgId}/members/{userId}/permissions` | ✓ | Revoke a permission from a member |
+| GET | `/orgs/{orgId}/productions/{resourceId}/permissions` | ✓ | List permissions on a project's production alone |
 | GET | `/orgs/{orgId}/projects/{resourceId}/permissions` | ✓ | List permissions on a project |
 | GET | `/orgs/{orgId}/services/{resourceId}/permissions` | ✓ | List permissions on a service |
 | GET | `/orgs/{orgId}/stacks/{resourceId}/permissions` | ✓ | List permissions on a stack |

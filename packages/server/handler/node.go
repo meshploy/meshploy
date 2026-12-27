@@ -1230,7 +1230,7 @@ type CreateProjectJoinTokenInput struct {
 // in the project is asked, not admin: the computer is the caller's, joins the
 // network only, and reaches what they may already use.
 func (h *Handler) CreateProjectJoinToken(ctx context.Context, input *CreateProjectJoinTokenInput) (*CreateProvisioningTokenOutput, error) {
-	userID, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionDeploy, "")
+	userID, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionDeploy)
 	if err != nil {
 		return nil, err
 	}

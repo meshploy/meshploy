@@ -29,7 +29,7 @@ type ListPermissionsOutput struct {
 }
 
 type PermissionBody struct {
-	ResourceType db.ResourceType   `json:"resource_type" enum:"project,service,stack,job,route"`
+	ResourceType db.ResourceType   `json:"resource_type" enum:"project,production,service,stack,job,route"`
 	ResourceID   string            `json:"resource_id"`
 	Action       db.ResourceAction `json:"action" enum:"view,deploy,create,update,delete"`
 }
@@ -101,6 +101,17 @@ func (h *Handler) registerPermissionRoutes(api huma.API) {
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, func(ctx context.Context, input *ResourcePermissionsPathInput) (*ListResourcePermissionsOutput, error) {
 		return h.listResourcePermissions(ctx, input, db.ResourceProject)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-production-permissions",
+		Method:      "GET",
+		Path:        "/api/v1/orgs/{orgId}/productions/{resourceId}/permissions",
+		Summary:     "List permissions on a project's production alone",
+		Tags:        []string{"Permissions"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, func(ctx context.Context, input *ResourcePermissionsPathInput) (*ListResourcePermissionsOutput, error) {
+		return h.listResourcePermissions(ctx, input, db.ResourceProduction)
 	})
 
 	huma.Register(api, huma.Operation{

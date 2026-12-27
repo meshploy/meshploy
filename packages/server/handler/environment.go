@@ -142,14 +142,16 @@ func (h *Handler) ListEnvironments(ctx context.Context, input *ProjectPathInput)
 	if err != nil {
 		return nil, notFound(err)
 	}
-	if refused != nil || r.limited() {
+	visible, isAdmin, err := h.svc.Permissions.VisibleProjectIDs(ctx, r.orgID, r.userID)
+	if err != nil {
+		return nil, err
+	}
+	// Read from production, which may be all they were given.
+	fromProduction := len(levels) > 0 && levels[0].ProjectID == r.projectID
+	if !isAdmin && (refused != nil || r.limited() || fromProduction) {
 		// Only the levels they may open, each of which they were granted
 		// something in or the whole of. Given a level and nothing of its
 		// project, they read it without production: how the CLI finds it.
-		visible, _, err := h.svc.Permissions.VisibleProjectIDs(ctx, r.orgID, r.userID)
-		if err != nil {
-			return nil, err
-		}
 		mine := levels[:0]
 		for _, l := range levels {
 			if visible[l.ProjectID] && (refused == nil || !l.Production) {

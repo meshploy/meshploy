@@ -27,7 +27,7 @@ func (r projectReader) limited() bool { return r.inner != nil }
 // other caller is refused as checkAccess refuses them, with the ids still
 // filled in: ListEnvironments reads them after a refusal.
 func (h *Handler) readProject(ctx context.Context, orgIDStr, projectIDStr string) (projectReader, error) {
-	userID, orgID, projectID, _, err := h.checkAccess(ctx, orgIDStr, projectIDStr, db.ResourceProject, db.ActionView, "")
+	userID, orgID, projectID, _, err := h.checkInside(ctx, orgIDStr, projectIDStr, db.ActionView)
 	r := projectReader{userID: userID, orgID: orgID, projectID: projectID}
 	if err == nil {
 		return r, nil
@@ -84,13 +84,20 @@ func (h *Handler) checkAccess(
 		}
 		parentID = &pid
 		projectCheckID = parentID
-	} else if rt == db.ResourceProject {
+	} else if rt == db.ResourceProject || rt == db.ResourceProduction {
 		projectCheckID = &resourceID
 	}
 	if accessErr := h.svc.Permissions.CheckAccess(ctx, orgID, userID, resourceID, rt, action, projectCheckID); accessErr != nil {
 		err = refusal(accessErr, huma.Error403Forbidden, "access denied")
 	}
 	return
+}
+
+// checkInside is checkAccess for what is in one level: its services, volumes
+// or variable groups. A grant on production alone opens it there, where
+// ResourceProject asks for the project itself, all its levels included.
+func (h *Handler) checkInside(ctx context.Context, orgIDStr, projectIDStr string, action db.ResourceAction) (userID, orgID, projectID uuid.UUID, parentID *uuid.UUID, err error) {
+	return h.checkAccess(ctx, orgIDStr, projectIDStr, db.ResourceProduction, action, "")
 }
 
 // checkOrgAdminAccess authenticates the caller and enforces admin/owner role

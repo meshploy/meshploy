@@ -180,7 +180,7 @@ type ConfigFileGetOutput struct {
 }
 
 func (h *Handler) GetConfigFile(ctx context.Context, input *ConfigFileGetInput) (*ConfigFileGetOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +243,7 @@ type ConfigFileOutput struct {
 }
 
 func (h *Handler) CreateConfigFile(ctx context.Context, input *CreateConfigFileInput) (*ConfigFileOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}
@@ -266,7 +266,7 @@ type UpdateConfigFileInput struct {
 }
 
 func (h *Handler) UpdateConfigFile(ctx context.Context, input *UpdateConfigFileInput) (*ConfigFileOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate); err != nil {
 		return nil, err
 	}
 	fileID, err := parseUUID(input.FileID)
@@ -297,7 +297,7 @@ type ConfigFileMessageOutput struct {
 }
 
 func (h *Handler) DeleteConfigFile(ctx context.Context, input *ConfigFileIDInput) (*ConfigFileMessageOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionDelete, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionDelete); err != nil {
 		return nil, err
 	}
 	fileID, err := parseUUID(input.FileID)
@@ -320,7 +320,7 @@ type ConfigFileAttachInput struct {
 }
 
 func (h *Handler) AttachConfigFile(ctx context.Context, input *ConfigFileAttachInput) (*ConfigFileMessageOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate); err != nil {
 		return nil, err
 	}
 	fileID, err := parseUUID(input.FileID)
@@ -340,7 +340,7 @@ func (h *Handler) AttachConfigFile(ctx context.Context, input *ConfigFileAttachI
 }
 
 func (h *Handler) DetachConfigFile(ctx context.Context, input *ConfigFileAttachInput) (*ConfigFileMessageOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate); err != nil {
 		return nil, err
 	}
 	fileID, err := parseUUID(input.FileID)

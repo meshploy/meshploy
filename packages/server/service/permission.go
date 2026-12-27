@@ -228,7 +228,7 @@ func (s *PermissionService) granted(ctx context.Context, role db.MemberRole, org
 	}
 
 	// Direct resource grant
-	if ok, err := s.hasGrant(ctx, orgID, userID, resourceType, resourceID, action); err != nil {
+	if ok, err := s.hasGrant(ctx, orgID, userID, resourceID, action, resourceType); err != nil {
 		return err
 	} else if ok {
 		return nil
@@ -236,7 +236,12 @@ func (s *PermissionService) granted(ctx context.Context, role db.MemberRole, org
 
 	// Project-level fallback grant
 	if parentProjectID != nil {
-		if ok, err := s.hasGrant(ctx, orgID, userID, db.ResourceProject, *parentProjectID, action); err != nil {
+		covering := []db.ResourceType{db.ResourceProject}
+		if resourceType != db.ResourceProject {
+			// Production alone opens what is in it, never the project itself.
+			covering = append(covering, db.ResourceProduction)
+		}
+		if ok, err := s.hasGrant(ctx, orgID, userID, *parentProjectID, action, covering...); err != nil {
 			return err
 		} else if ok {
 			return nil
@@ -246,7 +251,7 @@ func (s *PermissionService) granted(ctx context.Context, role db.MemberRole, org
 		var level db.Project
 		if err := s.db.WithContext(ctx).Select("parent_project_id").
 			First(&level, "id = ?", *parentProjectID).Error; err == nil && level.ParentProjectID != nil {
-			if ok, err := s.hasGrant(ctx, orgID, userID, db.ResourceProject, *level.ParentProjectID, action); err != nil {
+			if ok, err := s.hasGrant(ctx, orgID, userID, *level.ParentProjectID, action, db.ResourceProject); err != nil {
 				return err
 			} else if ok {
 				return nil
@@ -333,7 +338,7 @@ func (s *PermissionService) IsAdminOrOwner(ctx context.Context, orgID, userID uu
 }
 
 // VisibleProjectIDs returns the set of project IDs a member can see.
-// Includes projects with a direct project grant AND projects that are parent
+// Includes projects with a grant on them or on their production alone AND projects that are parent
 // of any service/stack/job the user has a grant on.
 // Returns (nil, true, nil) for admins/owners - caller should skip filtering.
 func (s *PermissionService) VisibleProjectIDs(ctx context.Context, orgID, userID uuid.UUID) (map[uuid.UUID]bool, bool, error) {
@@ -347,7 +352,7 @@ func (s *PermissionService) VisibleProjectIDs(ctx context.Context, orgID, userID
 	var ids []uuid.UUID
 	err = s.db.WithContext(ctx).Raw(`
 		SELECT resource_id FROM resource_permissions
-		WHERE organization_id = ? AND user_id = ? AND resource_type = 'project'
+		WHERE organization_id = ? AND user_id = ? AND resource_type IN ('project', 'production')
 		UNION
 		SELECT s.project_id FROM resource_permissions rp
 		JOIN services s ON s.id = rp.resource_id
@@ -404,11 +409,12 @@ func (s *PermissionService) VisibleProjectIDs(ctx context.Context, orgID, userID
 	return result, false, nil
 }
 
-func (s *PermissionService) hasGrant(ctx context.Context, orgID, userID uuid.UUID, resourceType db.ResourceType, resourceID uuid.UUID, action db.ResourceAction) (bool, error) {
+// hasGrant is whether userID holds action on resourceID as any of resourceTypes.
+func (s *PermissionService) hasGrant(ctx context.Context, orgID, userID, resourceID uuid.UUID, action db.ResourceAction, resourceTypes ...db.ResourceType) (bool, error) {
 	var perm db.ResourcePermission
 	err := s.db.WithContext(ctx).
-		Where("organization_id = ? AND user_id = ? AND resource_type = ? AND resource_id = ? AND action = ?",
-			orgID, userID, resourceType, resourceID, action).
+		Where("organization_id = ? AND user_id = ? AND resource_type IN ? AND resource_id = ? AND action = ?",
+			orgID, userID, resourceTypes, resourceID, action).
 		First(&perm).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return false, nil

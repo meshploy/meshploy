@@ -47,6 +47,9 @@ type ProjectWithCounts struct {
 	// Can is what the caller may do to the project itself, on a single
 	// project's read, so its pages offer only what will be allowed.
 	Can []db.ResourceAction `json:"can"`
+	// CanInside is what they may do to what is in this level: more than Can
+	// for someone granted production alone.
+	CanInside []db.ResourceAction `json:"can_inside"`
 }
 
 // LevelSummary names one environment level of a project.
@@ -426,8 +429,10 @@ func (s *ProjectService) Delete(ctx context.Context, projectID uuid.UUID) error 
 		}
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := forgetResourceGrants(ctx, tx, db.ResourceProject, projectID); err != nil {
-			return err
+		for _, rt := range []db.ResourceType{db.ResourceProject, db.ResourceProduction} {
+			if err := forgetResourceGrants(ctx, tx, rt, projectID); err != nil {
+				return err
+			}
 		}
 		// Computers joined to the project stay their owners', and become
 		// machines of the organisation's like any other.

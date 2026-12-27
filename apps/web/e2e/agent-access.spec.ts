@@ -310,7 +310,8 @@ test("the table says a project's row covers all its environments, and a level's 
   await expect(can.getByRole("row", { name: /Experiments/ }).getByText("all environments")).toHaveCount(0)
   await can.getByRole("button", { name: "Show what is inside Demo Project" }).click()
   await expect(can.getByRole("row", { name: /what is in staging of Demo Project/ }).getByText("this level only")).toBeVisible()
-  await expect(page.getByText("A project's row covers all its environments. To give one level only, tick that level.")).toBeVisible()
+  await expect(can.getByRole("row", { name: /what is in production of Demo Project/ }).getByText("this level only")).toBeVisible()
+  await expect(page.getByText("A project's row covers all its environments. To give one level only, production or another, tick that level.")).toBeVisible()
 })
 
 test("ticking a project replaces what was ticked inside it for that action", async ({ page }) => {
@@ -353,4 +354,76 @@ test("access given while a change waits for Save is kept by the Save", async ({ 
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
   expect(sent.filter((s) => s.method === "DELETE")).toEqual([])
   await expect(page.getByRole("button", { name: /^Revoke view from ravi$/ })).toBeVisible()
+})
+
+const DEMO = "00000000-0000-0000-0000-000000000003"
+
+test("production is given alone, and what is ticked wider or narrower follows", async ({ page }) => {
+  await loginAsDemo(page)
+  await goto(page, `/agents/${AGENT}`)
+  const can = page.getByRole("table", { name: "What this agent can do" })
+  await can.getByRole("button", { name: "Show what is inside Demo Project" }).click()
+  await can.getByRole("button", { name: "Show what is in production of Demo Project" }).click()
+  const production = can.getByRole("row", { name: /what is in production of Demo Project/ })
+  await expect(production.getByRole("img", { name: "allowed, from the project" })).toBeVisible()
+
+  // On production: what is in it follows, staging does not.
+  await can.getByRole("button", { name: "Grant update on web" }).click()
+  await can.getByRole("button", { name: "Grant update on production of Demo Project" }).click()
+  await expect(can.getByRole("row", { name: /service web/ }).getByRole("img", { name: "allowed, from production" })).toBeVisible()
+  await expect(can.getByRole("button", { name: "Grant update on staging" })).toBeVisible()
+  await expect(can.getByRole("row", { name: /Demo Project demo/ }).getByRole("img", { name: /granted on some of it: production/ })).toBeVisible()
+
+  const sent = sentGrants(page)
+  await page.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
+  expect(sent).toEqual([{ method: "POST", body: { resource_type: "production", resource_id: DEMO, action: "update" } }])
+
+  // On the whole project, production's own gives way.
+  sent.length = 0
+  await can.getByRole("button", { name: "Grant update on Demo Project" }).click()
+  await page.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
+  expect(sent).toEqual([
+    { method: "POST", body: { resource_type: "project", resource_id: DEMO, action: "update" } },
+    { method: "DELETE", body: { resource_type: "production", resource_id: DEMO, action: "update" } },
+  ])
+})
+
+test("a project's Access tab gives production alone, apart from all environments", async ({ page }) => {
+  await loginAsDemo(page)
+  await goto(page, `/projects/${DEMO}/access`)
+  const production = page.getByRole("region", { name: "Production only" })
+  await production.getByRole("button", { name: "Give access" }).click()
+  const dialog = page.getByRole("dialog", { name: "Give access to production of Demo Project" })
+  await expect(dialog.getByText("They get what you pick on production alone")).toBeVisible()
+  await dialog.getByRole("combobox", { name: "Member or agent" }).click()
+  await page.getByRole("option", { name: "ravi" }).click()
+  const sent = sentGrants(page)
+  await dialog.getByRole("button", { name: "Add", exact: true }).click()
+  await expect(production.getByRole("link", { name: "ravi" })).toBeVisible()
+  await expect(page.getByRole("region", { name: "All environments" }).getByRole("link", { name: "ravi" })).toHaveCount(0)
+  expect(sent).toEqual([{ method: "POST", body: { resource_type: "production", resource_id: DEMO, action: "view" } }])
+
+  // A project with no level is its production: nothing to tell apart.
+  await goto(page, "/projects/00000000-0000-0000-0000-000000000040/access")
+  await expect(page.getByRole("button", { name: "Give access" })).toHaveCount(1)
+})
+
+test("given production alone, you add to it but are not offered the project's own actions", async ({ page }) => {
+  await page.addInitScript((id) => {
+    const real = window.fetch
+    window.fetch = async (input, init) => {
+      const res = await real(input, init)
+      if (!String(input instanceof Request ? input.url : input).endsWith(`/projects/${id}`)) return res
+      return Response.json({ ...(await res.json()), can: [], can_inside: ["view", "create", "update"] })
+    }
+  }, DEMO)
+  await loginAsDemo(page)
+  await goto(page, `/projects/${DEMO}/services`)
+  await expect(page.getByRole("link", { name: "New resource" }).first()).toBeVisible()
+  await expect(page.getByRole("complementary", { name: "Project navigation" }).getByRole("link", { name: "Settings", exact: true })).toHaveCount(0)
+  await page.getByRole("button", { name: /^Environment: / }).first().click()
+  await expect(page.getByRole("menuitem", { name: "staging" })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: "New level" })).toHaveCount(0)
 })

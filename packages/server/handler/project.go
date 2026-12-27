@@ -210,7 +210,7 @@ func (h *Handler) ListProjects(ctx context.Context, input *ListProjectsInput) (*
 			}
 			// Seen for what was granted inside it, not the project: its card
 			// says so, and counts what this member may open.
-			if h.svc.Permissions.CheckAccess(ctx, orgID, callerID, p.ID, db.ResourceProject, db.ActionView, &p.ID) != nil {
+			if h.svc.Permissions.CheckAccess(ctx, orgID, callerID, p.ID, db.ResourceProduction, db.ActionView, &p.ID) != nil {
 				inner, err := h.svc.Permissions.GrantsInProject(ctx, orgID, callerID, p.ID)
 				if err != nil {
 					return nil, err
@@ -220,8 +220,8 @@ func (h *Handler) ListProjects(ctx context.Context, input *ListProjectsInput) (*
 					return nil, err
 				}
 				p.ProjectCounts, p.Stats, p.Limited = mine.ProjectCounts, nil, true
-				p.Levels = slices.DeleteFunc(p.Levels, func(l svc.LevelSummary) bool { return !visibleIDs[l.ProjectID] })
 			}
+			p.Levels = slices.DeleteFunc(p.Levels, func(l svc.LevelSummary) bool { return !visibleIDs[l.ProjectID] })
 			filtered = append(filtered, p)
 		}
 		projects = filtered
@@ -255,19 +255,20 @@ func (h *Handler) GetProject(ctx context.Context, input *ProjectPathInput) (*Get
 		return nil, err
 	}
 	can := h.svc.Permissions.Actions(ctx, r.orgID, r.userID, r.projectID, db.ResourceProject, &r.projectID)
+	inside := h.svc.Permissions.Actions(ctx, r.orgID, r.userID, r.projectID, db.ResourceProduction, &r.projectID)
 	if r.limited() {
 		project, err := h.svc.Projects.LimitedView(ctx, r.projectID, *r.inner)
 		if err != nil {
 			return nil, notFound(err)
 		}
-		project.Can = can
+		project.Can, project.CanInside = can, inside
 		return &GetProjectOutput{Body: project}, nil
 	}
 	project, err := h.svc.Projects.GetWithCounts(ctx, r.projectID)
 	if err != nil {
 		return nil, notFound(err)
 	}
-	project.Can = can
+	project.Can, project.CanInside = can, inside
 	return &GetProjectOutput{Body: project}, nil
 }
 
@@ -322,7 +323,7 @@ func (h *Handler) SetProjectSharePublicly(ctx context.Context, input *SetProject
 }
 
 func (h *Handler) GetProjectSandbox(ctx context.Context, input *ProjectPathInput) (*ProjectSandboxOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +406,7 @@ func (h *Handler) publishProjectNames(ctx context.Context, orgID, by uuid.UUID) 
 }
 
 func (h *Handler) ClearBuildCache(ctx context.Context, input *ProjectPathInput) (*struct{}, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
 	if err != nil {
 		return nil, err
 	}

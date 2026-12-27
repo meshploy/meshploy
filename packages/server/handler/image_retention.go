@@ -46,7 +46,7 @@ func (h *Handler) registerImageRetention(api huma.API) {
 }
 
 func (h *Handler) ListKeepingEveryImage(ctx context.Context, input *ProjectPathInput) (*ImageRetentionOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func (h *Handler) ListKeepingEveryImage(ctx context.Context, input *ProjectPathI
 }
 
 func (h *Handler) KeepLastImages(ctx context.Context, input *ProjectPathInput) (*ImageRetentionOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
 	if err != nil {
 		return nil, err
 	}

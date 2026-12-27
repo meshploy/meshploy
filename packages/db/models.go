@@ -342,6 +342,11 @@ const (
 	ResourceStack   ResourceType = "stack"
 	ResourceJob     ResourceType = "job"
 	ResourceRoute   ResourceType = "route"
+	// ResourceProduction is what is in a project's production level, apart from
+	// the project and its other levels. Production being the project's own row,
+	// a grant on ResourceProject cannot say it. A version without it ignores
+	// such a grant.
+	ResourceProduction ResourceType = "production"
 )
 
 type ResourceAction string

@@ -42,6 +42,7 @@ var sweepExceptions = map[string]string{
 	"POST " + sweepOrg + "/members/{userId}/permissions B:field.resource_id":    "an organization route: a grant on any project of the organization",
 	"PUT " + sweepOrg + "/mesh/reach B:field.resource_id":                       "an organization route: reach on any project of the organization",
 	"GET " + sweepOrg + "/projects/{resourceId}/permissions B:resourceId":       "an organization route: the grants on any project of the organization",
+	"GET " + sweepOrg + "/productions/{resourceId}/permissions B:resourceId":    "an organization route: the grants on any project's production of the organization",
 	"GET " + sweepOrg + "/services/{resourceId}/permissions":                    "an organization route, read within the organization: empty for an id from elsewhere",
 	"GET " + sweepOrg + "/stacks/{resourceId}/permissions":                      "an organization route, read within the organization: empty for an id from elsewhere",
 	"GET " + sweepOrg + "/jobs/{resourceId}/permissions":                        "an organization route, read within the organization: empty for an id from elsewhere",
@@ -227,7 +228,7 @@ func seedProject(t *testing.T, tx *gorm.DB, org idSet, tag string) idSet {
 	mk(&project)
 	level := db.Project{OrganizationID: orgID, Name: tag, Slug: tag + "-staging", ParentProjectID: &project.ID, EnvLevel: 1, EnvName: "staging"}
 	mk(&level)
-	set.put(project.ID, "projects", "resource_id", "relative_to")
+	set.put(project.ID, "projects", "productions", "resource_id", "relative_to")
 	set.put(level.ID, "level_id")
 
 	stack := db.Stack{ProjectID: project.ID, Name: "stack", Spec: "services: {}", Status: db.StackIdle}
