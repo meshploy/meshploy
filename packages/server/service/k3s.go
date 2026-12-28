@@ -57,10 +57,7 @@ func (s *SystemService) GetK3s(ctx context.Context, userID uuid.UUID, requestID 
 	}
 	out.Live = out.Run.Live(time.Now())
 	if !owner {
-		if out.Run != nil {
-			out.Run.Log, out.Run.Error = nil, ""
-		}
-		return out, nil
+		return out.forMembers(), nil
 	}
 	pending, err := hostagent.PendingRequests(host)
 	if err != nil {
@@ -73,6 +70,19 @@ func (s *SystemService) GetK3s(ctx context.Context, userID uuid.UUID, requestID 
 		out.Request, err = hostagent.ReadRequestStatus(host, requestID)
 	}
 	return out, err
+}
+
+// forMembers keeps what anyone may know: the releases and how the upgrade
+// goes, not the machines' names nor what failed.
+func (st K3sStatus) forMembers() K3sStatus {
+	if r := st.Report; r != nil {
+		st.Report = &hostagent.K3sReport{CheckedAt: r.CheckedAt, Current: r.Current, Next: r.Next, Patch: r.Patch}
+	}
+	if r := st.Run; r != nil {
+		st.Run = &hostagent.K3sRun{ID: r.ID, State: r.State, From: r.From, To: r.To,
+			StartedAt: r.StartedAt, HeartbeatAt: r.HeartbeatAt, FinishedAt: r.FinishedAt, RolledBack: r.RolledBack}
+	}
+	return st
 }
 
 // RequestK3sUpgrade asks for the next validated release. The server's owner

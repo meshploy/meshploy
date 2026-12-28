@@ -63,3 +63,16 @@ func TestK3sOver(t *testing.T) {
 	assert.False(t, k3sOver(done, done), "told once")
 	assert.True(t, k3sOver(done, late))
 }
+
+func TestK3sForMembersNamesNoMachine(t *testing.T) {
+	st := K3sStatus{
+		Report: &hostagent.K3sReport{Current: "v1.37.3+k3s1", Next: "v1.37.4+k3s1", Error: "secret-box", Reboot: []string{"secret-box"}, Behind: []string{"secret-box"}},
+		Run: &hostagent.K3sRun{State: "failed", Step: "Updating secret-box", RequestedBy: "secret-box", Error: "secret-box", Log: []string{"secret-box"},
+			Moved: []string{"secret-box"}, Skipped: []string{"secret-box"}, Reboot: map[string]string{"secret-box": "x"}},
+	}
+	b, err := json.Marshal(st.forMembers())
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), "secret-box")
+	assert.Contains(t, string(b), "v1.37.4+k3s1")
+	assert.Contains(t, string(b), "failed")
+}
