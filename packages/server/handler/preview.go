@@ -18,6 +18,9 @@ type PreviewSettingsBody struct {
 	Enabled  bool                `json:"enabled"`
 	Settings *db.PreviewSettings `json:"settings,omitempty"`
 	Repos    []string            `json:"repos" doc:"The repositories whose pull requests are previewed, or would be: those a service here is built from through a GitHub App, GitLab or Gitea"`
+	// ProductionServices are named whoever may not open them: what matters is
+	// that a preview calls them.
+	ProductionServices []string `json:"production_services" doc:"Services in production, databases aside, that previews call: they have no copy in the preview or the levels it borrows from, or their address is typed into a variable or config file"`
 }
 
 func (h *Handler) previewSettingsOutput(ctx context.Context, projectID uuid.UUID, set *db.PreviewSettings) (*PreviewSettingsOutput, error) {
@@ -25,7 +28,11 @@ func (h *Handler) previewSettingsOutput(ctx context.Context, projectID uuid.UUID
 	if err != nil {
 		return nil, previewError(err)
 	}
-	return &PreviewSettingsOutput{Body: PreviewSettingsBody{Enabled: set != nil, Settings: set, Repos: repos}}, nil
+	production, err := h.svc.Previews.ProductionServices(ctx, projectID)
+	if err != nil {
+		return nil, previewError(err)
+	}
+	return &PreviewSettingsOutput{Body: PreviewSettingsBody{Enabled: set != nil, Settings: set, Repos: repos, ProductionServices: production}}, nil
 }
 
 type PreviewSettingsOutput struct {

@@ -1929,7 +1929,7 @@ function previewHandlers() {
   }
   const state = (id: unknown) => {
     const settings = db["preview-settings"].find((s) => s.project_id === id)
-    return { enabled: !!settings, settings, repos: id === stagingRootId ? ["acme/shop"] : [] }
+    return { enabled: !!settings, settings, repos: id === stagingRootId ? ["acme/shop"] : [], production_services: id === stagingRootId ? ["mailer"] : [] }
   }
   return [
     http.get(`${P}/preview-settings`, ({ params }) => (root(params.projectId) ? json(state(params.projectId)) : missing())),

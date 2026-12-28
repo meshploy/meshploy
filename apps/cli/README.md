@@ -367,7 +367,7 @@ Runs each open pull request in a temporary copy of the project. An owner or admi
 
 | Command | Description |
 |---|---|
-| `preview list` | The open pull requests, how each preview is doing, and its address |
+| `preview list` | The open pull requests, how each preview is doing, its address, and which of production's services previews call |
 | `preview on` | Turn previews on, copying the project's lowest level, or change them: `--level`, `--max` (5), `--idle-days` (7), `--comments=false`, `--production-databases`. A setting not named stays as it is |
 | `preview off` | Turn previews off and delete the ones there are |
 | `preview check` | Look at the pull requests now, rather than in a few minutes |

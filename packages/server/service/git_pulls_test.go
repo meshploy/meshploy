@@ -175,3 +175,31 @@ func TestGiteaRepositoriesAndBranchesAreAllListed(t *testing.T) {
 		t.Fatalf("%v %v", err, names)
 	}
 }
+
+// A list of changed files is all of them or none: after a force push, or with
+// a merge, what the provider names leaves some out.
+func TestChangedFilesAreAllOrNone(t *testing.T) {
+	file := `{"parents":[{}],"files":[{"filename":"web/a.ts"}]}`
+	lab := "/projects/acme%2Fshop/repository/compare"
+	tea, back := "/repos/acme/shop/compare/aa...bb", "/repos/acme/shop/compare/bb...aa"
+	for name, c := range map[string]struct {
+		provider string
+		pages    map[string][]string
+		want     string
+	}{
+		"gitlab, a moved file": {"gitlab", map[string][]string{lab: {`{"diffs":[{"new_path":"web/b","old_path":"api/b"}]}`}}, "web/b api/b"},
+		"gitlab, cut short":    {"gitlab", map[string][]string{lab: {`{"compare_timeout":true,"diffs":[{"new_path":"web/b"}]}`}}, ""},
+		"gitea":                {"gitea", map[string][]string{back: {`{"total_commits":0}`}, tea: {`{"total_commits":2,"commits":[` + file + "," + file + `]}`}}, "web/a.ts web/a.ts"},
+		"gitea, force pushed":  {"gitea", map[string][]string{back: {`{"total_commits":1,"commits":[` + file + `]}`}, tea: {`{"total_commits":1,"commits":[` + file + `]}`}}, ""},
+		"gitea, a merge":       {"gitea", map[string][]string{back: {`{}`}, tea: {`{"total_commits":1,"commits":[{"parents":[{},{}],"files":[{"filename":"web/a.ts"}]}]}`}}, ""},
+		"gitea, cut short":     {"gitea", map[string][]string{back: {`{}`}, tea: {`{"total_commits":60,"commits":[` + file + `]}`}}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &forge{pages: c.pages}
+			got, err := (&GitIntegrationService{}).changedFiles(context.Background(), f.serve(t, c.provider), "acme/shop", "aa", "bb")
+			if err != nil || strings.Join(got, " ") != c.want {
+				t.Fatalf("%q, %v", got, err)
+			}
+		})
+	}
+}

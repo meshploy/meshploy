@@ -56,11 +56,12 @@ var previewListCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return writePreviews(os.Stdout, p, state.Settings, previews)
+		return writePreviews(os.Stdout, p, state, previews)
 	},
 }
 
-func writePreviews(out io.Writer, p *client.Project, set *client.PreviewSettings, previews []client.Preview) error {
+func writePreviews(out io.Writer, p *client.Project, state *client.ProjectPreviews, previews []client.Preview) error {
+	set := state.Settings
 	if len(previews) == 0 {
 		// After a check that failed, none here says nothing of how many there are.
 		switch {
@@ -99,7 +100,15 @@ func writePreviews(out io.Writer, p *client.Project, set *client.PreviewSettings
 	if set.CommentsRefused != "" && !set.CommentsOff {
 		fmt.Fprintf(out, "\n%s is not allowed to comment on the pull requests. The project's settings in the console say what it needs.\n", oneLine(set.CommentsRefused, 80))
 	}
+	warnProductionServices(out, state.ProductionServices)
 	return nil
+}
+
+// warnProductionServices says which of production's services previews call.
+func warnProductionServices(out io.Writer, names []string) {
+	if len(names) > 0 {
+		fmt.Fprintf(out, "\nPreviews call these services in production, which use its real data: %s\n", strings.Join(names, ", "))
+	}
 }
 
 // oneLine is text someone else wrote, such as a pull request's title, made safe
@@ -188,6 +197,7 @@ Run again with a flag to change that setting; the others stay as they are.`,
 		}
 		if before != nil {
 			fmt.Printf("✔  Preview settings of %s saved.\n", p.Name)
+			warnProductionServices(os.Stdout, after.ProductionServices)
 			return nil
 		}
 		fmt.Printf("✔  Previews are on for %s.\n", p.Name)
@@ -196,6 +206,7 @@ Run again with a flag to change that setting; the others stay as they are.`,
 		} else {
 			fmt.Printf("Reading the pull requests of %s. See them with: meshploy preview list\n", strings.Join(after.Repos, ", "))
 		}
+		warnProductionServices(os.Stdout, after.ProductionServices)
 		return nil
 	},
 }

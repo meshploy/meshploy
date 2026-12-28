@@ -59,7 +59,7 @@ func TestPreviewListSaysWhereEachStands(t *testing.T) {
 	checked := time.Now()
 	print := func(set client.PreviewSettings, previews ...client.Preview) string {
 		var out strings.Builder
-		if err := writePreviews(&out, &client.Project{Slug: "shop"}, &set, previews); err != nil {
+		if err := writePreviews(&out, &client.Project{Slug: "shop"}, &client.ProjectPreviews{Settings: &set, ProductionServices: []string{"mailer"}}, previews); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()
@@ -74,7 +74,7 @@ func TestPreviewListSaysWhereEachStands(t *testing.T) {
 	}
 	got := print(client.PreviewSettings{CheckedAt: &checked, LastError: "401", CommentsRefused: "acme-app"},
 		client.Preview{Repo: "acme/shop", Number: 13, Title: "a\x1b[2J\nb", Status: "failed", Error: "no room"})
-	for _, w := range []string{"acme/shop#13: no room", "failed: 401", "acme-app is not allowed to comment", "a [2J b"} {
+	for _, w := range []string{"acme/shop#13: no room", "failed: 401", "acme-app is not allowed to comment", "in production, which use its real data: mailer", "a [2J b"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("no %q in\n%s", w, got)
 		}

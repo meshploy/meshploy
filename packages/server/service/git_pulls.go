@@ -179,6 +179,105 @@ func (s *GitIntegrationService) openGiteaPulls(ctx context.Context, gi *db.GitIn
 	}
 }
 
+// ─── What a push changed ──────────────────────────────────────────────────────
+
+// mostChangedFiles is how many files a provider may list before the list is
+// taken for cut short. GitHub names 300 and no more.
+const mostChangedFiles = 300
+
+// changedFiles are the files that differ between two commits of a branch, with
+// the old name of one that moved. None when the provider does not say all of
+// them, as after a force push, which leaves from off the branch.
+func (s *GitIntegrationService) changedFiles(ctx context.Context, gi *db.GitIntegration, repo, from, to string) ([]string, error) {
+	var out []string
+	add := func(names ...string) {
+		for _, n := range names {
+			if n != "" {
+				out = append(out, n)
+			}
+		}
+	}
+	switch gi.Provider {
+	case "github":
+		token, err := getInstallationToken(gi.GHAppID, string(gi.GHPrivateKey), string(gi.InstallationID))
+		if err != nil {
+			return nil, err
+		}
+		var got struct {
+			Status string `json:"status"`
+			Files  []struct {
+				Name string `json:"filename"`
+				Old  string `json:"previous_filename"`
+			} `json:"files"`
+		}
+		// per_page counts commits, and the files come with the first of them.
+		if err := gitHubCall(ctx, token, http.MethodGet, fmt.Sprintf("/repos/%s/compare/%s...%s?per_page=1", repo, from, to), nil, &got); err != nil {
+			return nil, err
+		}
+		if got.Status != "ahead" || len(got.Files) >= mostChangedFiles {
+			return nil, nil
+		}
+		for _, f := range got.Files {
+			add(f.Name, f.Old)
+		}
+	case "gitlab":
+		var got struct {
+			Timeout bool `json:"compare_timeout"`
+			Diffs   []struct {
+				New string `json:"new_path"`
+				Old string `json:"old_path"`
+			} `json:"diffs"`
+		}
+		// straight compares the two commits themselves, force push or not.
+		if err := s.call(ctx, gi, http.MethodGet, fmt.Sprintf("%s/repository/compare?from=%s&to=%s&straight=true", gitLabProject(repo), from, to), nil, &got); err != nil {
+			return nil, err
+		}
+		if got.Timeout || len(got.Diffs) >= mostChangedFiles {
+			return nil, nil
+		}
+		for _, d := range got.Diffs {
+			add(d.New, d.Old)
+		}
+	case "gitea":
+		type compared struct {
+			Total   int `json:"total_commits"`
+			Commits []struct {
+				Parents []struct{} `json:"parents"`
+				Files   []struct {
+					Name string `json:"filename"`
+				} `json:"files"`
+			} `json:"commits"`
+		}
+		path := "/repos/" + strings.Trim(repo, "/") + "/compare/"
+		// It compares with where the two parted, so nothing may be missing from
+		// to for that to be from itself.
+		var left, got compared
+		if err := s.call(ctx, gi, http.MethodGet, path+to+"..."+from, nil, &left); err != nil {
+			return nil, err
+		}
+		if left.Total > 0 || len(left.Commits) > 0 {
+			return nil, nil
+		}
+		if err := s.call(ctx, gi, http.MethodGet, path+from+"..."+to, nil, &got); err != nil {
+			return nil, err
+		}
+		if got.Total != len(got.Commits) {
+			return nil, nil
+		}
+		for _, c := range got.Commits {
+			// A merge can change what neither side did, and a commit whose
+			// files are not named says nothing.
+			if len(c.Parents) != 1 || len(c.Files) == 0 || len(c.Files) >= mostChangedFiles {
+				return nil, nil
+			}
+			for _, f := range c.Files {
+				add(f.Name)
+			}
+		}
+	}
+	return out, nil
+}
+
 // ─── Comments ─────────────────────────────────────────────────────────────────
 
 // tokenComments writes comments on GitLab and Gitea, as whoever the

@@ -117,6 +117,15 @@ const (
 	PreviewFailed  PreviewStatus = "failed"  // it could not be made; Error says why
 )
 
+// PreviewCopy is what a preview remembers of a service it copied.
+type PreviewCopy struct {
+	// Definition is a hash of what the copy was made from: another one now
+	// means the original has changed since.
+	Definition string `json:"definition"`
+	// Commit is the one last sent to build for it.
+	Commit string `json:"commit,omitempty"`
+}
+
 // Preview is an open pull request of a project's repository, and the level
 // that runs it. The row goes when the pull request closes.
 type Preview struct {
@@ -135,7 +144,9 @@ type Preview struct {
 	Commit         string     `gorm:"not null;default:''" json:"commit"`
 	DeployedCommit string     `gorm:"not null;default:''" json:"deployed_commit"`
 	LevelID        *uuid.UUID `gorm:"type:uuid;index"     json:"level_id,omitempty"`
-	LastActivityAt time.Time  `gorm:"not null"            json:"last_activity_at"`
+	// Copies are the services copied into the level, by lineage.
+	Copies         map[string]PreviewCopy `gorm:"serializer:json;type:jsonb" json:"-"`
+	LastActivityAt time.Time              `gorm:"not null"            json:"last_activity_at"`
 	// CommentID is the comment kept on the pull request, 0 for none yet,
 	// CommentBody what it last said and CommentedAt when.
 	CommentID   int64      `gorm:"not null;default:0"            json:"-"`

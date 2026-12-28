@@ -434,6 +434,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	go svc.Runners.Start(context.Background())
 	svc.Features = &FeatureService{db: db}
 	svc.Previews = &PreviewService{db: db, git: gitSvc, varGroups: varGroups, projects: projects, promotions: svc.Promotions, deployments: deployments, comments: providerComments{git: gitSvc}}
+	svc.Promotions.forgetPreviews = svc.Previews.forget
 	if c != nil {
 		go svc.Previews.Start(context.Background())
 		go svc.Previews.StartComments(context.Background())

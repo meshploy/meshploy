@@ -85,10 +85,14 @@ A **preview** runs an open pull request in a temporary copy of the project, at a
 
 - **What it runs.** The copied level's services that are built from the pull request's repository, built from its branch. Anything else they need is used from the copied level and the ones above it.
 - **Its address.** Each route takes the preview's name, so `app` becomes `app-pr-12` for pull request 12.
-- **When it changes.** Every push builds it again. Closing or merging the pull request deletes it, with its data. So does a while with no activity, and the next push then starts it again.
+- **When it changes.** A push builds it again, except a service whose watched paths the push did not touch. Closing or merging the pull request deletes it, with its data. So does a while with no activity, and the next push then starts it again.
 - **How many.** Up to a number you choose run at once. Past that, a pull request waits until another closes.
 
 A preview **never uses production's databases**. Where a service would, the preview gets an empty database of its own, and a service with production's address typed into its variables is not started. An owner or admin can allow production's databases in the settings, and unmerged code then reads and changes the real data.
+
+**Config files** are copied with a service, and its **volumes** start empty. A change to the copied level's services, such as a new variable, reaches a preview with the next push.
+
+A service that is not a database can still come from production, when the copied level has none of its own. The settings name each one that previews call, since it works on production's real data. Give the copied level its own copy to avoid that.
 
 Each preview keeps **one comment** on its pull request, with its address and how the deployment went. The comment is edited as things change, so nobody is notified twice. It never shows an error's text, since anyone who can read the repository can read it. You can switch comments off in the settings.
 

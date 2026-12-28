@@ -26,6 +26,9 @@ type ProjectPreviews struct {
 	Enabled  bool             `json:"enabled"`
 	Settings *PreviewSettings `json:"settings"`
 	Repos    []string         `json:"repos"`
+	// ProductionServices are the services in production, databases aside, that
+	// previews call.
+	ProductionServices []string `json:"production_services"`
 }
 
 // SetPreviewSettingsBody is every setting: one left out goes to its default.

@@ -314,6 +314,17 @@ const numbers = (values: number[], now: number, label: (n: number) => string) =>
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`
 
+/** Previews keep off production's databases, but not off its other services. */
+function CallsProduction({ services }: { services: string[] }) {
+  if (!services.length) return null
+  const one = services.length === 1
+  return (
+    <p role="note" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-relaxed text-amber-700 dark:text-amber-400">
+      Previews call {services.join(", ")} in production, {one ? "which uses" : "which use"} its real data. To keep them off it, give the level they copy its own copy of {one ? "it" : "them"}, and set any address typed into a variable there to that copy&apos;s.
+    </p>
+  )
+}
+
 /** Turning previews on, and how they are made. On the project, not on a level. */
 export function PreviewSettingsSection({ orgId, projectId, token }: { orgId: string; projectId: string; token: string }) {
   const qc = useQueryClient()
@@ -380,6 +391,8 @@ export function PreviewSettingsSection({ orgId, projectId, token }: { orgId: str
         </p>
       )}
 
+      {state.enabled && <CallsProduction services={state.production_services} />}
+
       {state.enabled && s && (
         <div className="divide-y divide-border/60 border-t border-border/60">
           <SettingRow title="Copy from" detail="The level whose services and variables a preview starts with. What that level does not have comes from the ones above it.">
@@ -419,7 +432,7 @@ export function PreviewSettingsSection({ orgId, projectId, token }: { orgId: str
 
       <Dialog open={asking !== null} onOpenChange={(open) => { if (!open && !pending) setAsking(null) }}>
         <DialogContent>
-          {asking?.kind === "on" && <TurnOn asking={asking.next} levels={levels} repos={state.repos} onChange={(next) => setAsking({ kind: "on", next })} />}
+          {asking?.kind === "on" && <TurnOn asking={asking.next} levels={levels} repos={state.repos} production={asking.next.base_level_id === lowest?.project_id ? state.production_services : []} onChange={(next) => setAsking({ kind: "on", next })} />}
           {asking?.kind === "off" && (
             <DialogHeader>
               <DialogTitle>Turn previews off?</DialogTitle>
@@ -461,7 +474,7 @@ export function PreviewSettingsSection({ orgId, projectId, token }: { orgId: str
   )
 }
 
-function TurnOn({ asking, levels, repos, onChange }: { asking: PreviewSettingsInput; levels: EnvironmentLevel[]; repos: string[]; onChange: (next: PreviewSettingsInput) => void }) {
+function TurnOn({ asking, levels, repos, production, onChange }: { asking: PreviewSettingsInput; levels: EnvironmentLevel[]; repos: string[]; production: string[]; onChange: (next: PreviewSettingsInput) => void }) {
   return (
     <>
       <DialogHeader>
@@ -477,6 +490,7 @@ function TurnOn({ asking, levels, repos, onChange }: { asking: PreviewSettingsIn
           <p className="text-xs leading-relaxed text-muted-foreground">A preview starts with this level&apos;s services and variables.</p>
         </div>
       )}
+      <CallsProduction services={production} />
     </>
   )
 }

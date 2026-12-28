@@ -23,6 +23,8 @@ export interface PreviewState {
   settings?: PreviewSettings
   /** The repositories previews are made of: those a service here is built from whose pull requests can be read. */
   repos: string[]
+  /** Services in production, databases aside, that previews call. */
+  production_services: string[]
 }
 
 export type PreviewStatus = "live" | "waiting" | "idle" | "removed" | "failed"

@@ -33,6 +33,9 @@ type PromotionService struct {
 	deployments *DeploymentService
 	workloads   *WorkloadService
 	backups     *BackupService
+	// forgetPreviews is PreviewService.forget, for a delete that takes a
+	// project's previews with it.
+	forgetPreviews func(ctx context.Context, projectID uuid.UUID) (after func())
 }
 
 var (
@@ -212,8 +215,40 @@ func (s *PromotionService) ensureInLevel(ctx context.Context, tx *gorm.DB, linea
 // built and run, its ports and variables. Not its deployments, deploy token,
 // or anything that recorded what happened to the original.
 func copyService(ctx context.Context, tx *gorm.DB, src db.Service, level uuid.UUID) (*db.Service, error) {
+	dst := serviceCopy(src, level)
+	if err := tx.WithContext(ctx).Create(&dst).Error; err != nil {
+		return nil, err
+	}
+	for _, p := range src.Ports {
+		port := portCopy(p, dst.ID)
+		if err := tx.WithContext(ctx).Create(&port).Error; err != nil {
+			return nil, err
+		}
+		dst.Ports = append(dst.Ports, port)
+	}
+	if err := copyAttachedGroups(ctx, tx, src.ID, dst.ID); err != nil {
+		return nil, err
+	}
+	var levelProject db.Project
+	if err := tx.WithContext(ctx).First(&levelProject, "id = ?", level).Error; err != nil {
+		return nil, err
+	}
+	if err := copyRoutes(ctx, tx, src.ID, &dst, levelProject); err != nil {
+		return nil, err
+	}
+	if bc := src.BuildConfig; bc != nil {
+		bcCopy := buildConfigCopy(*bc, dst.ID)
+		if err := tx.WithContext(ctx).Create(&bcCopy).Error; err != nil {
+			return nil, err
+		}
+	}
+	return &dst, nil
+}
+
+// serviceCopy is src's own row as a copy in level starts with it.
+func serviceCopy(src db.Service, level uuid.UUID) db.Service {
 	lineage := lineageOf(src)
-	dst := db.Service{
+	return db.Service{
 		ProjectID:                  level,
 		Name:                       src.Name,
 		Type:                       src.Type,
@@ -240,74 +275,82 @@ func copyService(ctx context.Context, tx *gorm.DB, src db.Service, level uuid.UU
 		DNSAliases:                 src.DNSAliases,
 		LineageID:                  &lineage,
 	}
-	if err := tx.WithContext(ctx).Create(&dst).Error; err != nil {
-		return nil, err
+}
+
+// buildConfigCopy is a build config as a copied service starts with it.
+func buildConfigCopy(bc db.BuildConfig, service uuid.UUID) db.BuildConfig {
+	return db.BuildConfig{
+		ServiceID:        service,
+		Builder:          bc.Builder,
+		GitIntegrationID: bc.GitIntegrationID,
+		GitRepo:          bc.GitRepo,
+		Branch:           bc.Branch,
+		RootDir:          bc.RootDir,
+		// The same upload, so the copy builds what the original did.
+		UploadRepo:            bc.UploadRepo,
+		UploadDigest:          bc.UploadDigest,
+		UploadName:            bc.UploadName,
+		UploadSize:            bc.UploadSize,
+		UploadFiles:           bc.UploadFiles,
+		UploadedAt:            bc.UploadedAt,
+		DockerfilePath:        bc.DockerfilePath,
+		InstallCommand:        bc.InstallCommand,
+		BuildCommand:          bc.BuildCommand,
+		BuildArgs:             bc.BuildArgs,
+		BuildEnvVars:          bc.BuildEnvVars,
+		BuilderNode:           bc.BuilderNode,
+		BuilderCPURequest:     bc.BuilderCPURequest,
+		BuilderMemoryRequest:  bc.BuilderMemoryRequest,
+		BuilderCPULimit:       bc.BuilderCPULimit,
+		BuilderMemoryLimit:    bc.BuilderMemoryLimit,
+		RegistryIntegrationID: bc.RegistryIntegrationID,
+		RollbackEnabled:       bc.RollbackEnabled,
+		ImageRetention:        bc.ImageRetention,
+		AutoDeploy:            bc.AutoDeploy,
+		WatchPaths:            bc.WatchPaths,
+		WorkspaceBuild:        bc.WorkspaceBuild,
 	}
-	for _, p := range src.Ports {
-		port := db.ServicePort{ServiceID: dst.ID, Name: p.Name, Port: p.Port, IsHTTP: p.IsHTTP, IsPrimary: p.IsPrimary, IsPublic: p.IsPublic}
-		if err := tx.WithContext(ctx).Create(&port).Error; err != nil {
-			return nil, err
-		}
-		dst.Ports = append(dst.Ports, port)
+}
+
+// copiedServiceFields and copiedBuildFields are what a preview's copy takes
+// from its original again when that changes: what serviceCopy and
+// buildConfigCopy copy, but for what the copy goes by and what it runs.
+var (
+	copiedServiceFields = []string{
+		"PullRegistryIntegrationID", "Replicas", "CPURequest", "CPULimit", "MemoryRequest", "MemoryLimit", "EnvVars",
+		"HealthcheckCmd", "HealthcheckIntervalSecs", "HealthcheckTimeoutSecs", "HealthcheckRetries", "HealthcheckStartPeriodSecs",
+		"Command", "Args", "StartCommand", "RunOnce", "RunRetries", "DNSAliases",
 	}
-	// Its attached variable groups come along as they are. A group another
-	// service publishes is resolved at deploy time to the nearest copy of that
-	// service (see VariableGroupService.nearestCopies), and any other group is
-	// shared with the level it came from until this level has its own: a level
-	// uses what it does not have from above.
+	copiedBuildFields = []string{
+		"Builder", "GitIntegrationID", "GitRepo", "RootDir",
+		"UploadRepo", "UploadDigest", "UploadName", "UploadSize", "UploadFiles", "UploadedAt",
+		"DockerfilePath", "InstallCommand", "BuildCommand", "BuildArgs", "BuildEnvVars",
+		"BuilderNode", "BuilderCPURequest", "BuilderMemoryRequest", "BuilderCPULimit", "BuilderMemoryLimit",
+		"RegistryIntegrationID", "RollbackEnabled", "ImageRetention", "WatchPaths", "WorkspaceBuild",
+	}
+)
+
+// portCopy is a port as a copied service starts with it.
+func portCopy(p db.ServicePort, service uuid.UUID) db.ServicePort {
+	return db.ServicePort{ServiceID: service, Name: p.Name, Port: p.Port, IsHTTP: p.IsHTTP, IsPrimary: p.IsPrimary, IsPublic: p.IsPublic}
+}
+
+// copyAttachedGroups attaches the variable groups of src to dst as they are. A
+// group another service publishes is resolved at deploy time to the nearest
+// copy of that service (see VariableGroupService.nearestCopies), and any other
+// group is shared with the level it came from until this level has its own: a
+// level uses what it does not have from above.
+func copyAttachedGroups(ctx context.Context, tx *gorm.DB, src, dst uuid.UUID) error {
 	var attached []db.ServiceVariableGroup
-	if err := tx.WithContext(ctx).Where("service_id = ?", src.ID).Find(&attached).Error; err != nil {
-		return nil, err
+	if err := tx.WithContext(ctx).Where("service_id = ?", src).Find(&attached).Error; err != nil {
+		return err
 	}
 	for _, a := range attached {
-		if err := tx.WithContext(ctx).Create(&db.ServiceVariableGroup{ServiceID: dst.ID, GroupID: a.GroupID}).Error; err != nil {
-			return nil, err
+		if err := tx.WithContext(ctx).Create(&db.ServiceVariableGroup{ServiceID: dst, GroupID: a.GroupID}).Error; err != nil {
+			return err
 		}
 	}
-	var levelProject db.Project
-	if err := tx.WithContext(ctx).First(&levelProject, "id = ?", level).Error; err != nil {
-		return nil, err
-	}
-	if err := copyRoutes(ctx, tx, src.ID, &dst, levelProject); err != nil {
-		return nil, err
-	}
-	if bc := src.BuildConfig; bc != nil {
-		bcCopy := db.BuildConfig{
-			ServiceID:        dst.ID,
-			Builder:          bc.Builder,
-			GitIntegrationID: bc.GitIntegrationID,
-			GitRepo:          bc.GitRepo,
-			Branch:           bc.Branch,
-			RootDir:          bc.RootDir,
-			// The same upload, so the copy builds what the original did.
-			UploadRepo:            bc.UploadRepo,
-			UploadDigest:          bc.UploadDigest,
-			UploadName:            bc.UploadName,
-			UploadSize:            bc.UploadSize,
-			UploadFiles:           bc.UploadFiles,
-			UploadedAt:            bc.UploadedAt,
-			DockerfilePath:        bc.DockerfilePath,
-			InstallCommand:        bc.InstallCommand,
-			BuildCommand:          bc.BuildCommand,
-			BuildArgs:             bc.BuildArgs,
-			BuildEnvVars:          bc.BuildEnvVars,
-			BuilderNode:           bc.BuilderNode,
-			BuilderCPURequest:     bc.BuilderCPURequest,
-			BuilderMemoryRequest:  bc.BuilderMemoryRequest,
-			BuilderCPULimit:       bc.BuilderCPULimit,
-			BuilderMemoryLimit:    bc.BuilderMemoryLimit,
-			RegistryIntegrationID: bc.RegistryIntegrationID,
-			RollbackEnabled:       bc.RollbackEnabled,
-			ImageRetention:        bc.ImageRetention,
-			AutoDeploy:            bc.AutoDeploy,
-			WatchPaths:            bc.WatchPaths,
-			WorkspaceBuild:        bc.WorkspaceBuild,
-		}
-		if err := tx.WithContext(ctx).Create(&bcCopy).Error; err != nil {
-			return nil, err
-		}
-	}
-	return &dst, nil
+	return nil
 }
 
 // ListGroups returns a project's groups, oldest first.
@@ -1413,6 +1456,16 @@ func (s *PromotionService) DeleteLevel(ctx context.Context, levelID uuid.UUID) (
 		return nil, ErrDeleteProduction
 	}
 	defer lockPreviews(*level.ParentProjectID)()
+	forget := func() {}
+	if s.forgetPreviews != nil && level.PreviewOf == nil {
+		var copied int64
+		if err := s.db.WithContext(ctx).Model(&db.PreviewSettings{}).Where("base_level_id = ?", level.ID).Count(&copied).Error; err != nil {
+			return nil, err
+		}
+		if copied > 0 {
+			forget = s.forgetPreviews(ctx, *level.ParentProjectID)
+		}
+	}
 	// Previews copying this level have nothing left to copy or borrow from.
 	// Their settings go with the level's row, so none is made again.
 	if err := s.deletePreviewLevels(ctx, "preview_of = ?", level.ID); err != nil {
@@ -1423,7 +1476,11 @@ func (s *PromotionService) DeleteLevel(ctx context.Context, levelID uuid.UUID) (
 		Delete(&db.Preview{}).Error; err != nil {
 		return nil, err
 	}
-	return s.deleteLevel(ctx, level)
+	out, err := s.deleteLevel(ctx, level)
+	if err == nil {
+		forget()
+	}
+	return out, err
 }
 
 // deletePreviewLevels deletes the preview levels cond names. The caller holds
@@ -1672,13 +1729,21 @@ func (s *PromotionService) DeleteProject(ctx context.Context, projectID uuid.UUI
 	if err := s.CheckDeleteProject(ctx, projectID); err != nil {
 		return err
 	}
+	forget := func() {}
+	if s.forgetPreviews != nil {
+		forget = s.forgetPreviews(ctx, projectID)
+	}
 	if err := s.deletePreviewLevels(ctx, "parent_project_id = ?", projectID); err != nil {
 		return err
 	}
 	if _, err := s.teardown(ctx, project); err != nil {
 		return err
 	}
-	return s.projects.Delete(ctx, projectID)
+	if err := s.projects.Delete(ctx, projectID); err != nil {
+		return err
+	}
+	forget()
+	return nil
 }
 
 // CheckDeleteProject says why a project cannot be deleted: it still has

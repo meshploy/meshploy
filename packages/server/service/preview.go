@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -41,6 +42,8 @@ type PreviewService struct {
 	deployments *DeploymentService
 	// pulls lists a repository's open pull requests; a test's own when set.
 	pulls func(ctx context.Context, integration *db.GitIntegration, repo string) ([]PullRequest, error)
+	// changes lists the files between two commits; a test's own when set.
+	changes func(repo, from, to string) []string
 	// comments writes on pull requests, and commentAfter holds, by preview,
 	// when one that failed is tried again. See preview_comment.go.
 	comments     previewCommenter
@@ -168,7 +171,7 @@ func (s *PreviewService) Enable(ctx context.Context, projectID uuid.UUID, in Pre
 		if err != nil {
 			return nil, err
 		}
-		defer s.withdraw(projectID, rows)
+		defer s.withdrawal(ctx, projectID, rows)()
 		set.CommentsRefused, set.CommentsRefusedBy = "", ""
 	}
 	set.CommentsOff = in.CommentsOff
@@ -202,11 +205,36 @@ func (s *PreviewService) Disable(ctx context.Context, projectID uuid.UUID) error
 	if err := s.db.WithContext(ctx).Where("project_id = ?", projectID).Delete(&db.PreviewSettings{}).Error; err != nil {
 		return err
 	}
-	s.withdraw(projectID, rows)
+	s.withdrawal(ctx, projectID, rows)()
 	if set != nil {
 		s.eachHook(ctx, set, s.git.removePushHookQuietly)
 	}
 	return nil
+}
+
+// forget is called before a project's previews go with it, or with the level
+// they copy, and answers what is left to do once they have: delete their
+// comments, and the webhooks nothing else needs. The caller holds lockPreviews.
+func (s *PreviewService) forget(ctx context.Context, projectID uuid.UUID) (after func()) {
+	set, err := s.Settings(ctx, projectID)
+	if err != nil || set == nil {
+		return func() {}
+	}
+	rows, err := s.commented(ctx, projectID)
+	if err != nil {
+		log.Printf("previews of project %s: comments: %v", projectID, err)
+	}
+	withdraw := s.withdrawal(ctx, projectID, rows)
+	sources, err := s.sources(ctx, set)
+	if err != nil {
+		log.Printf("previews of project %s: webhooks: %v", projectID, err)
+	}
+	return func() {
+		withdraw()
+		for repo, src := range sources {
+			s.git.removePushHookQuietly(src.integration.ID, repo)
+		}
+	}
 }
 
 // reset deletes the levels of a project's previews, which wait to be made
@@ -225,20 +253,12 @@ func (s *PreviewService) reset(ctx context.Context, projectID uuid.UUID) error {
 // previews off, would be when they copied its lowest level. None means there
 // is no pull request to read.
 func (s *PreviewService) Repos(ctx context.Context, projectID uuid.UUID) ([]string, error) {
-	set, err := s.Settings(ctx, projectID)
+	set, err := s.settingsOrLowest(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
 	if set == nil {
-		levels, err := s.projects.Levels(ctx, projectID)
-		if err != nil {
-			return nil, err
-		}
-		if len(levels) == 0 {
-			return []string{}, nil
-		}
-		root, lowest := levels[0].ProjectID, levels[len(levels)-1].ProjectID
-		set = &db.PreviewSettings{ProjectID: root, BaseLevelID: lowest}
+		return []string{}, nil
 	}
 	sources, err := s.sources(ctx, set)
 	if err != nil {
@@ -250,6 +270,118 @@ func (s *PreviewService) Repos(ctx context.Context, projectID uuid.UUID) ([]stri
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// settingsOrLowest is a project's preview settings, or, with previews off, the
+// ones that copy its lowest level. Nil for a project without a level.
+func (s *PreviewService) settingsOrLowest(ctx context.Context, projectID uuid.UUID) (*db.PreviewSettings, error) {
+	set, err := s.Settings(ctx, projectID)
+	if err != nil || set != nil {
+		return set, err
+	}
+	levels, err := s.projects.Levels(ctx, projectID)
+	if err != nil || len(levels) == 0 {
+		return nil, err
+	}
+	return &db.PreviewSettings{ProjectID: levels[0].ProjectID, BaseLevelID: levels[len(levels)-1].ProjectID}, nil
+}
+
+// ProductionServices names the services in production, databases aside, that
+// previews made with the settings as they are call: borrowed through the
+// variables they publish, or by an address typed into a variable or a config
+// file. Those run with production's own data, whatever the settings say of
+// its databases.
+func (s *PreviewService) ProductionServices(ctx context.Context, projectID uuid.UUID) ([]string, error) {
+	set, err := s.settingsOrLowest(ctx, projectID)
+	if err != nil || set == nil {
+		return []string{}, err
+	}
+	sources, err := s.sources(ctx, set)
+	if err != nil {
+		return nil, err
+	}
+	root, err := s.projects.Get(ctx, set.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	var production []db.Service
+	if err := s.db.WithContext(ctx).Where("project_id = ? AND type <> ?", root.ID, db.ServiceTypeDatabase).
+		Order("name").Find(&production).Error; err != nil {
+		return nil, err
+	}
+	addresses := map[uuid.UUID][]string{}
+	for i := range production {
+		sv := &production[i]
+		addresses[sv.ID] = []string{workloadName(ctx, s.db, sv) + "." + root.Slug, slugify(sv.Name) + "." + root.Slug}
+	}
+	var hosts []struct {
+		ServiceID uuid.UUID
+		Hostname  string
+	}
+	if err := s.db.WithContext(ctx).Model(&db.RouteTarget{}).Select("route_targets.service_id, routes.hostname").
+		Joins("JOIN routes ON routes.id = route_targets.route_id").
+		Where("routes.project_id = ? AND route_targets.service_id IS NOT NULL", root.ID).Scan(&hosts).Error; err != nil {
+		return nil, err
+	}
+	at := map[string][]uuid.UUID{} // the services at a hostname, databases included
+	for _, h := range hosts {
+		at[h.Hostname] = append(at[h.Hostname], h.ServiceID)
+	}
+
+	called := map[uuid.UUID]bool{}
+	for _, src := range sources {
+		copied := map[uuid.UUID]bool{} // a pull request there brings its own
+		for _, sv := range src.services {
+			copied[lineageOf(sv)] = true
+		}
+		for i := range src.services {
+			sv := &src.services[i]
+			groups, err := s.varGroups.ListForService(ctx, sv.ID)
+			if err != nil {
+				return nil, err
+			}
+			// Refused, it is refused a deploy too, which says why.
+			used, err := s.varGroups.nearestCopies(ctx, set.BaseLevelID, groups)
+			if err != nil {
+				used = nil
+			}
+			text, err := s.varGroups.typedText(ctx, sv, groups)
+			if err != nil {
+				return nil, err
+			}
+			var own uuid.UUID // sv's production copy, whose address it may well know as its own
+			for _, other := range production {
+				if lineageOf(other) == lineageOf(*sv) {
+					own = other.ID
+				}
+			}
+			for hostname, services := range at {
+				if !slices.Contains(services, own) && namesAddress(text, hostname) {
+					for _, id := range services {
+						called[id] = true
+					}
+				}
+			}
+			for _, other := range production {
+				if other.ID == own {
+					continue
+				}
+				borrowed := !copied[lineageOf(other)] && slices.ContainsFunc(used, func(g db.VariableGroup) bool {
+					return g.ServiceID != nil && *g.ServiceID == other.ID
+				})
+				if borrowed || slices.ContainsFunc(addresses[other.ID], func(a string) bool { return namesAddress(text, a) }) {
+					called[other.ID] = true
+				}
+			}
+		}
+	}
+	names := []string{}
+	for _, sv := range production {
+		if called[sv.ID] {
+			names = append(names, sv.Name)
+		}
+	}
+	return names, nil
 }
 
 // PreviewView is a preview with what runs in it and where it answers.
@@ -683,9 +815,9 @@ func (s *PreviewService) sync(ctx context.Context, set *db.PreviewSettings) erro
 				break
 			}
 			live++
-			s.deploy(ctx, set, p)
+			s.deploy(ctx, set, p, w.source)
 		case p.DeployedCommit != p.Commit:
-			s.deploy(ctx, set, p)
+			s.deploy(ctx, set, p, w.source)
 		}
 		if err := s.save(ctx, p); err != nil {
 			return err
@@ -699,6 +831,20 @@ func (s *PreviewService) listPulls(ctx context.Context, gi *db.GitIntegration, r
 		return s.pulls(ctx, gi, repo)
 	}
 	return s.git.openPullRequests(ctx, gi, repo)
+}
+
+// changedFiles are the files that differ between two commits of repo, none when
+// that cannot be told.
+func (s *PreviewService) changedFiles(ctx context.Context, gi *db.GitIntegration, repo, from, to string) []string {
+	if s.changes != nil {
+		return s.changes(repo, from, to)
+	}
+	files, err := s.git.changedFiles(ctx, gi, repo, from, to)
+	if err != nil {
+		log.Printf("previews: what changed in %s from %s to %s: %v", repo, shortCommit(from), shortCommit(to), err)
+		return nil
+	}
+	return files
 }
 
 func (s *PreviewService) save(ctx context.Context, p *db.Preview) error {
@@ -758,29 +904,23 @@ func (s *PreviewService) create(ctx context.Context, set *db.PreviewSettings, p 
 		if err := tx.Create(&level).Error; err != nil {
 			return err
 		}
-		copies := map[uuid.UUID]uuid.UUID{}
+		copies, made := map[uuid.UUID]uuid.UUID{}, map[string]db.PreviewCopy{}
 		for _, sv := range services {
-			dst, err := copyService(ctx, tx, sv, level.ID)
+			def, err := definitionOf(ctx, tx, sv)
+			if err != nil {
+				return err
+			}
+			dst, err := copyForPreview(ctx, tx, sv, level.ID)
 			if err != nil {
 				return err
 			}
 			copies[sv.ID] = dst.ID
+			made[lineageOf(sv).String()] = db.PreviewCopy{Definition: def}
 		}
-		// Each route was copied with one service, its other targets still on
-		// the originals. Those with a copy here lead to it.
-		for from, to := range copies {
-			if err := tx.Model(&db.RouteTarget{}).
-				Where("service_id = ? AND route_id IN (?)", from, tx.Model(&db.Route{}).Select("id").Where("project_id = ?", level.ID)).
-				Updates(map[string]any{"service_id": to, "target_ip": "", "target_port": 0}).Error; err != nil {
-				return err
-			}
-		}
-		// Sync builds them, at the commit it read, and not a push.
-		if err := tx.Model(&db.BuildConfig{}).
-			Where("service_id IN (?)", tx.Model(&db.Service{}).Select("id").Where("project_id = ?", level.ID)).
-			Update("auto_deploy", false).Error; err != nil {
+		if err := linkCopies(tx, level.ID, copies); err != nil {
 			return err
 		}
+		p.Copies = made
 		p.LevelID, p.Status, p.Error, p.DeployedCommit = &level.ID, db.PreviewLive, "", ""
 		return tx.Omit("Project", "Level", "GitIntegration").Save(p).Error
 	})
@@ -812,14 +952,23 @@ func previewName(tx *gorm.DB, root *db.Project, number int) (string, error) {
 
 // deploy sends p.Commit to build in the preview's level, giving it the
 // databases it may not borrow first. What goes wrong is left on p. A commit is
-// sent once: a failed build is the pull request's to fix, with a push.
-func (s *PreviewService) deploy(ctx context.Context, set *db.PreviewSettings, p *db.Preview) {
+// sent once: a failed build is the pull request's to fix, with a push. A
+// service the push has nothing for keeps running what it runs.
+func (s *PreviewService) deploy(ctx context.Context, set *db.PreviewSettings, p *db.Preview, src *source) {
 	p.DeployedCommit, p.Error = p.Commit, ""
 	var problems []string
 	defer func() { p.Error = strings.Join(problems, "\n") }()
 
+	if err := s.refresh(ctx, p, src.services); err != nil {
+		problems = append(problems, "bring its settings up to date: "+err.Error())
+		return
+	}
+	if err := s.provisionVolumes(ctx, *p.LevelID); err != nil {
+		problems = append(problems, err.Error())
+		return
+	}
 	var services []db.Service
-	if err := s.db.WithContext(ctx).Where("project_id = ? AND type = ?", *p.LevelID, db.ServiceTypeApplication).
+	if err := s.db.WithContext(ctx).Preload("BuildConfig").Where("project_id = ? AND type = ?", *p.LevelID, db.ServiceTypeApplication).
 		Order("name").Find(&services).Error; err != nil {
 		problems = append(problems, err.Error())
 		return
@@ -830,19 +979,28 @@ func (s *PreviewService) deploy(ctx context.Context, set *db.PreviewSettings, p 
 			return
 		}
 	}
+	changed := map[string][]string{}
 	for _, sv := range services {
-		// The commit it replaces: finishing after this one, it would win.
-		if err := s.deployments.cancelActive(ctx, sv.ID, "Replaced by a newer commit."); err != nil {
-			problems = append(problems, sv.Name+": "+err.Error())
-			continue
-		}
 		if err := s.db.WithContext(ctx).Model(&db.BuildConfig{}).Where("service_id = ?", sv.ID).
 			Update("branch", p.Branch).Error; err != nil {
 			problems = append(problems, sv.Name+": "+err.Error())
 			continue
 		}
+		if sv.BuildConfig != nil && s.untouched(ctx, src, p, sv, sv.BuildConfig.WatchPaths, changed) {
+			continue
+		}
+		// The commit it replaces: finishing after this one, it would win.
+		if err := s.deployments.cancelActive(ctx, sv.ID, "Replaced by a newer commit."); err != nil {
+			problems = append(problems, sv.Name+": "+err.Error())
+			continue
+		}
 		if _, err := s.deployments.Trigger(ctx, TriggerInput{ServiceID: sv.ID, Commit: p.Commit}); err != nil {
 			problems = append(problems, sv.Name+": "+err.Error())
+			continue
+		}
+		if made, ok := p.Copies[lineageOf(sv).String()]; ok {
+			made.Commit = p.Commit
+			p.Copies[lineageOf(sv).String()] = made
 		}
 	}
 }
@@ -915,9 +1073,9 @@ func (s *VariableGroupService) keepFromProduction(ctx context.Context, root uuid
 	return nil
 }
 
-// checkTypedDatabases refuses a preview's service whose variables have the
-// address of a production database typed in, which no variable group shows.
-// A database Meshploy does not run cannot be told from any other address.
+// checkTypedDatabases refuses a preview's service whose variables or config
+// files have the address of a production database typed in, which no variable
+// group shows. A database Meshploy does not run cannot be told from any other address.
 func (s *VariableGroupService) checkTypedDatabases(ctx context.Context, serviceID uuid.UUID) error {
 	var sv db.Service
 	if err := s.db.WithContext(ctx).Preload("Project").Preload("BuildConfig").First(&sv, "id = ?", serviceID).Error; err != nil {
@@ -930,27 +1088,14 @@ func (s *VariableGroupService) checkTypedDatabases(ctx context.Context, serviceI
 	if err != nil || (set != nil && set.UseProductionDatabase) {
 		return err
 	}
-	typed := []string{string(sv.EnvVars)}
-	if sv.BuildConfig != nil {
-		typed = append(typed, string(sv.BuildConfig.BuildEnvVars), buildArgLines(sv.BuildConfig.BuildArgs))
-	}
 	groups, err := s.ListForService(ctx, serviceID)
 	if err != nil {
 		return err
 	}
-	for _, g := range groups {
-		if g.ServiceID != nil {
-			continue // resolved, and checked, by nearestCopies
-		}
-		var items []db.VariableGroupItem
-		if err := s.db.WithContext(ctx).Where("group_id = ?", g.ID).Find(&items).Error; err != nil {
-			return err
-		}
-		for _, item := range items {
-			typed = append(typed, string(item.Value))
-		}
+	text, err := s.typedText(ctx, &sv, groups)
+	if err != nil {
+		return err
 	}
-	text := strings.Join(typed, "\n")
 
 	var databases []db.Service
 	if err := s.db.WithContext(ctx).Preload("Project").Preload("Ports").Preload("DatabaseConfig").
@@ -972,11 +1117,42 @@ func (s *VariableGroupService) checkTypedDatabases(ctx context.Context, serviceI
 		}
 		for _, a := range addresses {
 			if namesAddress(text, a) {
-				return fmt.Errorf("%w: %s has the address of %s in production typed into its variables", ErrPreviewProductionDatabase, sv.Name, d.Name)
+				return fmt.Errorf("%w: %s has the address of %s in production typed into its variables or a config file", ErrPreviewProductionDatabase, sv.Name, d.Name)
 			}
 		}
 	}
 	return nil
+}
+
+// typedText is all the text someone wrote for sv that it runs or builds with:
+// its variables, those of its groups that no service publishes, and its config
+// files.
+func (s *VariableGroupService) typedText(ctx context.Context, sv *db.Service, groups []db.VariableGroup) (string, error) {
+	typed := []string{string(sv.EnvVars)}
+	if sv.BuildConfig != nil {
+		typed = append(typed, string(sv.BuildConfig.BuildEnvVars), buildArgLines(sv.BuildConfig.BuildArgs))
+	}
+	for _, g := range groups {
+		if g.ServiceID != nil {
+			continue // resolved, and checked, by nearestCopies
+		}
+		var items []db.VariableGroupItem
+		if err := s.db.WithContext(ctx).Where("group_id = ?", g.ID).Find(&items).Error; err != nil {
+			return "", err
+		}
+		for _, item := range items {
+			typed = append(typed, string(item.Value))
+		}
+	}
+	var files []db.ConfigFile
+	if err := s.db.WithContext(ctx).Where("id IN (?)",
+		s.db.Model(&db.ServiceConfigFile{}).Select("config_file_id").Where("service_id = ?", sv.ID)).Find(&files).Error; err != nil {
+		return "", err
+	}
+	for _, f := range files {
+		typed = append(typed, string(f.Content))
+	}
+	return strings.Join(typed, "\n"), nil
 }
 
 // namesAddress reports whether address stands in text as a whole, and not as

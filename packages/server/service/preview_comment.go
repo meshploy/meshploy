@@ -213,35 +213,49 @@ func (s *PreviewService) commented(ctx context.Context, projectID uuid.UUID) ([]
 	return rows, err
 }
 
-// withdraw deletes the comments of rows, in the background, once a project
-// has no more use for them.
-func (s *PreviewService) withdraw(projectID uuid.UUID, rows []db.Preview) {
+// withdrawal reads what it takes to delete the comments of rows, and answers
+// what deletes them, in the background, once a project has no more use for
+// them. By then the connections may be gone as well.
+func (s *PreviewService) withdrawal(ctx context.Context, projectID uuid.UUID, rows []db.Preview) func() {
 	if len(rows) == 0 {
-		return
+		return func() {}
 	}
-	go func() {
-		defer lockPreviews(projectID)()
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer cancel()
-		// Turned on again meanwhile, they are wanted: the comments are found
-		// by their marker.
-		if set, err := s.Settings(ctx, projectID); err != nil || set != nil && !set.CommentsOff {
-			return
+	through := map[uuid.UUID]*db.GitIntegration{}
+	for _, p := range rows {
+		if through[p.GitIntegrationID] != nil {
+			continue
 		}
-		for _, p := range rows {
-			var gi db.GitIntegration
-			err := s.db.WithContext(ctx).First(&gi, "id = ?", p.GitIntegrationID).Error
-			if err == nil {
-				err = s.comments.remove(ctx, &gi, p.Repo, p.Number, p.CommentID)
-			}
-			if err != nil && !errors.Is(err, errCommentGone) {
-				log.Printf("delete the comment on %s#%d: %v", p.Repo, p.Number, err)
-				continue
-			}
-			s.db.WithContext(ctx).Model(&db.Preview{}).Where("id = ?", p.ID).
-				Updates(map[string]any{"comment_id": 0, "comment_body": "", "commented_at": nil})
+		var gi db.GitIntegration
+		if err := s.db.WithContext(ctx).First(&gi, "id = ?", p.GitIntegrationID).Error; err != nil {
+			log.Printf("the comments on %s: %v", p.Repo, err)
+			continue
 		}
-	}()
+		through[p.GitIntegrationID] = &gi
+	}
+	return func() {
+		go func() {
+			defer lockPreviews(projectID)()
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			// Turned on again meanwhile, they are wanted: the comments are found
+			// by their marker.
+			if set, err := s.Settings(ctx, projectID); err != nil || set != nil && !set.CommentsOff {
+				return
+			}
+			for _, p := range rows {
+				gi := through[p.GitIntegrationID]
+				if gi == nil {
+					continue
+				}
+				if err := s.comments.remove(ctx, gi, p.Repo, p.Number, p.CommentID); err != nil && !errors.Is(err, errCommentGone) {
+					log.Printf("delete the comment on %s#%d: %v", p.Repo, p.Number, err)
+					continue
+				}
+				s.db.WithContext(ctx).Model(&db.Preview{}).Where("id = ?", p.ID).
+					Updates(map[string]any{"comment_id": 0, "comment_body": "", "commented_at": nil})
+			}
+		}()
+	}
 }
 
 // previewMarker is the hidden line a project's comments are found by, when

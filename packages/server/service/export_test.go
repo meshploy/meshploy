@@ -53,6 +53,11 @@ func UsePullsForTest(s *Services, list func(repo string) ([]PullRequest, error))
 	}
 }
 
+// UseChangesForTest has previews read files as what changed between two commits.
+func UseChangesForTest(s *Services, files func(from, to string) []string) {
+	s.Previews.changes = func(_, from, to string) []string { return files(from, to) }
+}
+
 // PullCommentsForTest stands in for the comments GitHub keeps.
 type PullCommentsForTest struct {
 	Put    func(repo string, number int, id int64, marker, body string) (int64, time.Time, error)
