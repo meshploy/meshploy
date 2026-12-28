@@ -1,0 +1,182 @@
+package k3s
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const (
+	older = "v1.37.3+k3s1"
+	newer = "v1.37.4+k3s1"
+	minor = "v1.38.1+k3s1"
+)
+
+// fakeCluster is a cluster in memory. broken names what fails on the new
+// release: "server", or a machine.
+type fakeCluster struct {
+	t       *testing.T
+	nodes   []Node
+	apps    map[string]int
+	broken  string
+	did     []string
+	appsNow map[string]int
+}
+
+func newFake(t *testing.T, version string, workers ...string) *fakeCluster {
+	c := &fakeCluster{t: t, apps: map[string]int{"shop/web": 2, "shop/down": 0}}
+	c.nodes = []Node{{Name: "gateway", Server: true, Ready: true, Version: version}}
+	for _, w := range workers {
+		c.nodes = append(c.nodes, Node{Name: w, Ready: true, Version: version})
+	}
+	return c
+}
+
+func (c *fakeCluster) node(name string) *Node {
+	for i := range c.nodes {
+		if c.nodes[i].Name == name {
+			return &c.nodes[i]
+		}
+	}
+	c.t.Fatalf("no node %s", name)
+	return nil
+}
+
+// set moves a machine, holding Kubernetes' rule: none newer than the server.
+func (c *fakeCluster) set(name, version string) {
+	n := c.node(name)
+	n.Version, n.Ready, n.Runtime, n.BootID = version, true, "containerd of "+version, "boot-1"
+	for _, other := range c.nodes {
+		if other.Ready && Compare(other.Version, c.nodes[0].Version) > 0 {
+			c.t.Errorf("%s runs %s, newer than the server's %s", other.Name, other.Version, c.nodes[0].Version)
+		}
+	}
+}
+
+func (c *fakeCluster) Nodes() ([]Node, error) { return append([]Node{}, c.nodes...), nil }
+func (c *fakeCluster) Apps() (map[string]int, error) {
+	if c.appsNow != nil && c.nodes[0].Version != older {
+		return c.appsNow, nil
+	}
+	return c.apps, nil
+}
+func (c *fakeCluster) Probe() error { return nil }
+func (c *fakeCluster) SwapServer(r Release) (bool, error) {
+	c.did = append(c.did, "server to "+r.K3s)
+	c.set("gateway", r.K3s)
+	if c.broken == "server" {
+		c.node("gateway").Ready = false
+	}
+	return true, nil
+}
+func (c *fakeCluster) RevertServer(from string, database bool) error {
+	step := "server back"
+	if database {
+		step += " with its database"
+	}
+	c.did = append(c.did, step)
+	c.set("gateway", from)
+	return nil
+}
+func (c *fakeCluster) SwapNode(name string, r Release) (bool, error) {
+	c.did = append(c.did, name+" to "+r.K3s)
+	c.set(name, r.K3s)
+	if c.broken == name {
+		c.node(name).Ready = false
+	}
+	return false, nil
+}
+func (c *fakeCluster) KeepNode(name string) error { c.did = append(c.did, name+" kept"); return nil }
+func (c *fakeCluster) RevertNode(name string) error {
+	if c.broken == name {
+		c.set(name, older) // by itself
+		c.did = append(c.did, name+" back")
+		return errors.New("it lost the cluster")
+	}
+	c.did = append(c.did, name+" back")
+	c.set(name, older)
+	return nil
+}
+
+func run(c *fakeCluster, to string) (*State, error) {
+	st := &State{}
+	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
+	return st, u.Upgrade(st, Release{K3s: to})
+}
+
+func TestUpgradeServerThenMachines(t *testing.T) {
+	c := newFake(t, older, "a", "b", "off")
+	c.node("off").Ready = false
+	st, err := run(c, newer)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"server to " + newer, "a to " + newer, "a kept", "b to " + newer, "b kept"}, c.did)
+	assert.Equal(t, Succeeded, st.State)
+	assert.Equal(t, []string{"off"}, st.Skipped, "a machine that is off is left for its return")
+	assert.Contains(t, st.Reboot, "gateway", "its containerd changed under AppArmor")
+	assert.NotContains(t, st.Reboot, "a")
+}
+
+func TestAMachineThatFailsTakesEverythingBack(t *testing.T) {
+	c := newFake(t, older, "a", "b", "c")
+	c.broken = "b"
+	st, err := run(c, newer)
+	require.Error(t, err)
+	assert.Equal(t, []string{"server to " + newer, "a to " + newer, "a kept", "b to " + newer,
+		"b back", "a back", "server back"}, c.did, "the machines first: none may be newer than the server")
+	assert.Equal(t, Failed, st.State)
+	assert.True(t, st.RolledBack)
+	assert.Contains(t, st.Error, "b")
+}
+
+func TestAServerThatFailsGoesBackAndNoMachineIsTouched(t *testing.T) {
+	c := newFake(t, older, "a")
+	c.broken = "server"
+	_, err := run(c, minor)
+	require.Error(t, err)
+	assert.Equal(t, []string{"server to " + minor, "server back with its database"}, c.did,
+		"another minor needs the database it had")
+}
+
+func TestAnAppThatStoppedTakesEverythingBack(t *testing.T) {
+	c := newFake(t, older)
+	c.appsNow = map[string]int{"shop/web": 1, "shop/down": 0}
+	st, err := run(c, newer)
+	require.Error(t, err)
+	assert.Contains(t, st.Error, "shop/web")
+	assert.NotContains(t, st.Error, "shop/down", "it was down before")
+	assert.True(t, st.RolledBack)
+}
+
+func TestAnInterruptedUpgradeIsTakenBack(t *testing.T) {
+	c := newFake(t, newer, "a", "b")
+	c.node("b").Version = older
+	st := &State{State: Running, From: older, To: newer, ServerMoved: true, Moved: []string{"a"}}
+	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
+	require.Error(t, u.TakeBack(st, errors.New("the server restarted during the upgrade")))
+	assert.Equal(t, []string{"a back", "server back"}, c.did)
+	assert.True(t, st.RolledBack)
+	assert.Equal(t, Failed, st.State)
+}
+
+func TestARebootClearsItsNotice(t *testing.T) {
+	st := State{Reboot: map[string]string{"a": "boot-1", "b": "boot-1", "gone": "boot-1"}}
+	assert.Equal(t, []string{"a"}, NeedsReboot(st, []Node{{Name: "a", BootID: "boot-1"}, {Name: "b", BootID: "boot-2"}}))
+}
+
+func TestAMachineThatWasOffCatchesUpAlone(t *testing.T) {
+	c := newFake(t, newer, "late")
+	c.node("late").Version = older
+	st := &State{State: Succeeded, From: older, To: newer, ServerMoved: true, Skipped: []string{"late", "off"}}
+	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
+	require.NoError(t, u.CatchUp(st, *c.node("late"), Release{K3s: newer}))
+	assert.Equal(t, []string{"late to " + newer, "late kept"}, c.did)
+	assert.Equal(t, []string{"off"}, st.Skipped)
+
+	c.did, c.broken = nil, "late"
+	c.node("late").Version = older
+	require.Error(t, u.CatchUp(st, *c.node("late"), Release{K3s: newer}))
+	assert.Equal(t, []string{"late to " + newer, "late back"}, c.did, "the server stays where it is")
+	assert.Equal(t, Succeeded, st.State)
+}

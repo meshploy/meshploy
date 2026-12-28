@@ -198,6 +198,26 @@ func hostServe(ctx context.Context, logw io.Writer) error {
 		}
 	}()
 
+	// A k3s upgrade cut short leaves the cluster between two releases.
+	go func() {
+		var keeper k3sKeeper
+		t := time.NewTicker(recoverInterval)
+		defer t.Stop()
+		for {
+			if found, err := takeBackInterrupted(logw); found || err != nil {
+				fmt.Fprintf(logw, "k3s upgrade: %v\n", err)
+			}
+			if err := keeper.check(time.Now()); err != nil {
+				fmt.Fprintf(logw, "k3s: %v\n", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+
 	// A reboot can leave services down that Docker will not try again.
 	go func() {
 		recovery := newRecoverer(logw)

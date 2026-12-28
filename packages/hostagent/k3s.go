@@ -1,0 +1,109 @@
+package hostagent
+
+import (
+	"strconv"
+	"time"
+)
+
+const (
+	// K3sRunFile is the last k3s upgrade, under state/.
+	K3sRunFile = "k3s-run.json"
+	// K3sFile is where the cluster's k3s stands, under state/.
+	K3sFile = "k3s.json"
+	// K3sSettingsFile and K3sUpgradeFile are the results of cluster.settings
+	// and cluster.upgrade. The first is also where the settings are kept.
+	K3sSettingsFile = "k3s-settings.json"
+	K3sUpgradeFile  = "k3s-upgrade.json"
+	// K3sRunStaleAfter is how long a running upgrade may stay silent, it beats
+	// every 10 seconds, before a reader takes it for interrupted.
+	K3sRunStaleAfter = 2 * time.Minute
+)
+
+// K3sSettings is when a server takes a validated patch of its k3s by itself.
+type K3sSettings struct {
+	Auto bool `json:"auto"`
+	// Hour is the hour of the night it starts at, on the server's clock.
+	Hour int `json:"hour"`
+}
+
+// DefaultK3sSettings is a server nobody has set.
+var DefaultK3sSettings = K3sSettings{Hour: 3}
+
+// ParseK3sSettings reads a cluster.settings request's Args.
+func ParseK3sSettings(args map[string]string) (K3sSettings, bool) {
+	auto, err := strconv.ParseBool(args["auto"])
+	hour, errHour := strconv.Atoi(args["hour"])
+	return K3sSettings{Auto: auto, Hour: hour}, err == nil && errHour == nil && hour >= 0 && hour <= 23
+}
+
+// Args is s as a cluster.settings request carries it.
+func (s K3sSettings) Args() map[string]string {
+	return map[string]string{"auto": strconv.FormatBool(s.Auto), "hour": strconv.Itoa(s.Hour)}
+}
+
+// K3sReport is where the cluster's k3s stands, as its server's host agent
+// reports it.
+type K3sReport struct {
+	CheckedAt time.Time   `json:"checked_at"`
+	Current   string      `json:"current"`
+	Settings  K3sSettings `json:"settings"`
+	// Next is the validated release an upgrade would move to, empty when there
+	// is none. Patch says it stays on the same Kubernetes minor.
+	Next  string `json:"next,omitempty"`
+	Patch bool   `json:"patch"`
+	// NeedsMeshploy is the Meshploy that Next asks for, when this one is older.
+	NeedsMeshploy string `json:"needs_meshploy,omitempty"`
+	// Reboot names the machines to restart for the last upgrade to be complete.
+	Reboot []string `json:"reboot,omitempty"`
+	// Behind names the machines that missed it, being off.
+	Behind []string `json:"behind,omitempty"`
+	// Error is why the validated releases could not be read.
+	Error string `json:"error,omitempty"`
+}
+
+// Live reports whether the upgrade is running now.
+func (r *K3sRun) Live(now time.Time) bool {
+	if r == nil || r.State != RequestRunning {
+		return false
+	}
+	beat, err := time.Parse(time.RFC3339, r.HeartbeatAt)
+	return err == nil && now.Sub(beat) < K3sRunStaleAfter
+}
+
+// ReadK3s returns the last report and the last upgrade, each nil before there
+// is one.
+func ReadK3s(f Folder) (*K3sReport, *K3sRun, error) {
+	report, err := readJSON[K3sReport](f, statePath(K3sFile))
+	if err != nil {
+		return nil, nil, err
+	}
+	run, err := readJSON[K3sRun](f, statePath(K3sRunFile))
+	return report, run, err
+}
+
+// K3sRun is one k3s upgrade, written at each step: the console follows it, and
+// an upgrade the machine's restart cut short is taken back from it.
+type K3sRun struct {
+	ID          string `json:"id"`
+	State       string `json:"state"` // running, succeeded, failed
+	Step        string `json:"step"`
+	From        string `json:"from"`
+	To          string `json:"to"`
+	RequestedBy string `json:"requested_by"`
+	StartedAt   string `json:"started_at"`
+	HeartbeatAt string `json:"heartbeat_at"`
+	FinishedAt  string `json:"finished_at"`
+	Error       string `json:"error"`
+	RolledBack  bool   `json:"rolled_back"`
+	// ServerMoved and Moved are what has to go back, set before each move.
+	ServerMoved bool     `json:"server_moved"`
+	Moved       []string `json:"moved,omitempty"`
+	// Skipped were off when the upgrade started.
+	Skipped []string `json:"skipped,omitempty"`
+	// Reboot is the boot each machine must leave for the upgrade to be
+	// complete: the kernel keeps the AppArmor profile an earlier containerd
+	// loaded, and a new containerd does not replace it.
+	Reboot map[string]string `json:"reboot,omitempty"`
+	// Log is each step with its time.
+	Log []string `json:"log,omitempty"`
+}

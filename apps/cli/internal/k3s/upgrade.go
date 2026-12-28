@@ -1,0 +1,271 @@
+package k3s
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/meshploy/packages/hostagent"
+)
+
+// What an upgrade's state can be.
+const (
+	Running   = "running"
+	Succeeded = "succeeded"
+	Failed    = "failed"
+)
+
+// State is one upgrade, as it is written to disk.
+type State = hostagent.K3sRun
+
+// NeedsReboot names the machines st asked to restart that have not since.
+func NeedsReboot(st State, nodes []Node) []string {
+	var names []string
+	for _, n := range nodes {
+		if boot := st.Reboot[n.Name]; boot != "" && boot == n.BootID {
+			names = append(names, n.Name)
+		}
+	}
+	return names
+}
+
+// Node is one machine of the cluster.
+type Node struct {
+	Name    string
+	Server  bool
+	Ready   bool
+	Version string
+	Runtime string
+	BootID  string
+}
+
+// Cluster is what an upgrade does to the machines.
+type Cluster interface {
+	Nodes() ([]Node, error)
+	// Apps is how many copies of each app are ready, by namespace/name.
+	Apps() (map[string]int, error)
+	// Probe starts a pod that uses the cluster's network and names.
+	Probe() error
+	// SwapServer keeps the server's program and database, and starts r.
+	SwapServer(r Release) (apparmor bool, err error)
+	RevertServer(from string, database bool) error
+	// SwapNode starts r on a machine, which goes back by itself unless
+	// KeepNode follows: one that lost the cluster cannot be told to.
+	SwapNode(name string, r Release) (apparmor bool, err error)
+	KeepNode(name string) error
+	RevertNode(name string) error
+}
+
+// Upgrader runs an upgrade on a cluster.
+type Upgrader struct {
+	Cluster Cluster
+	Save    func(State)
+	// Tries and Wait are how often, and how far apart, health is asked for.
+	Tries int
+	Wait  time.Duration
+}
+
+func (u *Upgrader) step(st *State, format string, args ...any) {
+	st.Step = fmt.Sprintf(format, args...)
+	if st.Step != "" {
+		st.Log = append(st.Log, time.Now().Format("15:04:05 ")+st.Step)
+	}
+	u.Save(*st)
+}
+
+// Upgrade moves the server to r, then every machine that is on, one by one.
+// Any failure takes the whole cluster back.
+func (u *Upgrader) Upgrade(st *State, r Release) error {
+	nodes, err := u.Cluster.Nodes()
+	if err != nil {
+		return u.fail(st, err)
+	}
+	server := slices.IndexFunc(nodes, func(n Node) bool { return n.Server })
+	if server < 0 {
+		return u.fail(st, errors.New("the cluster has no server"))
+	}
+	apps, err := u.Cluster.Apps()
+	if err != nil {
+		return u.fail(st, err)
+	}
+	st.State, st.From, st.To = Running, nodes[server].Version, r.K3s
+
+	st.ServerMoved = true
+	u.step(st, "Updating the server")
+	apparmor, err := u.Cluster.SwapServer(r)
+	if err == nil {
+		err = u.settle(st, nodes[server], r.K3s, apparmor)
+	}
+	if err == nil {
+		err = u.healthy(apps)
+	}
+	if err != nil {
+		return u.TakeBack(st, fmt.Errorf("the server: %w", err))
+	}
+
+	for _, n := range nodes {
+		if n.Server || Compare(n.Version, r.K3s) >= 0 {
+			continue
+		}
+		if !n.Ready {
+			st.Skipped = append(st.Skipped, n.Name)
+			continue
+		}
+		st.Moved = append(st.Moved, n.Name)
+		u.step(st, "Updating %s", n.Name)
+		if err := u.move(st, n, r, apps); err != nil {
+			return u.TakeBack(st, fmt.Errorf("%s: %w", n.Name, err))
+		}
+	}
+	st.State = Succeeded
+	u.step(st, "")
+	return nil
+}
+
+// move brings one machine to r.
+func (u *Upgrader) move(st *State, n Node, r Release, apps map[string]int) error {
+	apparmor, err := u.Cluster.SwapNode(n.Name, r)
+	if err == nil {
+		err = u.settle(st, n, r.K3s, apparmor)
+	}
+	if err == nil {
+		err = u.Cluster.KeepNode(n.Name)
+	}
+	if err == nil {
+		err = u.healthy(apps)
+	}
+	return err
+}
+
+// CatchUp brings a machine that was off during the upgrade st to the release
+// it moved to. One that fails goes back alone: the rest of the cluster has
+// been running on the new release since. It is tried once either way.
+func (u *Upgrader) CatchUp(st *State, n Node, r Release) error {
+	st.Skipped = slices.DeleteFunc(st.Skipped, func(name string) bool { return name == n.Name })
+	u.step(st, "Updating %s, back online", n.Name)
+	apps, err := u.Cluster.Apps()
+	if err == nil {
+		err = u.move(st, n, r, apps)
+	}
+	if err != nil {
+		u.step(st, "Going back to %s on %s", n.Version, n.Name)
+		told := u.Cluster.RevertNode(n.Name)
+		if back := u.ready(n.Name, n.Version, nil); back != nil {
+			err = errors.Join(err, back, told)
+		}
+		err = fmt.Errorf("%s stays on %s: %w", n.Name, n.Version, err)
+		st.Error = err.Error()
+	}
+	u.step(st, "")
+	return err
+}
+
+// TakeBack returns every machine that moved to the release it had, the server
+// last so that none is ever newer than it, and returns cause.
+func (u *Upgrader) TakeBack(st *State, cause error) error {
+	st.Error = cause.Error()
+	u.step(st, "Going back to %s", st.From)
+	var failed []error
+	for _, name := range slices.Backward(st.Moved) {
+		// A machine that cannot be told to goes back by itself, so what
+		// counts is where it ends up.
+		told := u.Cluster.RevertNode(name)
+		if err := u.ready(name, st.From, nil); err != nil {
+			failed = append(failed, fmt.Errorf("%s did not go back: %w", name, errors.Join(err, told)))
+		}
+	}
+	if st.ServerMoved {
+		err := u.Cluster.RevertServer(st.From, !SameMinor(st.From, st.To))
+		if err == nil {
+			err = u.ready("", st.From, nil)
+		}
+		if err != nil {
+			failed = append(failed, fmt.Errorf("the server did not go back: %w", err))
+		}
+	}
+	st.RolledBack, st.Reboot = len(failed) == 0, nil
+	return u.fail(st, errors.Join(append([]error{cause}, failed...)...))
+}
+
+func (u *Upgrader) fail(st *State, err error) error {
+	st.State, st.Error = Failed, err.Error()
+	u.step(st, "")
+	return err
+}
+
+// settle waits for a machine on its new release, and notes the reboot it needs.
+func (u *Upgrader) settle(st *State, was Node, version string, apparmor bool) error {
+	var now Node
+	if err := u.ready(was.Name, version, &now); err != nil {
+		return err
+	}
+	if apparmor && now.Runtime != was.Runtime {
+		if st.Reboot == nil {
+			st.Reboot = map[string]string{}
+		}
+		st.Reboot[was.Name] = now.BootID
+	}
+	return nil
+}
+
+// ready waits for a machine, the server when name is empty, to be ready on
+// version.
+func (u *Upgrader) ready(name, version string, found *Node) error {
+	return u.until(func() error {
+		nodes, err := u.Cluster.Nodes()
+		if err != nil {
+			return err
+		}
+		for _, n := range nodes {
+			if n.Name != name && (name != "" || !n.Server) {
+				continue
+			}
+			if !n.Ready || n.Version != version {
+				return fmt.Errorf("not ready on %s", version)
+			}
+			if found != nil {
+				*found = n
+			}
+			return nil
+		}
+		return errors.New("no longer in the cluster")
+	})
+}
+
+// healthy waits for the cluster to run a new pod, and every app as it did.
+func (u *Upgrader) healthy(before map[string]int) error {
+	if err := u.until(u.Cluster.Probe); err != nil {
+		return fmt.Errorf("a test pod did not run: %w", err)
+	}
+	return u.until(func() error {
+		now, err := u.Cluster.Apps()
+		if err != nil {
+			return err
+		}
+		var down []string
+		for app, ready := range before {
+			if have, there := now[app]; there && have < ready {
+				down = append(down, app)
+			}
+		}
+		if len(down) > 0 {
+			slices.Sort(down)
+			return fmt.Errorf("no longer running as before: %s", strings.Join(down, ", "))
+		}
+		return nil
+	})
+}
+
+func (u *Upgrader) until(check func() error) (err error) {
+	for i := range u.Tries {
+		if i > 0 {
+			time.Sleep(u.Wait)
+		}
+		if err = check(); err == nil {
+			return nil
+		}
+	}
+	return err
+}

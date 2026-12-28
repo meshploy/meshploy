@@ -7,7 +7,7 @@ Commands are grouped by what they act on:
 | Group | Commands |
 |---|---|
 | [First-time setup](#first-time-setup) | `auth`, `link`, `member` |
-| [Server management](#server-management) | `node install`, `node uninstall`, `node status`, `server-upgrade`, `updater`, `domain apply`, `setup serve`, `setup-token`, `reset-2fa`, `install node-exporter`, `install sandbox`, `install cluster-agent`, `license` |
+| [Server management](#server-management) | `node install`, `node uninstall`, `node status`, `server-upgrade`, `k3s upgrade`, `updater`, `domain apply`, `setup serve`, `setup-token`, `reset-2fa`, `install node-exporter`, `install sandbox`, `install cluster-agent`, `license` |
 | [Cluster and nodes](#cluster-and-nodes) | `node list`, `node add`, `node init`, `node remove`, `node delete`, `node token` |
 | [Projects and workloads](#projects-and-workloads) | `project`, `preview`, `service`, `stack`, `apply`, `job`, `secret`, `volume`, `route` |
 | [Integrations](#integrations) | `integration git`, `integration registry`, `integration storage` |
@@ -173,6 +173,21 @@ The host agent: a systemd service on the gateway, `meshployd.service`, that repo
 | `sudo meshploy host start` | Install the service and start it; running it again refreshes the unit |
 | `sudo meshploy host stop` | Stop the service; firewall verdicts turn unknown |
 | `meshploy host status` | Whether it runs, its last report, and the firewall it found |
+
+---
+
+### `meshploy k3s upgrade`
+
+```bash
+sudo meshploy k3s upgrade --check   # run the checks, change nothing
+sudo meshploy k3s upgrade           # move the cluster to the next validated k3s
+```
+
+Moves the cluster to the next k3s release Meshploy has validated (`deploy/k3s/versions.json` on `main`), one minor at a time: the gateway first, then each machine that is on, one by one. Apps keep running. It does not start while a build, a job, a backup or a deployment is under way, or when it could not go back.
+
+Before the gateway moves, its k3s program and database are copied to `/var/lib/meshploy/k3s/previous`, readable by root only. If the gateway, a machine or an app does not come back as it was, every machine returns to the release it had. Going back a minor also restores the database, so what changed in the cluster during the upgrade is lost; going back a patch keeps it. An upgrade cut short, by a restart for instance, is taken back by the host agent.
+
+A machine that was off keeps its earlier release. When the upgrade names machines to restart, restart them: until then their kernel applies the security rules the earlier k3s loaded.
 
 ---
 

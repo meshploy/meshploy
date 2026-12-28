@@ -65,6 +65,16 @@ var hostRunRequest = func(req hostagent.Request) (file string, body []byte, perm
 	case hostagent.RequestRegistryGC:
 		body, err := runRegistryGC()
 		return hostagent.RegistryGCFile, body, 0o644, err
+	case hostagent.RequestClusterSettings:
+		settings, ok := hostagent.ParseK3sSettings(req.Args)
+		if !ok {
+			return "", nil, 0, errors.New("the hour must be from 0 to 23")
+		}
+		body, err := json.Marshal(settings)
+		return hostagent.K3sSettingsFile, body, 0o644, err
+	case hostagent.RequestClusterUpgrade:
+		body, err := launchRequestedK3s(req)
+		return hostagent.K3sUpgradeFile, body, 0o644, err
 	case hostagent.RequestMigratePlan:
 		src, err := dokploy.Collect(migrate.ExecRunner{})
 		if err != nil {

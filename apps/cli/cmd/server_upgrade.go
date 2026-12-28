@@ -163,6 +163,9 @@ func runServerUpgrade(cmd *cobra.Command, _ []string) error {
 	if !o.noSync && os.Getuid() != 0 {
 		return fmt.Errorf("must be run as root — try: sudo meshploy server-upgrade")
 	}
+	if err := noK3sUpgrade(); err != nil {
+		return err
+	}
 	return serverUpgrade(cmd.Context(), o)
 }
 

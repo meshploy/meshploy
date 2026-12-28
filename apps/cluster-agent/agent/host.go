@@ -28,12 +28,14 @@ import (
 // carriedRequests are the host agent's requests the API may ask for through
 // this agent. A migration is not among them: it acts on the machine through
 // an API on the same machine.
-var carriedRequests = []string{hostagent.RequestDomainApply, hostagent.RequestRegistryGC, hostagent.RequestServerUpgrade}
+var carriedRequests = []string{hostagent.RequestDomainApply, hostagent.RequestRegistryGC, hostagent.RequestServerUpgrade,
+	hostagent.RequestClusterUpgrade, hostagent.RequestClusterSettings}
 
 // readableState are the reports the API reads, under state/.
 var readableState = []string{
 	hostagent.AgentFile, hostagent.FirewallFile, hostagent.DockerFile, hostagent.ListenersFile, hostagent.FactsFile,
 	path.Base(hostagent.EdgeSnapshotFile), hostagent.UpgradeFile,
+	hostagent.K3sFile, hostagent.K3sRunFile,
 }
 
 // readableResults are the results the API reads, under state/migrate/.
