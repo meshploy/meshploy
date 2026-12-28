@@ -1,0 +1,152 @@
+name: k3s release check
+
+# Servers are only offered the k3s releases in deploy/k3s/versions.json. Each
+# day this looks for a newer one, and tries it on a whole Meshploy on Ubuntu
+# (scripts/k3s-check/check.py), and its upgrade alone on the other systems servers
+# run (scripts/k3s-check/system.sh). When every one passes, a pull request adds it, for a person to merge: merging is what offers it to servers.
+# When one fails, an issue says so, and the release is not tried again until
+# that issue is closed.
+
+on:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Try from this release (v1.37.3+k3s1), without a pull request"
+      to:
+        description: "Try this release (v1.37.4+k3s1), without a pull request"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: k3s-check
+
+jobs:
+  find:
+    runs-on: ubuntu-24.04
+    outputs:
+      releases: ${{ steps.find.outputs.releases }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: |
+          scripts/k3s-check/next.py test
+          if [ -n "$TO" ]; then
+            found=$(jq -nc --arg from "$FROM" --arg to "$TO" '[{from: $from, to: $to}]')
+          else
+            found='[]'
+            for one in $(scripts/k3s-check/next.py find | jq -c '.[]'); do
+              to=$(jq -r .to <<<"$one")
+              git ls-remote --exit-code --heads origin "k3s-${to/+/-}" >/dev/null && continue
+              [ -n "$(gh issue list --state open --search "in:title \"k3s ${to} does not work with Meshploy\"" --json number --jq '.[].number')" ] && continue
+              found=$(jq -c --argjson one "$one" '. + [$one]' <<<"$found")
+            done
+          fi
+          echo "releases=${found}" | tee -a "$GITHUB_OUTPUT"
+
+  try:
+    needs: find
+    if: needs.find.outputs.releases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.find.outputs.releases) }}
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04, ubuntu-26.04-arm]
+    name: ${{ matrix.release.to }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      FROM: ${{ matrix.release.from }}
+      TO: ${{ matrix.release.to }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/cli/go.mod
+          cache-dependency-path: apps/cli/go.sum
+
+      # Built here: ARM images are not published, and what is tried is this
+      # commit, not the last release.
+      - name: Build Meshploy
+        run: |
+          docker build -q -t ghcr.io/meshploy/api:local     -f apps/api/Dockerfile --build-arg VERSION="$(cat VERSION)" --build-arg CHANNEL=stable .
+          docker build -q -t ghcr.io/meshploy/proxy:local   -f apps/proxy/Dockerfile .
+          docker build -q -t ghcr.io/meshploy/builder:local -f apps/builder/Dockerfile .
+          docker build -q -t ghcr.io/meshploy/caddy:local   -f deploy/caddy/Dockerfile deploy/caddy
+          docker build -q -t ghcr.io/meshploy/web:local     -f apps/web/Dockerfile --build-context help=packages/help apps/web
+          (cd apps/cli && CGO_ENABLED=0 go build -ldflags "-X github.com/meshploy/apps/cli/cmd.Version=$(cat ../../VERSION) -X github.com/meshploy/apps/cli/cmd.Channel=stable" -o /tmp/meshploy .)
+
+      - name: Try the release
+        env:
+          # The mesh binaries come from GitHub, which rations anonymous requests.
+          GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+          GIT: ${{ github.server_url }}/${{ github.repository }}#${{ github.ref_name }}#scripts/k3s-check/app
+        run: |
+          scripts/k3s-check/next.py entry "$TO" > /tmp/next.json
+          sudo --preserve-env=GITHUB_PAT scripts/k3s-check/run.sh /tmp/meshploy "$FROM" /tmp/next.json "$GIT"
+
+  # GitHub only has Ubuntu machines: the others are virtual ones on it.
+  systems:
+    needs: find
+    if: needs.find.outputs.releases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.find.outputs.releases) }}
+        os: [debian-12, debian-13, rocky-9, fedora, opensuse-leap]
+    name: ${{ matrix.release.to }} on ${{ matrix.os }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      FROM: ${{ matrix.release.from }}
+      TO: ${{ matrix.release.to }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/cli/go.mod
+          cache-dependency-path: apps/cli/go.sum
+      - uses: lima-vm/lima-actions/setup@v1
+      - run: |
+          (cd apps/cli && CGO_ENABLED=0 go build -ldflags "-X github.com/meshploy/apps/cli/cmd.Version=$(cat ../../VERSION)" -o /tmp/meshploy .)
+          scripts/k3s-check/next.py entry "$TO" > /tmp/next.json
+          scripts/k3s-check/system.sh "${{ matrix.os }}" /tmp/meshploy "$FROM" /tmp/next.json
+
+  tell:
+    needs: [find, try, systems]
+    if: always() && needs.find.result == 'success' && needs.find.outputs.releases != '[]' && needs.try.result != 'cancelled' && needs.systems.result != 'cancelled' && !inputs.to
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES: ${{ needs.find.outputs.releases }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          jobs=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" --jq '.jobs[]' | jq -s .)
+          for to in $(jq -r '.[].to' <<<"$RELEASES"); do
+            failed=$(jq -r --arg to "$to on " '.[] | select(.name | startswith($to)) | select(.conclusion != "success") | "- " + .name' <<<"$jobs")
+            if [ -n "$failed" ]; then
+              gh issue create --title "k3s ${to} does not work with Meshploy" --body "$(printf 'The daily check failed on:\n\n%s\n\nLogs: %s\n\nServers are not offered this release. Close this issue to have it tried again.' "$failed" "$RUN")"
+              continue
+            fi
+            branch="k3s-${to/+/-}"
+            git switch -c "$branch" origin/main
+            scripts/k3s-check/next.py add "$to"
+            git commit -sam "chore(k3s): offer k3s ${to} to servers"
+            git push origin "$branch"
+            gh pr create --head "$branch" --title "chore(k3s): offer k3s ${to} to servers" --body "$(printf 'k3s %s passed the whole check on Ubuntu 22.04, 24.04, 26.04 and 26.04 ARM, and its upgrade on Debian, Rocky Linux, Fedora and openSUSE: %s\n\nMerging this offers it to every server, and those that take patches at night take it by themselves.\n\n- [ ] Release notes read: https://github.com/k3s-io/k3s/releases/tag/%s' "$to" "$RUN" "${to/+/%2B}")"
+          done
