@@ -236,9 +236,6 @@ func TestAManagedInstallLinksItselfAndActsAsThePersonByEmail(t *testing.T) {
 	svc.Fleet.RunCallsAs(svc.Auth, secret, port)
 	svc.Fleet.EnrolWith(plane.token(plane.secret))
 
-	runCtx, stop := context.WithCancel(ctx)
-	t.Cleanup(stop)
-	go svc.Fleet.Start(runCtx)
 	var report *fleet.Report
 	for report == nil {
 		if m := plane.next(t); m.Type == fleet.TypeReport {

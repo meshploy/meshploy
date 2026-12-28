@@ -85,9 +85,6 @@ type NodeService struct {
 // the overview, placement and a route's gateway read, so a node that is gone
 // reads offline even when the cluster it was in can no longer be asked.
 func (s *NodeService) StartNodeMonitor(ctx context.Context) {
-	if s.headscale == nil {
-		return
-	}
 	offlineNotified := make(map[uuid.UUID]bool)
 	s.checkNodeOnlineStatus(ctx, offlineNotified)
 	ticker := time.NewTicker(2 * time.Minute)

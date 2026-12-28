@@ -103,7 +103,12 @@ func NewFleetService(database *gorm.DB, orgs *OrgService, domains *DomainService
 
 // EnrolWith has the install redeem token by itself while it is not linked:
 // an operator that makes installs for people links each one this way.
-func (s *FleetService) EnrolWith(token string) { s.enrolToken = token }
+func (s *FleetService) EnrolWith(token string) {
+	s.mu.Lock()
+	s.enrolToken = token
+	s.mu.Unlock()
+	s.signal(fleetRestart)
+}
 
 // RunCallsAs lets the service run agent apps' calls: it signs in as a person
 // with the API's JWT secret and calls the API on its own port. Without it,
@@ -313,8 +318,11 @@ func (s *FleetService) Start(ctx context.Context) {
 	backoff := time.Second
 	for ctx.Err() == nil {
 		l, err := s.link(ctx)
-		if err == nil && l == nil && s.enrolToken != "" {
-			if _, err := s.Enroll(ctx, s.enrolToken, uuid.Nil); err != nil {
+		s.mu.Lock()
+		token := s.enrolToken
+		s.mu.Unlock()
+		if err == nil && l == nil && token != "" {
+			if _, err := s.Enroll(ctx, token, uuid.Nil); err != nil {
 				log.Printf("fleet: linking with FLEET_TOKEN: %v", err)
 			} else {
 				continue
@@ -462,6 +470,11 @@ func (s *FleetService) session(ctx context.Context, l *db.FleetLink) error {
 			return err
 		case ev := <-s.events:
 			if ev == fleetRestart {
+				// Said of this very link when the loop found it first: the
+				// session is already the one asked for.
+				if cur, err := s.link(ctx); err == nil && cur != nil && cur.ID == l.ID {
+					continue
+				}
 				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second))
 				return errFleetRestart
 			}

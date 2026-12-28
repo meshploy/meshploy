@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -121,7 +122,7 @@ func TestResetTwoFactor(t *testing.T) {
 	})
 
 	t.Run("not without the caller's authenticator code", func(t *testing.T) {
-		for _, code := range []string{"abcdef", owner.codes[0], owner.code(-1)} {
+		for _, code := range []string{"abcdef", owner.codes[0], owner.used} {
 			require.Error(t, svcs.Auth.ResetMemberTOTP(ctx, org.ID, owner.ID, plain.ID, totpPassword, code), code)
 		}
 		require.True(t, plain.login(totpPassword, "").TOTPRequired)
@@ -203,12 +204,12 @@ func TestResetTwoFactor(t *testing.T) {
 	t.Run("from the gateway, never a guess between two accounts", func(t *testing.T) {
 		lower := person(t, "twin", meshdb.RoleMember)
 		upper := person(t, "twin2", meshdb.RoleMember)
-		require.NoError(t, gdb.Model(upper.User).Update("email", "Twin@example.com").Error)
-		_, err := host.ResetTOTPFromHost(ctx, "TWIN@example.com")
+		require.NoError(t, gdb.Model(upper.User).Update("email", strings.Replace(lower.Email, "twin", "Twin", 1)).Error)
+		_, err := host.ResetTOTPFromHost(ctx, strings.ToUpper(lower.Email))
 		require.ErrorIs(t, err, service.ErrSeveralPeople)
 		require.True(t, lower.login(totpPassword, "").TOTPRequired)
 
-		name, err := host.ResetTOTPFromHost(ctx, "Twin@example.com")
+		name, err := host.ResetTOTPFromHost(ctx, strings.Replace(lower.Email, "twin", "Twin", 1))
 		require.NoError(t, err)
 		require.Equal(t, "twin2", name)
 		require.True(t, lower.login(totpPassword, "").TOTPRequired)
@@ -218,7 +219,7 @@ func TestResetTwoFactor(t *testing.T) {
 		device := signedIn(t, owner)
 		_, err := host.ResetTOTPFromHost(ctx, "nobody@example.com")
 		require.ErrorIs(t, err, service.ErrNoSuchPerson)
-		name, err := host.ResetTOTPFromHost(ctx, " OWNER@example.com ")
+		name, err := host.ResetTOTPFromHost(ctx, " "+strings.ToUpper(owner.Email)+" ")
 		require.NoError(t, err)
 		require.Equal(t, "owner", name)
 		requireOff(t, owner, device)

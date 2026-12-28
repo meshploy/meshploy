@@ -27,13 +27,16 @@ type totpPerson struct {
 	svcs   *service.Services
 	secret string
 	codes  []string
+	used   string // the authenticator's code that turned it on
 }
 
 func newTOTPPerson(t *testing.T, gdb *gorm.DB, svcs *service.Services, name string) *totpPerson {
 	t.Helper()
 	hash, err := bcrypt.GenerateFromPassword([]byte(totpPassword), bcrypt.MinCost)
 	require.NoError(t, err)
-	user := &meshdb.User{Username: name, Email: name + "@example.com", Password: string(hash)}
+	// Tries are counted by address for the whole process, so a test run twice
+	// needs another.
+	user := &meshdb.User{Username: name, Email: name + "-" + uuid.NewString()[:8] + "@example.com", Password: string(hash)}
 	require.NoError(t, gdb.Create(user).Error)
 	p := &totpPerson{User: user, t: t, svcs: svcs}
 	p.enroll()
@@ -48,7 +51,12 @@ func (p *totpPerson) enroll() {
 	_, secret, err := p.svcs.Auth.SetupTOTP(ctx, p.ID, totpPassword, "Meshploy")
 	require.NoError(p.t, err)
 	p.secret = secret
-	p.codes, err = p.svcs.Auth.VerifyAndEnableTOTP(ctx, p.ID, p.code(-1))
+	// A step beginning now would make that code two steps old, and refused.
+	if left := 30*time.Second - time.Duration(time.Now().UnixNano())%(30*time.Second); left < 2*time.Second {
+		time.Sleep(left)
+	}
+	p.used = p.code(-1)
+	p.codes, err = p.svcs.Auth.VerifyAndEnableTOTP(ctx, p.ID, p.used)
 	require.NoError(p.t, err)
 }
 

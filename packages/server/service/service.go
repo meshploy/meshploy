@@ -421,7 +421,9 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	}()
 	go notif.StartDeliveryReaper(context.Background())
 	go gitSvc.StartAbandonedAppReaper(context.Background())
-	go nodes.StartNodeMonitor(context.Background())
+	if nodes.headscale != nil {
+		go nodes.StartNodeMonitor(context.Background())
+	}
 	go nodes.StartRemovalWorker(context.Background())
 	// Before Follow's first sync, so a pool never gets the policy without it.
 	svc.MeshAccess.SetPool(c != nil && c.MeshPool)
