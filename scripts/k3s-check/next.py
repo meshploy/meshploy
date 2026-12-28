@@ -2,8 +2,8 @@
 """Which k3s releases are to be tried, and adding one that passed.
 
     next.py find             the releases to try, as JSON: [{"from", "to"}]
-    next.py entry <release>  that release's versions.json, alone
-    next.py add <release>    adds it to deploy/k3s/versions.json
+    next.py entry <release>  its entry for deploy/k3s/versions.json
+    next.py add              adds the entry given on standard input to it
     next.py test
 """
 import json, re, sys, urllib.parse, urllib.request
@@ -61,9 +61,9 @@ def main():
                         if re.fullmatch(r"stable|v\d+\.\d+", c["name"]) and c.get("latest")}
             print(json.dumps(find([r["k3s"] for r in listed], channels)))
         case ["entry", release]:
-            print(json.dumps([entry(release, newest["min_meshploy"])], indent=2))
-        case ["add", release]:
-            listed.append(entry(release, newest["min_meshploy"]))
+            print(json.dumps(entry(release, newest["min_meshploy"])))
+        case ["add"]:
+            listed.append(json.load(sys.stdin))
             listed.sort(key=lambda r: number(r["k3s"]), reverse=True)
             LIST.write_text(json.dumps(listed, indent=2) + "\n")
         case ["test"]:
