@@ -74,6 +74,9 @@ type DeploymentService struct {
 	// nodes reads a node's metrics, for a build's image download. Assigned
 	// in service.New.
 	nodes *NodeService
+	// k3s holds a deploy until the cluster's upgrade is over: a push that
+	// arrives meanwhile is not sent again. Assigned in service.New.
+	k3s *K3sHold
 	// pulls is each build job's image download under way (*pullWatch), by
 	// job name.
 	pulls sync.Map
@@ -286,6 +289,7 @@ func (s *DeploymentService) triggerDirectDeploy(ctx context.Context, svc *db.Ser
 
 	go func() {
 		bgCtx := context.Background()
+		s.k3s.Wait(bgCtx)
 		namespace := svc.Project.Slug
 
 		if err := appk8s.EnsureNamespace(bgCtx, s.k8s, namespace); err != nil {
@@ -436,6 +440,7 @@ func (a runPipelineArgs) uploadedSource() *appk8s.UploadedSource {
 }
 
 func (s *DeploymentService) runPipeline(ctx context.Context, a runPipelineArgs) {
+	s.k3s.Wait(ctx)
 	// BUILDER_IMAGE overrides; otherwise the builder matching this API's
 	// channel. It is passed to the job below.
 	builderImage := s.cfg.BuilderImage

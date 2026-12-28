@@ -83,6 +83,7 @@ type SystemService struct {
 	// agents mints the migration's own principal. Nil where a server was built
 	// without one, which is every test that does not need it.
 	agents *AgentService
+	notif  *NotificationService
 	// hostFolder is the host agent's folder when it is not the one cfg names
 	// on this machine: the cluster agent's (host).
 	hostFolder hostagent.Folder

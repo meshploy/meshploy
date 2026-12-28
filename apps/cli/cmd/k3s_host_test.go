@@ -87,6 +87,10 @@ func TestKeeperTakesAPatchAtNightOnce(t *testing.T) {
 	require.NoError(t, setK3sSettings(t, map[string]string{"auto": "true", "hour": "2"}))
 	require.NoError(t, k.check(night.Add(-time.Hour)))
 	assert.Empty(t, *started, "not the hour")
+	require.NoError(t, k.check(night))
+	assert.Empty(t, *started, "the updater is off")
+	require.NoError(t, os.MkdirAll(upgradeStateDir(), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(upgradeStateDir(), upgradeEnabledFile), nil, 0o644))
 	require.NoError(t, k.check(night.Add(2*time.Minute)))
 	require.NoError(t, k.check(night.Add(4*time.Minute)))
 	assert.Equal(t, []string{"--patch --requested-by schedule"}, *started, "once a night, never another minor")
@@ -110,8 +114,12 @@ func TestKeeperBringsBackAMachineThatWasOff(t *testing.T) {
 func TestARequestedUpgradeSaysWhatBlocksIt(t *testing.T) {
 	started := keeperFixture(t, &k3s.State{State: k3s.Succeeded})
 	req := hostagent.Request{Type: hostagent.RequestClusterUpgrade, RequestedBy: "ada"}
-	k3sBlockers = func(k3s.Release) []string { return []string{"The server is not ready."} }
 	_, _, _, err := hostRunRequest(req)
+	assert.ErrorContains(t, err, "updater is off")
+	require.NoError(t, os.MkdirAll(upgradeStateDir(), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(upgradeStateDir(), upgradeEnabledFile), nil, 0o644))
+	k3sBlockers = func(k3s.Release) []string { return []string{"The server is not ready."} }
+	_, _, _, err = hostRunRequest(req)
 	assert.ErrorContains(t, err, "The server is not ready.")
 	assert.Empty(t, *started)
 

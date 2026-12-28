@@ -40,6 +40,7 @@ type PreviewService struct {
 	projects    *ProjectService
 	promotions  *PromotionService
 	deployments *DeploymentService
+	k3s         *K3sHold
 	// pulls lists a repository's open pull requests; a test's own when set.
 	pulls func(ctx context.Context, integration *db.GitIntegration, repo string) ([]PullRequest, error)
 	// changes lists the files between two commits; a test's own when set.
@@ -473,6 +474,7 @@ func (s *PreviewService) Start(ctx context.Context) {
 			return
 		case <-ticker.C:
 		}
+		s.k3s.Wait(ctx)
 		var roots []uuid.UUID
 		if err := s.db.WithContext(ctx).Model(&db.PreviewSettings{}).Pluck("project_id", &roots).Error; err != nil {
 			log.Printf("previews: %v", err)
@@ -490,6 +492,7 @@ func (s *PreviewService) Start(ctx context.Context) {
 // settings, as at any other check.
 func (s *PreviewService) SyncSoon(projectID uuid.UUID) {
 	go func() {
+		s.k3s.Wait(context.Background())
 		if err := s.Sync(context.Background(), projectID); err != nil {
 			log.Printf("previews of project %s: %v", projectID, err)
 		}

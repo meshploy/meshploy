@@ -59,6 +59,7 @@ type Services struct {
 	DNSProviders    *DNSProviderService
 	Backups         *BackupService
 	System          *SystemService
+	K3s             *K3sHold
 	// Fleet is the link to an account plane (Meshploy Cloud); idle until enrolled.
 	Fleet          *FleetService
 	Notifications  *NotificationService
@@ -299,6 +300,9 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	deployments.host = host
 	nodes.host = host
 	domains.host = host
+	k3s := &K3sHold{host: host}
+	deployments.k3s = k3s
+	backups.k3s = k3s
 	nodes.nodePorts = workloads.nodePortMeshOnly.Store
 	tcpRoutes := &TCPRouteService{db: db, k8s: k8sClient, host: host}
 	workloads.tcpRoutes = tcpRoutes
@@ -374,7 +378,8 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		Storage:         &StorageService{db: db},
 		DNSProviders:    dnsProviders,
 		Backups:         backups,
-		System:          &SystemService{db: db, cfg: c, ent: entitlements, agents: agents, hostFolder: host},
+		System:          &SystemService{db: db, cfg: c, ent: entitlements, agents: agents, hostFolder: host, notif: notif},
+		K3s:             k3s,
 		Notifications:   notif,
 		EmailConfig:     emailConfig,
 		VariableGroups:  varGroups,
@@ -432,6 +437,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		time.Sleep(resumeAfter)
 		svc.System.SyncEdge(context.Background())
 	}()
+	go svc.System.followK3s(context.Background())
 	go notif.StartDeliveryReaper(context.Background())
 	go gitSvc.StartAbandonedAppReaper(context.Background())
 	if nodes.headscale != nil {
@@ -446,7 +452,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	svc.Runners = newRunnerService(db, k8sClient)
 	go svc.Runners.Start(context.Background())
 	svc.Features = &FeatureService{db: db}
-	svc.Previews = &PreviewService{db: db, git: gitSvc, varGroups: varGroups, projects: projects, promotions: svc.Promotions, deployments: deployments, comments: providerComments{git: gitSvc}}
+	svc.Previews = &PreviewService{db: db, git: gitSvc, varGroups: varGroups, projects: projects, promotions: svc.Promotions, deployments: deployments, comments: providerComments{git: gitSvc}, k3s: k3s}
 	svc.Promotions.forgetPreviews = svc.Previews.forget
 	if c != nil {
 		go svc.Previews.Start(context.Background())

@@ -105,7 +105,7 @@ func (k *k3sKeeper) check(now time.Time) error {
 	}
 	patch := k3s.Next(k.list, current, true)
 	local := now.Local()
-	if !report.Settings.Auto || patch == nil || local.Hour() != report.Settings.Hour || k.night == local.Format(time.DateOnly) {
+	if !report.Settings.Auto || !k3sAllowed() || patch == nil || local.Hour() != report.Settings.Hour || k.night == local.Format(time.DateOnly) {
 		return nil
 	}
 	// One that failed here waits for a person.
@@ -114,6 +114,12 @@ func (k *k3sKeeper) check(now time.Time) error {
 	}
 	k.night = local.Format(time.DateOnly)
 	return launchK3s("--patch", "--requested-by", "schedule")
+}
+
+// k3sAllowed is the switch only root holds: with the updater off, nothing the
+// API writes, the settings included, starts an upgrade.
+func k3sAllowed() bool {
+	return fileExists(filepath.Join(upgradeStateDir(), upgradeEnabledFile))
 }
 
 func readK3sSettings() hostagent.K3sSettings {
@@ -130,6 +136,9 @@ func launchRequestedK3s(req hostagent.Request) ([]byte, error) {
 	if !k3sInstalled() {
 		return nil, errors.New("this machine does not run the cluster's server")
 	}
+	if !k3sAllowed() {
+		return nil, errors.New("the updater is off on this server: turn it on with sudo meshploy updater start")
+	}
 	if err := noK3sUpgrade(); err != nil {
 		return nil, err
 	}
@@ -144,7 +153,7 @@ func launchRequestedK3s(req hostagent.Request) ([]byte, error) {
 	if why := k3sBlockers(*next); len(why) > 0 {
 		return nil, errors.New(strings.Join(why, " "))
 	}
-	if err := launchK3s("--requested-by", req.RequestedBy); err != nil {
+	if err := launchK3s("--requested-by", clip(req.RequestedBy)); err != nil {
 		return nil, err
 	}
 	return json.Marshal(map[string]string{"to": next.K3s})
