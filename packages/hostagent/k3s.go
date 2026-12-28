@@ -53,12 +53,25 @@ type K3sReport struct {
 	Patch bool   `json:"patch"`
 	// NeedsMeshploy is the Meshploy that Next asks for, when this one is older.
 	NeedsMeshploy string `json:"needs_meshploy,omitempty"`
+	// Machines are the cluster's, its server first.
+	Machines []K3sMachine `json:"machines,omitempty"`
+	// UpdaterOff says the server starts no upgrade by itself or from the
+	// console, until root turns its updater on.
+	UpdaterOff bool `json:"updater_off,omitempty"`
 	// Reboot names the machines to restart for the last upgrade to be complete.
 	Reboot []string `json:"reboot,omitempty"`
 	// Behind names the machines that missed it, being off.
 	Behind []string `json:"behind,omitempty"`
 	// Error is why the validated releases could not be read.
 	Error string `json:"error,omitempty"`
+}
+
+// K3sMachine is one machine of the cluster.
+type K3sMachine struct {
+	Name    string `json:"name"`
+	Server  bool   `json:"server"`
+	Version string `json:"version"`
+	Online  bool   `json:"online"`
 }
 
 // Live reports whether the upgrade is running now.

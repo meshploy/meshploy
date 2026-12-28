@@ -6,6 +6,7 @@ import {
   cloneElement,
   type ReactElement,
 } from "react"
+import { AlertCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { TermInfo } from "@/help/term"
 import { Button } from "@/components/ui/button"
@@ -156,5 +157,14 @@ export function NodeCard({
         {sub}
       </span>
     </Button>
+  )
+}
+
+export function ErrorLine({ text }: { text: string }) {
+  return (
+    <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3">
+      <AlertCircle className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />
+      <p className="min-w-0 text-xs whitespace-pre-line break-words text-destructive">{text}</p>
+    </div>
   )
 }

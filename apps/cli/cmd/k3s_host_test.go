@@ -63,7 +63,7 @@ func setK3sSettings(t *testing.T, args map[string]string) error {
 
 func TestKeeperReportsWhereK3sStands(t *testing.T) {
 	keeperFixture(t, &k3s.State{State: k3s.Succeeded, Skipped: []string{"off"}, Reboot: map[string]string{"gateway": "1"}},
-		k3s.Node{Name: "off", Version: "v1.36.8+k3s1"})
+		k3s.Node{Name: "off", Version: "v1.36.8+k3s1"}, k3s.Node{Name: "a-worker", Version: "v1.37.3+k3s1", Ready: true})
 	require.NoError(t, new(k3sKeeper).check(time.Now()))
 	report, _, err := hostagent.ReadK3s(hostagent.Local(hostDir))
 	require.NoError(t, err)
@@ -73,6 +73,12 @@ func TestKeeperReportsWhereK3sStands(t *testing.T) {
 	assert.Equal(t, "99.0.0", report.NeedsMeshploy)
 	assert.Equal(t, []string{"gateway"}, report.Reboot)
 	assert.Equal(t, []string{"off"}, report.Behind)
+	assert.Equal(t, []hostagent.K3sMachine{
+		{Name: "gateway", Server: true, Version: "v1.37.3+k3s1", Online: true},
+		{Name: "a-worker", Version: "v1.37.3+k3s1", Online: true},
+		{Name: "off", Version: "v1.36.8+k3s1"},
+	}, report.Machines)
+	assert.True(t, report.UpdaterOff)
 	assert.Equal(t, hostagent.K3sSettings{Hour: 3}, report.Settings, "off until someone turns it on")
 }
 

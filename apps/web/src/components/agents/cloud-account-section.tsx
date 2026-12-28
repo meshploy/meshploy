@@ -1,12 +1,12 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertCircle, ArrowUpRight, Loader2 } from "lucide-react"
+import { ArrowUpRight, Loader2 } from "lucide-react"
 import { system as systemApi } from "@/lib/api/system"
 import { ApiError } from "@/lib/api"
 import { useMe } from "@/components/auth/use-me"
 import { useAuthStore } from "@/store/auth-store"
 import { Button } from "@/components/ui/button"
-import { Section } from "@/components/services/form-primitives"
+import { ErrorLine, Section } from "@/components/services/form-primitives"
 import { TermInfo } from "@/help/term"
 import { cn, formatRelativeTime } from "@/lib/utils"
 
@@ -191,15 +191,6 @@ function Linked({ email, linkedAt, appURL }: { email?: string; linkedAt?: string
         </div>
       </div>
       {error && <ErrorLine text={error} />}
-    </div>
-  )
-}
-
-function ErrorLine({ text }: { text: string }) {
-  return (
-    <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3">
-      <AlertCircle className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />
-      <p className="text-xs text-destructive">{text}</p>
     </div>
   )
 }

@@ -68,7 +68,19 @@ func (k *k3sKeeper) check(now time.Time) error {
 	}
 	current := nodes[server].Version
 
-	report := hostagent.K3sReport{CheckedAt: now.UTC(), Current: current, Settings: readK3sSettings()}
+	report := hostagent.K3sReport{CheckedAt: now.UTC(), Current: current, Settings: readK3sSettings(), UpdaterOff: !k3sAllowed()}
+	for _, n := range nodes {
+		report.Machines = append(report.Machines, hostagent.K3sMachine{Name: n.Name, Server: n.Server, Version: n.Version, Online: n.Ready})
+	}
+	slices.SortFunc(report.Machines, func(a, b hostagent.K3sMachine) int {
+		if a.Server != b.Server {
+			if a.Server {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.Name, b.Name)
+	})
 	if k.listErr != nil {
 		report.Error = clipLine(k.listErr.Error())
 	}

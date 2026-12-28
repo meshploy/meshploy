@@ -165,6 +165,63 @@ export interface UpgradeStatus {
   log_tail: string[]
 }
 
+/** The cluster's k3s, and its upgrades. */
+export interface K3sStatus {
+  /** The current user owns this server, the only one who upgrades it. */
+  owner: boolean
+  /** The gateway's host agent reports. */
+  enabled: boolean
+  /** An upgrade is asked for and the host agent has not taken it yet. */
+  pending: boolean
+  /** The request asked about, once the host agent took it. */
+  request?: { state: string; error?: string }
+  /** Absent until the gateway has reported. Members get the releases alone. */
+  report?: {
+    checked_at: string
+    current: string
+    settings: K3sSettings
+    /** The validated release an upgrade moves to. */
+    next?: string
+    /** The Meshploy `next` asks for, when this one is older. */
+    needs_meshploy?: string
+    machines?: K3sMachine[]
+    updater_off?: boolean
+    /** Machines to restart for the last upgrade to be complete. */
+    reboot?: string[]
+    /** Machines that missed it, being off. */
+    behind?: string[]
+    error?: string
+  }
+  /** The last upgrade. */
+  run?: {
+    state: string
+    step: string
+    from: string
+    to: string
+    finished_at: string
+    error: string
+    rolled_back: boolean
+    server_moved: boolean
+    moved?: string[]
+    log?: string[]
+  }
+  /** The last upgrade is running now. */
+  live: boolean
+}
+
+export interface K3sSettings {
+  auto: boolean
+  /** From 0 to 23, on the server's clock. */
+  hour: number
+}
+
+export interface K3sMachine {
+  name: string
+  server: boolean
+  version: string
+  online: boolean
+}
+
 export type ReleaseChannel = "stable" | "edge"
 
 export interface ChannelCommit {
@@ -294,6 +351,16 @@ export const system = {
         : { method: "POST" },
       token
     ),
+
+  /** With the request an upgrade or a settings change returned, how it went. */
+  k3s: (token: string, request?: string) =>
+    apiFetch<K3sStatus>(`/api/v1/system/k3s${request ? `?request=${request}` : ""}`, {}, token),
+
+  upgradeK3s: (token: string) =>
+    apiFetch<{ request: string }>("/api/v1/system/k3s/upgrade", { method: "POST" }, token),
+
+  setK3sSettings: (settings: K3sSettings, token: string) =>
+    apiFetch<{ request: string }>("/api/v1/system/k3s/settings", { method: "PUT", body: JSON.stringify(settings) }, token),
 
   hostAgent: (token: string) =>
     apiFetch<HostAgentStatus>("/api/v1/system/host-agent", {}, token),

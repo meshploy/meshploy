@@ -14,6 +14,7 @@ import { templatesHandlers } from "./templates"
 import { routesHandlers } from "./routes"
 import { clusterHandlers } from "./cluster"
 import { systemHandlers } from "./system"
+import { k3sHandlers } from "./k3s"
 import { runnersHandlers } from "./runners"
 import { modelHandlers } from "./models"
 
@@ -38,5 +39,6 @@ export const handlers = [
   ...routesHandlers,
   ...clusterHandlers,
   ...systemHandlers,
+  ...k3sHandlers,
   http.all("/api/*", ({ request }) => HttpResponse.json({ detail: `Demo endpoint not implemented: ${request.method} ${new URL(request.url).pathname}` }, { status: 501 })),
 ]

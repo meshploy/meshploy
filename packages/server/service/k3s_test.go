@@ -66,7 +66,7 @@ func TestK3sOver(t *testing.T) {
 
 func TestK3sForMembersNamesNoMachine(t *testing.T) {
 	st := K3sStatus{
-		Report: &hostagent.K3sReport{Current: "v1.37.3+k3s1", Next: "v1.37.4+k3s1", Error: "secret-box", Reboot: []string{"secret-box"}, Behind: []string{"secret-box"}},
+		Report: &hostagent.K3sReport{Current: "v1.37.3+k3s1", Next: "v1.37.4+k3s1", Error: "secret-box", Machines: []hostagent.K3sMachine{{Name: "secret-box"}}, Reboot: []string{"secret-box"}, Behind: []string{"secret-box"}},
 		Run: &hostagent.K3sRun{State: "failed", Step: "Updating secret-box", RequestedBy: "secret-box", Error: "secret-box", Log: []string{"secret-box"},
 			Moved: []string{"secret-box"}, Skipped: []string{"secret-box"}, Reboot: map[string]string{"secret-box": "x"}},
 	}

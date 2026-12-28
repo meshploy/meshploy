@@ -1,0 +1,221 @@
+import { useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { AlertCircle, ArrowRight, Check, Loader2, Power, RotateCcw, Server, type LucideIcon } from "lucide-react"
+import { system as systemApi, type K3sMachine, type K3sSettings, type K3sStatus } from "@/lib/api/system"
+import { ApiError } from "@/lib/api"
+import { useAuthStore } from "@/store/auth-store"
+import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { ErrorLine, Section } from "@/components/services/form-primitives"
+import { TermInfo } from "@/help/term"
+import { cn, formatRelativeTime } from "@/lib/utils"
+
+const short = (release: string) => release.replace(/\+k3s1$/, "")
+const hourLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`
+
+/**
+ * The cluster's k3s, machine by machine, and its upgrade. Every member reads
+ * which release runs; the machines and the controls are the server owner's.
+ */
+export function K3sSection() {
+  const token = useAuthStore((s) => s.token)!
+  const qc = useQueryClient()
+  // The last thing asked of the server: the host agent answers it later.
+  const [asked, setAsked] = useState<{ id: string; settings?: K3sSettings }>()
+
+  const { data } = useQuery({
+    queryKey: ["system-k3s", asked?.id],
+    queryFn: () => systemApi.k3s(token, asked?.id),
+    placeholderData: (previous) => previous,
+    refetchInterval: ({ state }) => (state.data && (underWay(state.data) || (asked && !answered(state.data))) ? 3_000 : 60_000),
+  })
+  const onSuccess = () => qc.invalidateQueries({ queryKey: ["system-k3s"] })
+  const upgrade = useMutation({
+    mutationFn: () => systemApi.upgradeK3s(token),
+    onSuccess: ({ request }) => { setAsked({ id: request }); return onSuccess() },
+  })
+  const save = useMutation({
+    mutationFn: (settings: K3sSettings) => systemApi.setK3sSettings(settings, token),
+    onSuccess: ({ request }, settings) => { setAsked({ id: request, settings }); return onSuccess() },
+  })
+
+  const report = data?.report
+  if (!data || !report) return null
+
+  const busy = underWay(data) || upgrade.isPending
+  const failed = failedHere(data)
+  const refused = data.request?.state === "failed" ? data.request.error : undefined
+  const cannotSend = upgrade.error ?? save.error
+  const error = refused ?? (cannotSend && (cannotSend instanceof ApiError ? cannotSend.detail : "Could not reach the server."))
+  // The gateway reports its settings once a minute: until then, what was asked.
+  const settings = (save.isPending ? save.variables : refused ? undefined : asked?.settings) ?? report.settings
+  const locked = !data.enabled || !!report.updater_off
+  const unexplained = failed && !(report.machines ?? []).some((m) => failureOf(m, data))
+
+  return (
+    <Section
+      title="Kubernetes (k3s)"
+      subtitle={summary(data)}
+      action={
+        data.owner && report.next && !report.needs_meshploy && !busy && (
+          <Button size="sm" variant={failed ? "outline" : "default"} disabled={locked} onClick={() => upgrade.mutate()}>
+            {failed ? "Try again" : `Upgrade to ${short(report.next)}`}
+          </Button>
+        )
+      }
+    >
+      {error && <ErrorLine text={error} />}
+      {data.owner && unexplained && data.run?.error && <ErrorLine text={data.run.error} />}
+
+      {data.owner && !!report.machines?.length && (
+        <Table data-testid="k3s-machines">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="pl-0">Machine</TableHead>
+              <TableHead>Release</TableHead>
+              <TableHead>State</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {report.machines.map((m) => <MachineRow key={m.name} machine={m} status={data} />)}
+          </TableBody>
+        </Table>
+      )}
+
+      {data.owner && !!data.run?.log?.length && (
+        <details className="text-xs text-muted-foreground">
+          <summary className="w-fit cursor-pointer hover:text-foreground">
+            {data.live ? "Steps so far" : `Last upgrade, ${formatRelativeTime(new Date(data.run.finished_at))}`}
+          </summary>
+          <pre className="mt-2 overflow-x-auto rounded-md bg-muted/50 p-3 font-mono">{data.run.log.join("\n")}</pre>
+        </details>
+      )}
+
+      {data.owner && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-border/60 pt-4">
+          <Switch
+            aria-label="Take patches at night"
+            checked={settings.auto}
+            disabled={locked || save.isPending}
+            onCheckedChange={(auto) => save.mutate({ ...settings, auto })}
+          />
+          <div className="min-w-0 flex-1 basis-52">
+            <p className="flex items-center gap-1.5 text-sm">Take patches at night <TermInfo id="nodes.k3s-auto" /></p>
+            <p className="text-xs text-muted-foreground">Validated patches only. A new Kubernetes minor always waits for you.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">starts at</span>
+            <Select value={String(settings.hour)} disabled={locked || save.isPending} onValueChange={(v) => v && save.mutate({ ...settings, hour: Number(v) })}>
+              <SelectTrigger size="sm" aria-label="Hour, on the server's clock" title="On the server's clock">
+                <SelectValue>{hourLabel(settings.hour)}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 24 }, (_, hour) => (
+                  <SelectItem key={hour} value={String(hour)}>{hourLabel(hour)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {locked && (
+            <p className="basis-full text-xs text-muted-foreground">
+              Upgrades are off on the gateway. Turn them on there with{" "}
+              <code className="font-mono">sudo meshploy {data.enabled ? "updater" : "host"} start</code>
+            </p>
+          )}
+        </div>
+      )}
+    </Section>
+  )
+}
+
+function MachineRow({ machine, status }: { machine: K3sMachine; status: K3sStatus }) {
+  const { icon: Icon, tone, text, version } = stateOf(machine, status)
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableCell className="pl-0">
+        <span className="flex items-center gap-2">
+          <Server className="size-3.5 shrink-0 text-muted-foreground" />
+          {machine.name}
+          {machine.server && <span className="text-xs text-muted-foreground">server</span>}
+        </span>
+      </TableCell>
+      <TableCell className="font-mono text-xs">{short(version ?? machine.version)}</TableCell>
+      <TableCell className="whitespace-normal">
+        <span className="flex items-center gap-2">
+          <Icon className={cn("size-3.5 shrink-0", tone, Icon === Loader2 && "animate-spin motion-reduce:animate-none")} />
+          {text}
+        </span>
+      </TableCell>
+    </TableRow>
+  )
+}
+
+const answered = (s: K3sStatus) => s.request?.state === "succeeded" || s.request?.state === "failed"
+
+/** Asked for, running, or over since the gateway last looked at its machines. */
+function underWay({ pending, live, run, report }: K3sStatus) {
+  return pending || live || (!!run?.finished_at && !!report && new Date(run.finished_at) > new Date(report.checked_at))
+}
+
+/** The release still offered is one that failed on this cluster. */
+function failedHere(s: K3sStatus) {
+  return !underWay(s) && s.run?.state === "failed" && s.run.to === s.report?.next
+}
+
+/** What failed on this machine, which the error names first. */
+function failureOf(m: K3sMachine, { run }: K3sStatus) {
+  const prefix = m.server ? "the server: " : `${m.name}: `
+  return run?.error.startsWith(prefix) ? run.error.slice(prefix.length).split("\n")[0] : undefined
+}
+
+function summary(s: K3sStatus) {
+  const { run } = s
+  const report = s.report!
+  const current = short(report.current)
+  if (s.pending) return "The gateway is about to start the upgrade."
+  if (s.live) return `Upgrading to ${short(run!.to)}. Changes are possible again in a few minutes.`
+  if (underWay(s)) return "Checking every machine after the upgrade."
+  if (failedHere(s)) {
+    return run!.rolled_back
+      ? `${short(run!.to)} did not work here: everything is back on ${short(run!.from)}`
+      : `${short(run!.to)} did not work here, and not every machine went back to ${short(run!.from)}`
+  }
+  if (report.next && report.needs_meshploy) return `${current}. ${short(report.next)} needs Meshploy ${report.needs_meshploy}: upgrade Meshploy first.`
+  if (report.next) return `${short(report.next)} is ready, you run ${current}. Apps keep running, deployments wait for a few minutes.`
+  if (report.error) return `${current}. The validated releases could not be read, so none is offered.`
+  if (run?.state === "succeeded" && run.to === report.current) return `${current}, upgraded ${formatRelativeTime(new Date(run.finished_at))}`
+  return `${current}, the newest validated release`
+}
+
+type MachineState = { icon: LucideIcon; tone: string; text: string; version?: string }
+
+function stateOf(m: K3sMachine, s: K3sStatus): MachineState {
+  const { run } = s
+  const report = s.report!
+  const done = { icon: Check, tone: "text-ok" }
+  const waits = { icon: ArrowRight, tone: "text-muted-foreground" }
+  const off = { icon: Power, tone: "text-muted-foreground", text: "Off: updated when it is back" }
+
+  if (s.live && run) {
+    const working = { icon: Loader2, tone: "text-next" }
+    const moved = run.moved ?? []
+    const touched = m.server ? run.server_moved : moved.includes(m.name)
+    if (!touched) return m.online ? { ...waits, text: "Waiting" } : off
+    // Once the error is set, everything that moved is on its way back.
+    if (run.error) return { ...working, text: "Going back" }
+    const last = m.server ? moved.length === 0 : moved.at(-1) === m.name
+    return last ? { ...working, text: "Updating" } : { ...done, text: "Done", version: run.to }
+  }
+  if (failedHere(s)) {
+    const why = failureOf(m, s)
+    if (why) return { icon: AlertCircle, tone: "text-destructive", text: why }
+    if (m.server ? run!.server_moved : run!.moved?.includes(m.name)) return { icon: RotateCcw, tone: "text-muted-foreground", text: "Went back" }
+  }
+  if (report.reboot?.includes(m.name)) return { icon: Power, tone: "text-next", text: "Restart it to finish" }
+  if (!m.online) return report.next || report.behind?.includes(m.name) ? off : { ...off, text: "Off" }
+  if (report.next && !report.needs_meshploy) return m.server ? { icon: ArrowRight, tone: "text-next", text: "Goes first" } : { ...waits, text: "Then this one" }
+  if (m.version !== report.current) return { ...waits, text: "On another release than the server" }
+  return { ...done, text: "Up to date" }
+}
