@@ -223,6 +223,12 @@ func (h *Host) Probe() error {
 	return nil
 }
 
+// placeK3s puts $new in place as k3s. SELinux only starts a program that
+// carries the label the installed one has, and a moved file keeps its own.
+const placeK3s = `mv "$new" "$bin.new"
+if [ -e /sys/fs/selinux/enforce ]; then chcon --reference="$bin" "$bin.new"; fi
+mv "$bin.new" "$bin"`
+
 const appArmorFile = "/sys/module/apparmor/parameters/enabled"
 
 // serverSwap runs with k3s stopped: what it copies is then whole, and the
@@ -237,7 +243,8 @@ if ! cp -a "$DATA/db" "$DATA/cred" "$DATA/tls" "$DATA/token" "$DIR/previous.new/
   systemctl start k3s; exit 1
 fi
 rm -rf "$DIR/previous"; mv "$DIR/previous.new" "$DIR/previous"
-mv "$DIR/k3s.new" "$bin.new"; mv "$bin.new" "$bin"
+new="$DIR/k3s.new"
+` + placeK3s + `
 systemctl start k3s`
 
 // SwapServer keeps the server's program and database, and starts r.
@@ -263,7 +270,8 @@ systemctl stop k3s
 if [ "$DATABASE" = true ]; then
   for f in db cred tls token; do rm -rf "$DATA/$f"; cp -a "$DIR/previous/$f" "$DATA/"; done
 fi
-cp -p "$DIR/previous/k3s" "$bin.new"; mv "$bin.new" "$bin"
+cp -p "$DIR/previous/k3s" "$DIR/k3s.new"; new="$DIR/k3s.new"
+` + placeK3s + `
 systemctl start k3s`
 
 // RevertServer starts the release the server had, with the database it had
@@ -294,10 +302,17 @@ curl -fsSL --retry 3 -o "$DIR/k3s.new" "$url"
 echo "$sum  $DIR/k3s.new" | sha256sum -c - >/dev/null
 chmod 755 "$DIR/k3s.new"
 cp -p "$bin" "$DIR/previous/k3s"
-printf 'cp -p %s/previous/k3s %s.new && mv %s.new %s && systemctl restart k3s-agent\n' "$DIR" "$bin" "$bin" "$bin" > "$DIR/revert.sh"
+{
+  echo "set -eu; bin=$bin; new=$DIR/k3s.back; cp -p $DIR/previous/k3s $DIR/k3s.back"
+  cat <<'PLACE'
+` + placeK3s + `
+systemctl restart k3s-agent
+PLACE
+} > "$DIR/revert.sh"
 systemctl stop $UNIT.timer 2>/dev/null || true
 systemd-run --quiet --collect --unit=$UNIT --on-active=11min /bin/sh "$DIR/revert.sh"
-mv "$DIR/k3s.new" "$bin.new"; mv "$bin.new" "$bin"
+new="$DIR/k3s.new"
+` + placeK3s + `
 systemd-run --quiet --collect --on-active=3s systemctl restart k3s-agent
 echo "apparmor=$(cat ` + appArmorFile + ` 2>/dev/null || true)"`
 
