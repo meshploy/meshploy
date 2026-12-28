@@ -181,13 +181,14 @@ The host agent: a systemd service on the gateway, `meshployd.service`, that repo
 ```bash
 sudo meshploy k3s upgrade --check   # run the checks, change nothing
 sudo meshploy k3s upgrade           # move the cluster to the next validated k3s
+sudo meshploy k3s upgrade --patch   # only to a patch of the same Kubernetes minor
 ```
 
 Moves the cluster to the next k3s release Meshploy has validated (`deploy/k3s/versions.json` on `main`), one minor at a time: the gateway first, then each machine that is on, one by one. Apps keep running. It does not start while a build, a job, a backup or a deployment is under way, or when it could not go back.
 
 Before the gateway moves, its k3s program and database are copied to `/var/lib/meshploy/k3s/previous`, readable by root only. If the gateway, a machine or an app does not come back as it was, every machine returns to the release it had. Going back a minor also restores the database, so what changed in the cluster during the upgrade is lost; going back a patch keeps it. An upgrade cut short, by a restart for instance, is taken back by the host agent.
 
-A machine that was off keeps its earlier release. When the upgrade names machines to restart, restart them: until then their kernel applies the security rules the earlier k3s loaded.
+A machine that was off keeps its earlier release until it is back; the host agent then upgrades it alone. The host agent also takes validated patches at night when the console's **Take patches at night** is on, and runs the upgrades the console asks for; both need the updater on (`meshploy updater start`). When the upgrade names machines to restart, restart them: until then their kernel applies the security rules the earlier k3s loaded.
 
 ---
 

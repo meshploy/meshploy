@@ -766,6 +766,8 @@ export const workspaceHandlers = [
       { event: "agent.token_created", group: "Organization", title: "Agent token created", description: "A token was minted for an agent. It can act on this organization until revoked.", tone: "warning", recommended: true },
       { event: "node.offline", group: "Node", title: "Node went offline", description: "A node stopped answering on the mesh. Its workloads reschedule only if another node can take them.", tone: "warning", recommended: true },
       { event: "node.online", group: "Node", title: "Node came back", description: "A node that was reported offline is answering again.", tone: "good", recommended: false },
+      { event: "cluster.upgraded", group: "Cluster", title: "k3s upgraded", description: "The cluster moved to another k3s release. Sent to the organization that owns the server.", tone: "good", recommended: false },
+      { event: "cluster.upgrade_failed", group: "Cluster", title: "k3s upgrade failed", description: "The cluster could not move to another k3s release, and went back to the one it had. Sent to the organization that owns the server.", tone: "bad", recommended: true },
     ])
   ),
   http.get(`${O}/routes`, () => json(db["routes"])),

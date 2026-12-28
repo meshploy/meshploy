@@ -66,6 +66,18 @@ The Mesh page says which relays this install uses. The server's operator chooses
 
 The gateway's relay is served on the same name and port as the mesh's control server, so it needs no new name or certificate. It also answers on UDP port 3478, which helps machines find a direct path, so that port has to be open on the gateway's firewall. An install on a local network with no domain always relays through itself, on its local address.
 
+## Upgrading Kubernetes {#k3s}
+
+Your apps run on **k3s**, a small Kubernetes installed on the gateway and every machine of the cluster. Meshploy offers a new k3s release only once it has passed a full trial: apps, builds, databases, backups and a second machine, before and after the upgrade.
+
+The server's owner upgrades it from Settings, or with `sudo meshploy k3s upgrade` on the gateway. The gateway goes first, then each machine, one by one. Apps keep running. Deployments and changes wait until it is over, a few minutes later; a push received meanwhile deploys then. Scheduled jobs still start on time.
+
+If the gateway, a machine or an app does not come back as it was, the whole cluster returns to the release it had, and the notification channels listening for it hear **k3s upgrade failed**. A machine that was off is upgraded by itself once it is back.
+
+**Take patches at night** lets the gateway take validated patches by itself, at the hour you choose on its clock. It waits for the next night while something is being deployed, built or backed up, and does not retry a release that failed here. A new Kubernetes minor (1.37 to 1.38) always waits for you.
+
+Some releases need a machine restarted to finish. Meshploy says which, and restarts nothing itself.
+
 ## Metrics history {#metrics-history}
 
 Meshploy reads every online node and every running service once a minute and keeps what it reads, so a node's page and a service's overview can show the last hour, day or week, not only this moment. A node's history is its CPU, memory, disk and network; a service's is its CPU, memory, running pods and restarts, summed over its pods.
@@ -80,5 +92,6 @@ Readings are kept as they are for a day. After that each five minutes becomes on
 - **Mesh-only** {#mesh-only -> roles}: On the mesh but not in the cluster: nothing is scheduled on it, and routes can reach its ports.
 - **Keep metrics for** {#metric-retention -> metrics-history}: How many days node and service readings are stored, from 1 to 30.
 - **New** {#new-node -> joining}: A machine that joined by itself with a token and that no admin has looked at yet.
+- **Take patches at night** {#k3s-auto -> k3s}: The gateway upgrades k3s by itself, for validated patches only.
 - **Relay** {#relay -> relays}: A server that passes on encrypted traffic between two machines that cannot reach each other directly.
 - **Provisioning token** {#provisioning-token -> joining}: A join token that works once. A registration token can be used again.
