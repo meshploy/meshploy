@@ -29,7 +29,9 @@ const (
 )
 
 // The grid: every rule an action goes through with allow, and what the console
-// shows (GET /access-grid). Changing who may do something is changing it here.
+// shows (GET /access-grid). Whether an agent or an application may, and when a
+// person confirms, is changed here; Needs is only shown, and is changed in the
+// check of each handler too.
 var (
 	eraseData = GridRule{Label: "Erase or overwrite data", Needs: "delete", Agent: true, App: true, Confirm: confirmInProduction, Holds: []string{
 		"Delete a database, a volume or a project", "Wipe a database, or restore a backup over it",

@@ -352,13 +352,24 @@ func TestEscalatingOrLosingDataAsksToConfirm(t *testing.T) {
 	}
 }
 
-// A key for an agent that is not there says so.
-func TestAKeyForAnUnknownAgentNamesTheAgent(t *testing.T) {
+// An agent that is not there is a 404, through the real routes: a key names it
+// in its address, which the check in front of every route refuses; an OAuth
+// approval names it in its body, and is told which id is wrong.
+func TestAnUnknownAgentIsNotFound(t *testing.T) {
 	f := newReauthFixture(t)
-	admin := f.person(t, "admin", db.RoleAdmin)
-	resp := f.api.PostCtx(f.session(t, admin, time.Minute), "/api/v1/orgs/"+f.org.ID.String()+"/agents/"+uuid.NewString()+"/tokens", map[string]any{"name": "k"})
-	if resp.Code != http.StatusNotFound || !strings.Contains(resp.Body.String(), "that agent is not in this organisation") {
-		t.Errorf("%d %s, want a 404 naming the agent", resp.Code, resp.Body)
+	_, f.api = humatest.New(t)
+	f.h.Register(f.api)
+	admin := f.session(t, f.person(t, "admin", db.RoleAdmin), time.Minute)
+	must(t, f.database.Create(&db.OAuthClient{ClientID: "c", RedirectURIs: `["https://app.example.test"]`}).Error)
+
+	key := f.api.PostCtx(admin, "/api/v1/orgs/"+f.org.ID.String()+"/agents/"+uuid.NewString()+"/tokens", map[string]any{"name": "k"})
+	if key.Code != http.StatusNotFound {
+		t.Errorf("a key: %d %s, want 404", key.Code, key.Body)
+	}
+	approval := f.api.PostCtx(admin, "/api/v1/oauth/authorize", map[string]any{"client_id": "c", "redirect_uri": "https://app.example.test",
+		"code_challenge": "abc", "code_challenge_method": "S256", "org_id": f.org.ID, "agent_id": uuid.New(), "approve": true})
+	if approval.Code != http.StatusNotFound || !strings.Contains(approval.Body.String(), "that agent is not in this organisation") {
+		t.Errorf("an OAuth approval: %d %s, want a 404 naming the agent", approval.Code, approval.Body)
 	}
 }
 

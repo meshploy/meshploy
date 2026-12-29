@@ -42,11 +42,12 @@ func TestTheGrid(t *testing.T) {
 		must(t, f.database.Create(&s).Error)
 		return at(p) + "/services/" + s.ID.String()
 	}
+	ran := time.Now()
 	volume := func(p db.Project) string {
 		name := "v" + uuid.NewString()[:8]
 		v := db.Volume{ProjectID: p.ID, Name: name, Slug: name, StorageGB: 1}
 		must(t, f.database.Create(&v).Error)
-		must(t, f.database.Create(&db.VolumeBackupConfig{VolumeID: v.ID, StorageIntegrationID: storage.ID, Schedule: "0 2 * * *", RetentionDays: 30, Enabled: true}).Error)
+		must(t, f.database.Create(&db.VolumeBackupConfig{VolumeID: v.ID, StorageIntegrationID: storage.ID, Schedule: "0 2 * * *", RetentionDays: 30, Enabled: true, LastBackupAt: &ran}).Error)
 		return at(p) + "/volumes/" + v.ID.String()
 	}
 	stack := func(p db.Project) string {
@@ -62,7 +63,17 @@ func TestTheGrid(t *testing.T) {
 	}
 	grant := func(to string) string { return org + "/members/" + to + "/permissions" }
 	name := func() map[string]any { return map[string]any{"name": "n" + uuid.NewString()[:8]} }
-	shorter := map[string]any{"storage_integration_id": storage.ID, "schedule": "0 2 * * *", "retention_days": 1}
+	gateway := db.Node{OrganizationID: f.org.ID, Name: "gateway", K3sRole: db.K3sRoleServer}
+	must(t, f.database.Create(&gateway).Error)
+	openToAll := func() map[string]any {
+		return map[string]any{"from_kind": "all", "to_node_id": gateway.ID, "ports": "22", "note": ""}
+	}
+	volumeBackup := func(days int, enabled bool) func() map[string]any {
+		return func() map[string]any {
+			return map[string]any{"storage_integration_id": storage.ID, "schedule": "0 2 * * *", "retention_days": days, "enabled": enabled}
+		}
+	}
+	label := func() map[string]any { return map[string]any{"label": "m"} }
 	viewShop := map[string]any{"resource_type": "project", "resource_id": prod.ID, "action": "view"}
 	write := map[string]any{"query": "DROP TABLE t", "read_only": false}
 
@@ -85,6 +96,7 @@ func TestTheGrid(t *testing.T) {
 	all := func(v string) []string { return slices.Repeat([]string{v}, len(columns)) }
 	admins := []string{yes, yes, no, yes, no, yes, yes, no, yes, no}
 	withRight := []string{ask, ask, ask, no, no, no, no, no, no, no}
+	machines := []string{yes, yes, no, yes, no, no, no, no, no, no}
 	notApps := []string{yes, yes, yes, yes, yes, no, no, no, no, no}
 	adminPeople := []string{yes, yes, no, no, no, no, no, no, no, no}
 	adminsConfirm := []string{ask, ask, no, no, no, no, no, no, no, no}
@@ -112,7 +124,9 @@ func TestTheGrid(t *testing.T) {
 		{"destroy a stack with its volumes", "POST", func() string { return stack(prod) + "/destroy" }, func() map[string]any { return map[string]any{"delete_volumes": true, "delete_routes": false} }, withRight},
 		{"write to a database", "POST", func() string { return service(prod, db.ServiceTypeDatabase) + "/db/query" }, func() map[string]any { return write }, withRight},
 		{"stop a volume's backups", "DELETE", func() string { return volume(prod) + "/backup" }, nil, withRight},
-		{"keep a volume's backups for fewer days", "PUT", func() string { return volume(prod) + "/backup" }, func() map[string]any { return shorter }, withRight},
+		{"keep a volume's backups for fewer days", "PUT", func() string { return volume(prod) + "/backup" }, volumeBackup(1, true), withRight},
+		{"pause a volume's backups", "PUT", func() string { return volume(prod) + "/backup" }, volumeBackup(30, false), withRight},
+		{"keep a volume's backups for longer", "PUT", func() string { return volume(prod) + "/backup" }, volumeBackup(60, true), all(yes)},
 		{"open a terminal", "POST", func() string { return "/api/v1/terminal/ticket" }, func() map[string]any { return map[string]any{"project_id": prod.ID} }, withRight},
 		{"delete a project", "DELETE", func() string {
 			p := db.Project{OrganizationID: f.org.ID, Name: "p", Slug: "p" + uuid.NewString()[:8]}
@@ -121,8 +135,17 @@ func TestTheGrid(t *testing.T) {
 		}, nil, adminsConfirm}, // the members were given nothing on it
 
 		{"create a project", "POST", func() string { return org + "/projects" }, func() map[string]any { n := name(); n["slug"] = n["name"]; return n }, admins},
-		{"add a machine", "POST", func() string { return org + "/node-provisioning-tokens" }, func() map[string]any { return map[string]any{"label": "m"} }, []string{yes, yes, no, yes, no, no, no, no, no, no}},
-		{"remove a machine", "DELETE", machine, nil, []string{yes, yes, no, yes, no, no, no, no, no, no}},
+		{"add a machine", "POST", func() string { return org + "/node-provisioning-tokens" }, label, machines},
+		{"remove a machine", "DELETE", machine, nil, machines},
+		{"register a machine", "POST", func() string { return org + "/nodes" }, func() map[string]any { n := name(); n["tailscale_ip"] = ""; return n }, machines},
+		{"read the machines' registration token", "GET", func() string { return org + "/node-registration-token" }, nil, machines},
+		{"renew the machines' registration token", "POST", func() string { return org + "/node-registration-token" }, nil, machines},
+		{"read the cluster's join token", "GET", func() string { return org + "/cluster/join-token" }, nil, machines},
+		{"revoke a cluster agent", "DELETE", func() string { return machine() + "/cluster-agent" }, nil, machines},
+		{"allow someone's phone", "POST", func() string { return org + "/phone-allowances" }, func() map[string]any { return map[string]any{"user_id": member} }, machines},
+		{"read the network's join key", "GET", func() string { return org + "/cluster/headscale-preauth-key" }, nil, machines},
+		{"make a network join key", "POST", func() string { return org + "/cluster/headscale-preauth-key" }, nil, machines},
+		{"join one's computer to a project", "POST", func() string { return at(prod) + "/join-tokens" }, label, notApps}, // deploy is enough
 
 		{"invite a member", "POST", func() string { return org + "/invitations" }, func() map[string]any {
 			return map[string]any{"email": uuid.NewString() + "@example.test", "role": "member"}
@@ -133,6 +156,23 @@ func TestTheGrid(t *testing.T) {
 		{"grant a member a right", "POST", func() string { return grant(someone(db.RoleMember)) }, func() map[string]any { return viewShop }, adminPeople},
 		{"open the network to someone", "PUT", func() string { return org + "/mesh/reach" }, func() map[string]any {
 			return map[string]any{"user_id": member, "resource_type": "project", "resource_id": prod.ID, "reach": true}
+		}, adminPeople},
+		{"add a network rule", "POST", func() string { return org + "/access/rules" }, openToAll, adminPeople},
+		{"change a network rule", "PUT", func() string {
+			r := db.MeshRule{OrganizationID: f.org.ID, FromKind: db.MeshRuleFromAll, ToNodeID: gateway.ID}
+			must(t, f.database.Create(&r).Error)
+			return org + "/access/rules/" + r.ID.String()
+		}, openToAll, adminPeople},
+		{"send an invitation again", "POST", func() string {
+			i := db.OrgInvitation{OrgID: f.org.ID, Email: uuid.NewString() + "@example.test", Role: db.RoleMember, Token: uuid.NewString(), InvitedBy: owner, ExpiresAt: time.Now().Add(time.Hour)}
+			must(t, f.database.Create(&i).Error)
+			return org + "/invitations/" + i.ID.String() + "/send"
+		}, nil, adminPeople},
+		{"let previews read production's databases", "PUT", func() string {
+			must(t, f.database.Where("project_id = ?", prod.ID).Delete(&db.PreviewSettings{}).Error) // asked when it is turned on
+			return at(prod) + "/preview-settings"
+		}, func() map[string]any {
+			return map[string]any{"base_level_id": prod.ID, "use_production_database": true}
 		}, adminPeople},
 		{"give a machine to someone", "PUT", func() string { return machine() + "/owner" }, func() map[string]any { return map[string]any{"owner_id": member} }, adminPeople},
 		{"open a terminal on a machine", "POST", func() string { return "/api/v1/terminal/ticket" }, func() map[string]any { return map[string]any{"node_id": uuid.NewString()} },
@@ -201,9 +241,10 @@ func TestAnInvitationsLinkIsShownToWhoMayInvite(t *testing.T) {
 	}
 }
 
-// Erasing data takes delete: deploy, which a CI has, or update is not enough,
-// below production either.
-func TestErasingDataTakesDelete(t *testing.T) {
+// Erasing data takes delete, and writing to a database or cutting back its
+// backups takes update: deploy, which a CI has, is not enough, below
+// production either.
+func TestSensitiveActionsTakeTheirRight(t *testing.T) {
 	f := newReauthFixture(t)
 	_, f.api = humatest.New(t)
 	f.h.Register(f.api)
@@ -224,23 +265,31 @@ func TestErasingDataTakesDelete(t *testing.T) {
 		must(t, f.database.Create(&db.ResourcePermission{OrganizationID: f.org.ID, UserID: ci, ResourceType: db.ResourceProject, ResourceID: prod.ID, Action: a}).Error)
 	}
 	at := "/api/v1/orgs/" + f.org.ID.String() + "/projects/" + staging.ID.String()
-	calls := map[string]map[string]any{
-		at + "/services/" + pg.ID.String() + "/reset":                                       {},
-		at + "/services/" + pg.ID.String() + "/backups/" + backups.ID.String() + "/restore": {"key": "x"},
-		at + "/stacks/" + stack.ID.String() + "/destroy":                                    {"delete_volumes": false, "delete_routes": false},
+	service := at + "/services/" + pg.ID.String()
+	erase := map[string]map[string]any{
+		service + "/reset": {},
+		service + "/backups/" + backups.ID.String() + "/restore": {"key": "x"},
+		at + "/stacks/" + stack.ID.String() + "/destroy":         {"delete_volumes": false, "delete_routes": false},
 	}
-	for _, a := range []db.ResourceAction{db.ActionView, db.ActionDeploy, db.ActionCreate, db.ActionUpdate} {
+	change := map[string]map[string]any{
+		service + "/db/query": {"query": "DROP TABLE t", "read_only": false},
+		service + "/backups":  {"storage_integration_id": storage.ID, "schedule": "0 2 * * *", "retention_days": 1},
+	}
+	check := func(with string, calls map[string]map[string]any, refused bool) {
+		t.Helper()
+		for path, body := range calls {
+			if code := f.api.PostCtx(as(ci, middleware.CredentialAgent), path, body).Code; (code == http.StatusForbidden) != refused {
+				t.Errorf("with %s, %s: %d, refused should be %v", with, path, code, refused)
+			}
+		}
+	}
+	for _, a := range []db.ResourceAction{db.ActionView, db.ActionDeploy, db.ActionCreate} {
 		grant(a)
 	}
-	for path, body := range calls {
-		if code := f.api.PostCtx(as(ci, middleware.CredentialAgent), path, body).Code; code != http.StatusForbidden {
-			t.Errorf("without delete, %s: %d, want 403", path, code)
-		}
-	}
+	check("create", change, true)
+	grant(db.ActionUpdate)
+	check("update", change, false)
+	check("update", erase, true)
 	grant(db.ActionDelete)
-	for path, body := range calls {
-		if code := f.api.PostCtx(as(ci, middleware.CredentialAgent), path, body).Code; code == http.StatusForbidden {
-			t.Errorf("with delete, %s: 403", path)
-		}
-	}
+	check("delete", erase, false)
 }
