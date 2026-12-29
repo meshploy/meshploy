@@ -314,6 +314,20 @@ test("the table says a project's row covers all its environments, and a level's 
   await expect(page.getByText("A tick on a project counts for everything inside it.")).toBeVisible()
 })
 
+test("two projects of the same name are told apart by their slug", async ({ page }) => {
+  const project = (n: number, name: string, slug: string) => ({ id: `00000000-0000-0000-0000-0000000000f${n}`, name, slug })
+  await answer(page, "GET", "/projects", 200, [project(1, "Shop", "shop"), project(2, "Shop", "shop-2"), project(3, "Blog", "blog-1")])
+  await loginAsDemo(page)
+  await goto(page, `/agents/${AGENT}`)
+  const can = page.getByRole("table", { name: "What this agent can do" })
+  await expect(can.getByText("shop", { exact: true })).toBeVisible()
+  await expect(can.getByText("shop-2", { exact: true })).toBeVisible()
+  await expect(can.getByRole("button", { name: "Grant deploy on Shop shop-2" })).toBeVisible()
+  // A name of its own is enough.
+  await expect(can.getByRole("row", { name: /Blog/ })).toBeVisible()
+  await expect(can.getByText("blog-1")).toHaveCount(0)
+})
+
 test("ticking a project replaces what was ticked inside it for that action", async ({ page }) => {
   await loginAsDemo(page)
   await goto(page, `/agents/${AGENT}`)

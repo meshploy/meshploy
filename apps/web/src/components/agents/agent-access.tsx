@@ -272,6 +272,9 @@ export function AgentAccessTable({ role, projects, token, onToggle, inside, memb
     if (r.confirm !== "in_production") return { ...fact, note, tone: "yes", answer: "Yes" }
     return { ...fact, note, tone: "below", answer: admin ? "Everywhere but production" : `Where it can ${needs}, except production` }
   }
+  // Two projects of one name are told apart by their slug.
+  const twin = (p: ProjectAccess) => projects.some((o) => o.id !== p.id && o.name === p.name)
+  const nameOf = (p: ProjectAccess) => twin(p) ? `${p.name} ${p.slug}` : p.name
   const workspace = (name: string, may: string, else_ = "Can see only"): Fact => admin ? { name, answer: may, tone: "yes" } : { name, answer: else_ }
   return (
     <div className="space-y-7">
@@ -299,13 +302,14 @@ export function AgentAccessTable({ role, projects, token, onToggle, inside, memb
                       {inside && (
                         // Unfolding is the chevron alone: the name beside it opens the project.
                         <button type="button" onClick={() => flip(p.id)} aria-expanded={open.has(p.id)}
-                          aria-label={`${open.has(p.id) ? "Hide" : "Show"} what is inside ${p.name}`}
+                          aria-label={`${open.has(p.id) ? "Hide" : "Show"} what is inside ${nameOf(p)}`}
                           className="-ml-1.5 mr-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
                           {open.has(p.id) ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
                         </button>
                       )}
                       <span className="truncate">
                         {inside ? <Link to="/projects/$id" params={{ id: p.id }} className={LINK}>{p.name}</Link> : p.name}
+                        {twin(p) && <span className="font-mono text-[11px] text-muted-foreground"> {p.slug}</span>}
                         {/* The project is its production, and its grants cover its levels too. */}
                         {!!p.levels?.length && <span className="text-[11px] text-muted-foreground max-sm:hidden"> · all environments</span>}
                       </span>
@@ -319,7 +323,7 @@ export function AgentAccessTable({ role, projects, token, onToggle, inside, memb
                     return (
                       <td key={a} className="text-center">
                         {onToggle && !admin && !via ? (
-                          <TickBox label={`${p.granted.has(a) ? "Revoke" : "Grant"} ${a} on ${p.name}`} ticked={p.granted.has(a)}
+                          <TickBox label={`${p.granted.has(a) ? "Revoke" : "Grant"} ${a} on ${nameOf(p)}`} ticked={p.granted.has(a)}
                             part={part} onClick={() => onToggle({ type: "project", id: p.id }, a)} />
                         ) : has ? <MarkIcon mark="from" label={via ? `allowed, via ${via}` : "allowed, from its role"} /> : <MarkIcon mark={part ? "part" : "no"} label={part} />}
                       </td>
