@@ -178,6 +178,29 @@ func TestTheGrid(t *testing.T) {
 	}
 }
 
+// An invitation's link makes an account with its role: whoever may not invite
+// is not shown it, or an agent's key could make itself a person admin.
+func TestAnInvitationsLinkIsShownToWhoMayInvite(t *testing.T) {
+	f := newReauthFixture(t)
+	admin, bot := f.person(t, "admin", db.RoleAdmin), f.agent(t, "bot", db.RoleAdmin)
+	invitation := db.OrgInvitation{OrgID: f.org.ID, Email: "new@example.test", Role: db.RoleAdmin, Token: "link", InvitedBy: admin, ExpiresAt: time.Now().Add(time.Hour)}
+	must(t, f.database.Create(&invitation).Error)
+	for who, c := range map[string]struct {
+		ctx  context.Context
+		want string
+	}{
+		"an admin, in the console":     {f.session(t, admin, time.Hour), "link"},
+		"an admin agent's key":         {as(bot, middleware.CredentialAgent), ""},
+		"an application, as the admin": {as(admin, middleware.CredentialOAuth), ""},
+	} {
+		var listed []InvitationDTO
+		must(t, json.NewDecoder(f.api.GetCtx(c.ctx, "/api/v1/orgs/"+f.org.ID.String()+"/invitations").Result().Body).Decode(&listed))
+		if len(listed) != 1 || listed[0].Token != c.want {
+			t.Errorf("%s: %+v, want the invitation with token %q", who, listed, c.want)
+		}
+	}
+}
+
 // Erasing data takes delete: deploy, which a CI has, or update is not enough,
 // below production either.
 func TestErasingDataTakesDelete(t *testing.T) {

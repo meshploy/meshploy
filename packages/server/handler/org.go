@@ -122,7 +122,7 @@ type InvitationDTO struct {
 	Email     string        `json:"email"`
 	Role      db.MemberRole `json:"role"`
 	ExpiresAt string        `json:"expires_at"`
-	Token     string        `json:"token,omitempty" doc:"The invitation link's token. Absent for an invitation that was emailed, whose link only its recipient gets"`
+	Token     string        `json:"token,omitempty" doc:"The invitation link's token. Absent for an invitation that was emailed, whose link only its recipient gets, and for an agent or an application"`
 	Emailed   bool          `json:"emailed" doc:"Whether the link was emailed to the invited address"`
 }
 
@@ -677,9 +677,14 @@ func (h *Handler) ListInvitations(ctx context.Context, input *OrgPathInput) (*Li
 	if err != nil {
 		return nil, err
 	}
+	// Whoever holds the link takes the account: it is for who may invite.
+	mayInvite := h.allow(ctx, giveAccess, uuid.Nil) == nil
 	dtos := make([]InvitationDTO, len(invs))
 	for i, inv := range invs {
 		dtos[i] = toInvitationDTO(inv)
+		if !mayInvite {
+			dtos[i].Token = ""
+		}
 	}
 	return &ListInvitationsOutput{Body: dtos}, nil
 }
