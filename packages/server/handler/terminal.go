@@ -324,6 +324,10 @@ func (h *Handler) NodeTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// podShell opens bash where the image has it, sh otherwise. An exec that fails
+// ends sh there and then, so bash is looked for first.
+const podShell = "export TERM=xterm-256color; command -v bash >/dev/null && exec bash -l; exec sh -l"
+
 // ServiceTerminal upgrades the HTTP connection to WebSocket and streams an
 // interactive shell inside an existing service pod via K8s exec.
 // Authenticated by a single-use ticket passed as the `ticket` query parameter,
@@ -419,7 +423,7 @@ func (h *Handler) ServiceTerminal(w http.ResponseWriter, r *http.Request) {
 		SubResource("exec").
 		VersionedParams(&corev1.PodExecOptions{
 			Container: containerName,
-			Command:   []string{"sh", "-c", "export TERM=xterm-256color; exec bash -l 2>/dev/null || exec sh -l"},
+			Command:   []string{"sh", "-c", podShell},
 			Stdin:     true,
 			Stdout:    true,
 			Stderr:    true,
