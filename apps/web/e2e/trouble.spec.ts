@@ -4,6 +4,7 @@ import { DEMO_ORG_ID, DEMO_PROJECT_ID, DEMO_SVC_API } from "../src/mocks/data"
 // A service that keeps dying says so wherever it shows: its page, with the
 // place to fix it; the services list; the board; and the workspace overview.
 test("an out-of-memory service says so everywhere it shows", async ({ page }) => {
+  test.setTimeout(60_000)
   await loginAsDemo(page)
   await goto(page, `/projects/${DEMO_PROJECT_ID}/services`)
   await page.evaluate(async ([org, project, svc]) => {
@@ -19,7 +20,8 @@ test("an out-of-memory service says so everywhere it shows", async ({ page }) =>
   await expect(page.getByRole("region", { name: "Environments" }).getByText("out of memory")).toBeVisible({ timeout: 15_000 })
 
   await nav.getByRole("link", { name: /Services/ }).click()
-  await expect(page.getByTestId("trouble-tag").first()).toContainText("out of memory", { timeout: 15_000 })
+  // The page may have read its services' state just before: it reads it again 15 s later.
+  await expect(page.getByTestId("trouble-tag").first()).toContainText("out of memory", { timeout: 30_000 })
 
   await page.getByRole("link", { name: /^api port/ }).click()
   const banner = page.getByTestId("trouble-banner")

@@ -22,7 +22,8 @@ test("advice from a build leads from the overview to its fix", async ({ page }) 
   await attention.getByRole("link", { name: /api: no start command/ }).click()
 
   const panel = page.getByTestId("hints-panel")
-  await expect(panel.getByTestId("hint-start_command")).toContainText("It looks like a FastAPI app in app/main.py")
+  // The page may have read the hints just before: it reads them again 15 s later.
+  await expect(panel.getByTestId("hint-start_command")).toContainText("It looks like a FastAPI app in app/main.py", { timeout: 30_000 })
   await expect(panel.getByRole("button", { name: "Build with its Dockerfile" })).toBeVisible()
 
   // The start command opens prefilled, to be checked before it is saved.
@@ -40,6 +41,7 @@ test("advice from a build leads from the overview to its fix", async ({ page }) 
 
 // Dismissing sets the advice aside.
 test("a hint can be dismissed", async ({ page }) => {
+  test.setTimeout(60_000)
   await loginAsDemo(page)
   await goto(page, `/projects/${DEMO_PROJECT_ID}/services`)
   await page.evaluate(async ([org, project, svc]) => {
@@ -50,7 +52,8 @@ test("a hint can be dismissed", async ({ page }) => {
   }, [DEMO_ORG_ID, DEMO_PROJECT_ID, DEMO_SVC_API])
   await page.getByRole("link", { name: /^api port/ }).click()
   const hint = page.getByTestId("hint-memory")
-  await expect(hint).toContainText("It depends on puppeteer, which usually needs 1 GiB or more; its memory limit is 512 MiB.", { timeout: 15_000 })
+  // Read again 15 s later, as above.
+  await expect(hint).toContainText("It depends on puppeteer, which usually needs 1 GiB or more; its memory limit is 512 MiB.", { timeout: 30_000 })
   await hint.getByRole("button", { name: /Dismiss/ }).click()
   await expect(hint).toHaveCount(0, { timeout: 15_000 })
 })
