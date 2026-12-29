@@ -8,8 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/compose-spec/compose-go/v2/loader"
-	composetypes "github.com/compose-spec/compose-go/v2/types"
 	"github.com/google/uuid"
 	meshdb "github.com/meshploy/packages/db"
 	"gorm.io/gorm"
@@ -330,11 +328,7 @@ func resumePlan(steps []RolloutStep, item func(RolloutStep) rollItem) (previous 
 
 // dependsOnOfSpec is the depends_on of the stack's services, from its spec.
 func (s *StackService) dependsOnOfSpec(ctx context.Context, stack *meshdb.Stack) map[string][]string {
-	project, err := loader.LoadWithContext(ctx, composetypes.ConfigDetails{
-		WorkingDir:  "/",
-		ConfigFiles: []composetypes.ConfigFile{{Filename: "docker-compose.yml", Content: []byte(stack.Spec)}},
-		Environment: jsonObjToStrMap(stack.Variables),
-	}, loader.WithSkipValidation)
+	project, err := loadCompose(ctx, stack.Spec, jsonObjToStrMap(stack.Variables))
 	if err != nil {
 		return nil
 	}

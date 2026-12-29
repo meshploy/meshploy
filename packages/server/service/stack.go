@@ -537,10 +537,7 @@ func detectModeMismatch(mode meshdb.StackGitMode, spec string) (suggestedMode me
 // specHasLocalBuildContext returns true when any service in the spec
 // uses a relative build.context path (indicating the full repo is needed).
 func specHasLocalBuildContext(spec string) bool {
-	project, err := loader.LoadWithContext(context.Background(), composetypes.ConfigDetails{
-		WorkingDir:  "/",
-		ConfigFiles: []composetypes.ConfigFile{{Filename: "docker-compose.yml", Content: []byte(spec)}},
-	}, loader.WithSkipValidation)
+	project, err := loadCompose(context.Background(), spec, nil)
 	if err != nil {
 		return false
 	}
@@ -710,11 +707,12 @@ func (s *StackService) apply(ctx context.Context, stackID uuid.UUID, triggerBy u
 		envMap[k] = v
 	}
 
-	project, err := loader.LoadWithContext(ctx, composetypes.ConfigDetails{
-		WorkingDir:  "/",
-		ConfigFiles: []composetypes.ConfigFile{{Filename: "docker-compose.yml", Content: []byte(stack.Spec)}},
-		Environment: envMap,
-	}, loader.WithSkipValidation)
+	project, err := loadCompose(ctx, stack.Spec, envMap)
+	if err == nil {
+		var notes []string
+		notes, err = resolveServiceEnv(ctx, project, stack.Spec, envMap, files)
+		result.Warnings = append(result.Warnings, notes...)
+	}
 	if err != nil {
 		_ = s.db.WithContext(ctx).Model(&stack).Updates(map[string]any{"status": meshdb.StackFailed}).Error
 		return nil, fmt.Errorf("invalid spec: %w", err)
@@ -1576,10 +1574,7 @@ func jsonObjToStrMap(obj meshdb.JSONObject) map[string]string {
 func (s *StackService) uninterpolatedFiles(ctx context.Context, spec string) (map[string][]meshployFile, map[string]string) {
 	out := map[string][]meshployFile{}
 	paths := map[string]string{}
-	project, err := loader.LoadWithContext(ctx, composetypes.ConfigDetails{
-		WorkingDir:  "/",
-		ConfigFiles: []composetypes.ConfigFile{{Filename: "docker-compose.yml", Content: []byte(spec)}},
-	}, loader.WithSkipValidation, func(o *loader.Options) {
+	project, err := loadCompose(ctx, spec, nil, func(o *loader.Options) {
 		o.SkipInterpolation = true
 		o.ResolvePaths = false
 	})

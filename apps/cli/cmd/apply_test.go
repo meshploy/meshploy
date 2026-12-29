@@ -50,3 +50,20 @@ secrets:
 		t.Error("a missing file was not reported")
 	}
 }
+
+// A service's env_file is sent too. One that may be missing does not stop the
+// apply, and neither does .env, which the stack's variables stand for.
+func TestManifestFilesReadsEnvFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "app.env"), []byte("A=1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(dir, "compose.yml")
+	files, err := manifestFiles(manifest, []byte("services:\n  a:\n    env_file: ./app.env\n  b:\n    env_file: [.env, {path: maybe.env, required: false}]\n"))
+	if err != nil || !reflect.DeepEqual(files, map[string]string{"./app.env": "A=1"}) {
+		t.Errorf("%v %v", files, err)
+	}
+	if _, err := manifestFiles(manifest, []byte("services:\n  a:\n    env_file: [gone.env]\n")); err == nil {
+		t.Error("a required one that is missing was not reported")
+	}
+}

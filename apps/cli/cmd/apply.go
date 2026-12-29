@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -84,8 +85,8 @@ Example:
 	},
 }
 
-// manifestFiles reads what a manifest's configs: and secrets: name by file:,
-// relative to the manifest, so they reach the server with it: the server has
+// manifestFiles reads what a manifest's configs: and secrets: name by file:, and
+// its services by env_file:, relative to the manifest, so they reach the server with it: the server has
 // no access to this machine. A file that is missing stops the apply, as it
 // stops docker compose.
 func manifestFiles(manifestPath string, data []byte) (map[string]string, error) {
@@ -95,6 +96,11 @@ func manifestFiles(manifestPath string, data []byte) (map[string]string, error) 
 	var doc struct {
 		Configs map[string]fileRef `yaml:"configs"`
 		Secrets map[string]fileRef `yaml:"secrets"`
+		// Services by name; env_file is a path, or a list of paths or of
+		// path/required.
+		Services map[string]struct {
+			EnvFile any `yaml:"env_file"`
+		} `yaml:"services"`
 	}
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, nil // the server reports a manifest it cannot read
@@ -104,6 +110,34 @@ func manifestFiles(manifestPath string, data []byte) (map[string]string, error) 
 		for _, r := range refs {
 			if r.File != "" {
 				paths = append(paths, r.File)
+			}
+		}
+	}
+	// One that may be missing: marked so, or the .env the stack's variables
+	// stand for on the server.
+	optional := map[string]bool{}
+	addEnv := func(p string, required bool) {
+		if p == "" {
+			return
+		}
+		paths = append(paths, p)
+		if !required || filepath.Clean(p) == ".env" {
+			optional[p] = true
+		}
+	}
+	for _, svc := range doc.Services {
+		entries, ok := svc.EnvFile.([]any)
+		if !ok {
+			entries = []any{svc.EnvFile}
+		}
+		for _, e := range entries {
+			switch v := e.(type) {
+			case string:
+				addEnv(v, true)
+			case map[string]any:
+				p, _ := v["path"].(string)
+				required, set := v["required"].(bool)
+				addEnv(p, required || !set)
 			}
 		}
 	}
@@ -118,6 +152,9 @@ func manifestFiles(manifestPath string, data []byte) (map[string]string, error) 
 			full = filepath.Join(filepath.Dir(manifestPath), p)
 		}
 		b, err := os.ReadFile(full)
+		if errors.Is(err, os.ErrNotExist) && optional[p] {
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", p, err)
 		}
