@@ -17,6 +17,7 @@ test("a new key shows what its agent can do, and ends in 90 days unless told oth
   await expect(erase.getByRole("img", { name: "allowed below production only" })).toHaveCount(2)
   await expect(machine.getByRole("img", { name: "allowed", exact: true })).toHaveCount(1)
   await expect(machine.getByRole("img", { name: "not allowed" })).toHaveCount(1)
+  await expect(can.getByRole("row", { name: /^Members and agents/ }).getByRole("img", { name: "may take access away, not give it" })).toBeVisible()
   // What is a person's alone is no row an agent is allowed.
   await expect(can.getByRole("row", { name: /^Remove a member/ })).toHaveCount(0)
   await expect(can.getByText(/^Only a person can: .*remove a member/)).toBeVisible()
@@ -60,7 +61,7 @@ test("an agent's page changes nothing until Save", async ({ page }) => {
   await loginAsDemo(page)
   await goto(page, `/agents/${AGENT}`)
   const can = page.getByRole("table", { name: "What this agent can do" })
-  await expect(can.getByRole("row", { name: /Nodes, mesh and domains/ }).getByRole("img", { name: "allowed", exact: true })).toBeVisible()
+  await expect(can.getByRole("row", { name: /Nodes and domains/ }).getByRole("img", { name: "allowed", exact: true })).toBeVisible()
   const sent = sentGrants(page)
   await can.getByRole("button", { name: "Grant deploy on Demo Project" }).click()
   await page.getByRole("button", { name: "Reset", exact: true }).click()

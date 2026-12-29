@@ -49,8 +49,8 @@ function MarkIcon({ mark, label }: { mark: Mark; label?: string }) {
   )
 }
 
-/** The workspace areas a member sees and only an admin changes. */
-const WORKSPACE = ["Nodes, mesh and domains", "Integrations and notifications", "Members and agents"]
+/** The workspace areas a member sees and only an admin changes. The mesh's rules give access: a person's. */
+const WORKSPACE = ["Nodes and domains", "Integrations and notifications"]
 export interface ProjectAccess {
   id: string
   name: string
@@ -319,6 +319,9 @@ export function AgentAccessTable({ role, projects, token, onToggle, inside, memb
               <td className="text-center"><MarkIcon mark="yes" /></td>
               <td className="text-center"><MarkIcon mark={admin ? "yes" : "no"} /></td>{blanks(3)}</tr>
           ))}
+          <tr><td className="px-3.5 py-1.5">Members and agents</td>
+            <td className="text-center"><MarkIcon mark="yes" /></td>
+            <td className="text-center">{admin ? <MarkIcon mark="part" label="may take access away, not give it" /> : <MarkIcon mark="no" />}</td>{blanks(3)}</tr>
           <tr><td className="px-3.5 py-1.5">New projects</td><td />
             <td className="text-center"><MarkIcon mark={admin ? "yes" : "no"} /></td>{blanks(3)}</tr>
           {agentRules.length > 0 && group("Sensitive actions", ["with a key", "in an app"])}
