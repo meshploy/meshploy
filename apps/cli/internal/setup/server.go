@@ -138,7 +138,13 @@ func (s *Server) page(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) getState(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.store.Get())
+	// The saved phase reads the same for an install that is running and one a
+	// restart cut short. Only the first can be watched, so the page is told
+	// which it is.
+	writeJSON(w, http.StatusOK, struct {
+		State
+		Installing bool `json:"installing"`
+	}{s.store.Get(), s.Installing()})
 }
 
 func (s *Server) checkDomain(w http.ResponseWriter, r *http.Request) {
@@ -298,15 +304,23 @@ func (s *Server) install(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// One run, however many tabs ask. A second ask watches the first.
+	// One run, however many tabs ask. A second ask watches the first. A page
+	// that only rejoins (?watch=1) never starts one: the run it was told of may
+	// have ended since, and it is shown how.
 	s.mu.Lock()
 	run := s.run
-	if s.ctx.Err() != nil && (run == nil || run.finished()) {
+	watch := r.URL.Query().Get("watch") != ""
+	if watch && run == nil {
+		s.mu.Unlock()
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "no install is running"})
+		return
+	}
+	if !watch && s.ctx.Err() != nil && (run == nil || run.finished()) {
 		s.mu.Unlock()
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "setup is stopping"})
 		return
 	}
-	if run == nil || run.finished() {
+	if !watch && (run == nil || run.finished()) {
 		run = newInstallRun(st.Log)
 		s.run = run
 		go s.doInstall(run, st.Answers)

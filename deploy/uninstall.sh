@@ -398,6 +398,15 @@ fi
 # What a provisioning token was answered with, kept for a rerun.
 sudo rm -f /var/lib/meshploy/provisioned.json 2>/dev/null || true
 
+# ── Kernel setting (both roles) ───────────────────────────────────────────────
+# install.sh lets the mesh address be bound before it exists. The running value
+# goes with the file: install.sh writes the file only when the value is off, so
+# a value left on would make a later install lose it at the next reboot.
+if ! $REINSTALL && [[ -f /etc/sysctl.d/99-meshploy-nonlocal-bind.conf ]]; then
+  sudo rm -f /etc/sysctl.d/99-meshploy-nonlocal-bind.conf
+  sudo sysctl -q -w net.ipv4.ip_nonlocal_bind=0 2>/dev/null || true
+fi
+
 # ── Host agent (gateway) ──────────────────────────────────────────────────────
 # meshploy-host.service is the name it had before meshployd.
 if ! $REINSTALL && { [[ -f /etc/systemd/system/meshployd.service ]] || [[ -f /etc/systemd/system/meshploy-host.service ]] || [[ -d /var/lib/meshploy/host ]]; }; then

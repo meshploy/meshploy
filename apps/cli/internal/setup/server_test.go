@@ -219,6 +219,48 @@ func TestASecondInstallWatchesTheFirst(t *testing.T) {
 	}
 }
 
+// A page opened again part way through is told the install is running and joins
+// it. One that joins after the end is told how it went, and starts nothing.
+func TestAReopenedPageRejoinsTheInstall(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	runner := &fakeRunner{lines: []string{"installing"}, started: started, release: release}
+	s, h := newTestServer(t, runner)
+	_ = s.store.Update(func(st *State) {
+		st.Answers = Answers{Domain: "example.com", DNSMode: "ondemand", PublicIP: "203.0.113.10"}
+	})
+	installing := func() bool {
+		return strings.Contains(do(h, "GET", "/api/state", "ms_token", "").Body.String(), `"installing":true`)
+	}
+
+	if installing() {
+		t.Error("nothing is running yet")
+	}
+	if w := do(h, "POST", "/api/install?watch=1", "ms_token", ""); w.Code != http.StatusConflict {
+		t.Fatalf("watching nothing: want 409, got %d", w.Code)
+	}
+
+	first := make(chan struct{})
+	go func() { defer close(first); do(h, "POST", "/api/install", "ms_token", "") }()
+	<-started
+	if !installing() {
+		t.Error("the page must be told the install is running")
+	}
+	close(release)
+	<-first
+	if installing() {
+		t.Error("the install is over")
+	}
+
+	w := do(h, "POST", "/api/install?watch=1", "ms_token", "")
+	if !strings.Contains(w.Body.String(), "installing") || !strings.Contains(w.Body.String(), "event: done") {
+		t.Errorf("a late page must see the output and the end: %s", w.Body)
+	}
+	if runner.runs != 1 {
+		t.Errorf("watching must not install again: %d installs", runner.runs)
+	}
+}
+
 // waitFor polls until want is true, so a test never depends on how the
 // scheduler happened to interleave two requests.
 func waitFor(t *testing.T, want func() bool, what string) {

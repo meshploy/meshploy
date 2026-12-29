@@ -1436,7 +1436,7 @@ if [[ "$NODE_TYPE" == "master" ]]; then
     ask_optional POSTGRES_PASSWORD "Postgres password (or press enter to auto-generate)"
     if [[ -z "$POSTGRES_PASSWORD" ]]; then
       POSTGRES_PASSWORD="$(openssl rand -hex 16)"
-      info "Generated Postgres password: ${BOLD}$POSTGRES_PASSWORD${RESET}"
+      info "Generated the Postgres password (saved in ${SCRIPT_DIR}/.env)"
     fi
   fi
 

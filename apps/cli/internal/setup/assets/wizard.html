@@ -759,10 +759,11 @@ button:focus-visible { outline:none; border-color:var(--ring);
       if (st.phase === "install" || (st.log || []).length) {
         $("log").textContent = (st.log || []).join("\n");
         step(4);
-        // Resuming means no stream is attached to this page, so always offer a
-        // way on. An install interrupted by a restart leaves the phase at
-        // "install" with no recorded failure — without these buttons that is a
-        // dead end, which is the thing this installer exists to avoid.
+        // Still running: watch it to the end, as the page that started it does.
+        if (st.installing) { stream(true); return; }
+        // Otherwise offer a way on. An install interrupted by a restart leaves
+        // the phase at "install" with no recorded failure, and without these
+        // buttons that is a dead end.
         if (st.failed) fail($("installErr"), st.failed);
         show($("retryWrap"), true);
         return;
@@ -1040,60 +1041,64 @@ button:focus-visible { outline:none; border-color:var(--ring);
   function startInstall() {
     show($("installErr"), false);
     show($("retryWrap"), false);
-    api("answers", answers()).then(function () {
-      step(4);
-      $("log").textContent = "";
-      // Read the SSE stream with fetch rather than EventSource.
-      //
-      // EventSource can only issue a GET and cannot set headers, which would
-      // mean both loosening the route to GET and putting the setup token in a
-      // query string — where it lands in access logs. fetch keeps the install a
-      // POST and the token a header.
-      fetch("/api/install", {
-        method: "POST",
-        headers: { "X-Setup-Token": token }
-      }).then(function (res) {
-        if (!res.ok || !res.body) throw new Error("could not start the installer (" + res.status + ")");
-        var reader = res.body.getReader();
-        var dec = new TextDecoder();
-        var buf = "";
+    api("answers", answers()).then(function () { step(4); stream(false); })
+      .catch(function (e) { fail($("domainErr"), e.message); });
+  }
 
-        function pump() {
-          return reader.read().then(function (r) {
-            if (r.done) return;
-            buf += dec.decode(r.value, { stream: true });
-            // SSE frames are separated by a blank line; keep the last partial.
-            var frames = buf.split("\n\n");
-            buf = frames.pop();
-            frames.forEach(handleFrame);
-            return pump();
-          });
+  // stream shows the install as it runs. With watch it only joins the one in
+  // progress, which replays what it has said so far.
+  function stream(watch) {
+    $("log").textContent = "";
+    // Read the SSE stream with fetch rather than EventSource.
+    //
+    // EventSource can only issue a GET and cannot set headers, which would
+    // mean both loosening the route to GET and putting the setup token in a
+    // query string — where it lands in access logs. fetch keeps the install a
+    // POST and the token a header.
+    fetch("/api/install" + (watch ? "?watch=1" : ""), {
+      method: "POST",
+      headers: { "X-Setup-Token": token }
+    }).then(function (res) {
+      if (!res.ok || !res.body) throw new Error("could not start the installer (" + res.status + ")");
+      var reader = res.body.getReader();
+      var dec = new TextDecoder();
+      var buf = "";
+
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) return;
+          buf += dec.decode(r.value, { stream: true });
+          // SSE frames are separated by a blank line; keep the last partial.
+          var frames = buf.split("\n\n");
+          buf = frames.pop();
+          frames.forEach(handleFrame);
+          return pump();
+        });
+      }
+
+      function handleFrame(frame) {
+        var ev = "message", data = "";
+        frame.split("\n").forEach(function (line) {
+          if (line.indexOf("event:") === 0) ev = line.slice(6).trim();
+          else if (line.indexOf("data:") === 0) data = line.slice(5).replace(/^ /, "");
+        });
+        if (ev === "log") {
+          $("log").textContent += data + "\n";
+          $("log").scrollTop = $("log").scrollHeight;
+        } else if (ev === "done") {
+          step(5); verify();
+        } else if (ev === "failed") {
+          fail($("installErr"), data);
+          show($("retryWrap"), true);
         }
+      }
 
-        function handleFrame(frame) {
-          var ev = "message", data = "";
-          frame.split("\n").forEach(function (line) {
-            if (line.indexOf("event:") === 0) ev = line.slice(6).trim();
-            else if (line.indexOf("data:") === 0) data = line.slice(5).replace(/^ /, "");
-          });
-          if (ev === "log") {
-            $("log").textContent += data + "\n";
-            $("log").scrollTop = $("log").scrollHeight;
-          } else if (ev === "done") {
-            step(5); verify();
-          } else if (ev === "failed") {
-            fail($("installErr"), data);
-            show($("retryWrap"), true);
-          }
-        }
-
-        return pump();
-      }).catch(function (e) {
-        fail($("installErr"),
-          e.message + " — reload this page to reattach; the install keeps running.");
-        show($("retryWrap"), true);
-      });
-    }).catch(function (e) { fail($("domainErr"), e.message); });
+      return pump();
+    }).catch(function (e) {
+      fail($("installErr"),
+        e.message + " — reload this page to reattach; the install keeps running.");
+      show($("retryWrap"), true);
+    });
   }
 
   $("installBtn").onclick = function () {
