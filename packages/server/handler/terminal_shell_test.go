@@ -21,7 +21,8 @@ func TestPodShellWithoutBash(t *testing.T) {
 	cmd := exec.Command(filepath.Join(bin, "sh"), "-c", podShell)
 	cmd.Env = []string{"PATH=" + bin, "HOME=" + bin}
 	cmd.Stdin = strings.NewReader("echo open\n")
-	if out, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "open" {
+	// Only what it prints: a login shell reads this machine's /etc/profile, which may complain without its tools.
+	if out, err := cmd.Output(); err != nil || strings.TrimSpace(string(out)) != "open" {
 		t.Fatalf("got %q, %v; want a shell", out, err)
 	}
 }
