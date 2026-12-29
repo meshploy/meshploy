@@ -45,7 +45,8 @@ type TargetInput struct {
 	// a NodePort inside the cluster, which is plain HTTP by construction.
 	TargetTLS bool
 	// AllowUnresolved keeps a target whose service has no NodePort yet, for a
-	// route created paused. Publishing resolves it.
+	// route created paused or before the service's first deploy. Publishing
+	// resolves it.
 	AllowUnresolved bool
 	// Redirect target - mutually exclusive with ServiceID / NodeID
 	RedirectRouteID *uuid.UUID
@@ -894,7 +895,7 @@ func (s *RouteService) resolveTarget(ctx context.Context, orgID uuid.UUID, in *T
 				return t, nil
 			}
 			return nil, huma.Error422UnprocessableEntity(
-				"no NodePort is published for this service — deploy it, then add the route")
+				"this service has not been deployed yet, so it has no address to route to: deploy it, then try again")
 		}
 		// Route through the K8s NodePort on the gateway node. kube-proxy distributes
 		// traffic across all replicas regardless of which nodes they land on.

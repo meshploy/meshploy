@@ -283,9 +283,10 @@ func (h *Handler) CreateRoute(ctx context.Context, input *CreateRouteInput) (*Cr
 		if t.TargetTLS != nil {
 			ti.TargetTLS = *t.TargetTLS
 		}
-		// Created paused: the service it names may not have deployed yet, and
-		// a route that serves nothing needs no address until it is published.
-		ti.AllowUnresolved = input.Body.Published != nil && !*input.Body.Published
+		// The service it names may not have deployed yet. The route then waits
+		// for that deploy, which gives it an address and publishes it; one
+		// created paused stays paused until it is published.
+		ti.AllowUnresolved = true
 		if err != nil {
 			return nil, err
 		}

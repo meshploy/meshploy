@@ -159,7 +159,7 @@ func TestAPausedRouteMayWaitForItsAddress(t *testing.T) {
 		Targets: []service.TargetInput{{Path: "/", ServiceID: &svc.ID}},
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "NodePort")
+	assert.Contains(t, err.Error(), "has not been deployed yet")
 
 	// Paused, it is kept with the target unresolved.
 	route, err := e.svcs.Routes.Create(ctx, service.CreateRouteInput{
@@ -175,7 +175,7 @@ func TestAPausedRouteMayWaitForItsAddress(t *testing.T) {
 	// publish than a hostname that answers nothing.
 	_, err = e.svcs.Routes.SetPublished(ctx, route.ID, e.project.ID, true, uuid.New())
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "NodePort")
+	assert.Contains(t, err.Error(), "has not been deployed yet")
 
 	// Once the service has a published port - which a deploy assigns - the
 	// publish resolves it.
