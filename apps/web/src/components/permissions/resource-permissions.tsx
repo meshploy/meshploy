@@ -1,5 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
-import { rebaseKeys, useConfigDraft, useConfigSave } from "@/components/layout/config-save-bar"
+import { useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Lock, Loader2, Plus } from "lucide-react"
@@ -21,6 +20,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useIsAdmin } from "@/store/org-store"
 import { MeshReachLine } from "./mesh-reach-line"
+import { useGrantsDraft } from "./use-grants-draft"
 
 interface Props {
   orgId: string
@@ -123,31 +123,14 @@ export function ResourcePermissionsSection({ orgId, projectId, resourceType, res
     },
   })
 
-  // Changes are a draft until Save, as on a person's page.
   const savedKeys = resourceRows.filter((r) => !r.via).map((r) => `${r.user_id}|${r.action}`).sort()
-  const draft = useConfigDraft(savedKeys)
-  const savedJSON = JSON.stringify(savedKeys)
-  const { sync } = draft
-  useEffect(() => sync(JSON.parse(savedJSON), rebaseKeys), [sync, savedJSON])
-  useConfigSave(resourceType === "production" ? "Access to production only" : "Access", draft, async () => {
-    const body = (action: string) => ({ resource_type: resourceType as ResourceType, resource_id: resourceId, action: action as ResourceAction })
-    try {
-      for (const k of draft.value.filter((k) => !savedKeys.includes(k))) {
-        const [userId, action] = k.split("|")
-        await permissionsApi.grant(orgId, userId, body(action), token)
-      }
-      for (const k of savedKeys.filter((k) => !draft.value.includes(k))) {
-        const [userId, action] = k.split("|")
-        await permissionsApi.revoke(orgId, userId, body(action), token)
-      }
-    } finally {
-      // A failure half way too: what was given before it is given.
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: resourceQueryKey }),
-        qc.invalidateQueries({ queryKey: reachKey }),
-        qc.invalidateQueries({ queryKey: ["member-permissions", orgId] }),
-      ])
-    }
+  const draft = useGrantsDraft(resourceType === "production" ? "Access to production only" : "Access", savedKeys, {
+    orgId, token,
+    grantOf: (k) => {
+      const [userId, action] = k.split("|")
+      return [userId, { resource_type: resourceType, resource_id: resourceId, action: action as ResourceAction }]
+    },
+    refresh: [resourceQueryKey, reachKey, ["member-permissions", orgId]],
   })
 
   if (resourceLoading || projectLoading || productionLoading) {

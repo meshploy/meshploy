@@ -1,9 +1,9 @@
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueries, useQuery } from "@tanstack/react-query"
 import { Check, ChevronDown, ChevronRight, CircleDot, Lock, Minus } from "lucide-react"
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
+import { Fragment, useRef, useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
-import { rebaseKeys, useConfigDraft, useConfigSave } from "@/components/layout/config-save-bar"
 import { buildOverrideMap, buildProjectGrantMap, buildProjectViaMap, groupByResource } from "@/components/permissions/grants"
+import { useGrantsDraft } from "@/components/permissions/use-grants-draft"
 import {
   permissions as permissionsApi,
   projects as projectsApi,
@@ -376,7 +376,6 @@ export function MemberAccess({ orgId, userId, token }: { orgId: string; userId: 
  * ConfigSaveBar, which must wrap it.
  */
 export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
-  const qc = useQueryClient()
   const { data: perms = [], error, isLoadingError, isPending: permsPending } = useQuery({
     queryKey: ["member-permissions", orgId, agent.id],
     queryFn: () => permissionsApi.listForMember(orgId, agent.id, token),
@@ -388,15 +387,19 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
   const levelOf = new Map<string, { root: string; name: string }>()
   list.forEach((p) => p.levels?.forEach((l) => levelOf.set(l.project_id, { root: p.id, name: l.name })))
 
-  // Changes are a draft until Save, as everywhere else in the console.
   const key = (p: { resource_type: string; resource_id: string; action: string }) => `${p.resource_type}|${p.resource_id}|${p.action}`
   const direct = perms.filter((p) => !p.via)
-  const saved = { keys: direct.map(key).sort() }
-  const draft = useConfigDraft(saved)
-  const savedJSON = JSON.stringify(saved)
-  const { sync } = draft
-  useEffect(() => sync(JSON.parse(savedJSON), (v, b, i) => ({ keys: rebaseKeys(v.keys, b.keys, i.keys) })), [sync, savedJSON])
-  const { keys } = draft.value
+  const saved = direct.map(key).sort()
+  const draft = useGrantsDraft("Access", saved, {
+    orgId, token,
+    grantOf: (k) => {
+      const [resource_type, resource_id, action] = k.split("|")
+      return [agent.id, { resource_type, resource_id, action } as PermissionBody]
+    },
+    // The Access tabs of the projects and resources it changed list it too.
+    refresh: [["member-permissions", orgId, agent.id], ["agents", orgId], ["resource-permissions", orgId]],
+  })
+  const keys = draft.value
   const perms_ = [
     ...perms.filter((p) => p.via || keys.includes(key(p))),
     ...keys.filter((k) => !direct.some((p) => key(p) === k)).map((k) => {
@@ -405,26 +408,6 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
     }),
     // Production alone is something inside its project.
   ].map((p) => p.resource_type === "production" ? { ...p, resource_name: "production", parent_project_id: p.resource_id } : p)
-  useConfigSave("Access", draft, async () => {
-    try {
-      // Given first: an agent's asks to confirm, and giving up must leave nothing changed.
-      for (const k of keys.filter((k) => !saved.keys.includes(k))) {
-        const [resource_type, resource_id, action] = k.split("|")
-        await permissionsApi.grant(orgId, agent.id, { resource_type, resource_id, action } as PermissionBody, token)
-      }
-      for (const p of direct.filter((p) => !keys.includes(key(p)))) {
-        await permissionsApi.revoke(orgId, agent.id, { resource_type: p.resource_type, resource_id: p.resource_id, action: p.action }, token)
-      }
-    } finally {
-      // A failure half way too: what was given before it is given.
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["member-permissions", orgId, agent.id] }),
-        qc.invalidateQueries({ queryKey: ["agents", orgId] }),
-        // The Access tabs of the projects and resources it changed list it too.
-        qc.invalidateQueries({ queryKey: ["resource-permissions", orgId] }),
-      ])
-    }
-  })
   // Where each resource ticked here is, for a wider tick to find what it covers.
   const envOfTicked = useRef(new Map<string, string>())
   const envOf = (id: string) => envOfTicked.current.get(id) ?? perms.find((g) => g.resource_id === id)?.parent_project_id
@@ -445,11 +428,11 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
     }
     if (keys.includes(k)) {
       // Unticked before it was saved, it gives back what it had replaced.
-      const back = saved.keys.includes(k) ? [] : replaced.current.get(k) ?? []
-      draft.setValue((d) => ({ ...d, keys: [...new Set([...d.keys.filter((x) => x !== k), ...back])].sort() }))
+      const back = saved.includes(k) ? [] : replaced.current.get(k) ?? []
+      draft.setValue((d) => [...new Set([...d.filter((x) => x !== k), ...back])].sort())
     } else {
       replaced.current.set(k, keys.filter(covered))
-      draft.setValue((d) => ({ ...d, keys: [...d.keys.filter((x) => !covered(x)), k].sort() }))
+      draft.setValue((d) => [...d.filter((x) => !covered(x)), k].sort())
     }
   }
 
