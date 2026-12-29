@@ -550,6 +550,13 @@ func ApplyDatabaseDeployment(ctx context.Context, client kubernetes.Interface, p
 	// its data stays where it is.
 	claims := client.CoreV1().PersistentVolumeClaims(p.Namespace)
 	existing, err := claims.Get(ctx, pvcName, metav1.GetOptions{})
+	// A reset has just deleted it: it stays until the old pod has let go.
+	if err == nil && existing.DeletionTimestamp != nil {
+		if err := waitClaimGone(ctx, client, p.Namespace, pvcName); err != nil {
+			return err
+		}
+		existing, err = claims.Get(ctx, pvcName, metav1.GetOptions{})
+	}
 	if err == nil && p.NodeName != "" && existing.Spec.VolumeName == "" &&
 		existing.Annotations[SelectedNodeAnnotation] != p.NodeName {
 		if existing.Annotations == nil {

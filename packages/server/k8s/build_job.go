@@ -286,7 +286,7 @@ func waitClaimGone(ctx context.Context, client kubernetes.Interface, namespace, 
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("build-cache PVC %s/%s is still being deleted; a pod may still hold it", namespace, name)
+			return fmt.Errorf("PVC %s/%s is still being deleted; a pod may still hold it", namespace, name)
 		}
 		select {
 		case <-ctx.Done():
