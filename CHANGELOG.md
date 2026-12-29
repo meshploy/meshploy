@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.33.0](https://github.com/meshploy/meshploy/compare/v0.32.0...v0.33.0) (2026-12-29)
+
+
+### Features
+
+* **api:** let an operator's agent key delete projects ([54f6317](https://github.com/meshploy/meshploy/commit/54f6317b3bb4f058968b2edd4b26f0d53e035d5b))
+* **cli:** manage pull request previews ([257a042](https://github.com/meshploy/meshploy/commit/257a042b5f17d3a5320c8d655101c56fb0a42718))
+* confirm it's you before giving admin power or losing production data ([#75](https://github.com/meshploy/meshploy/issues/75)) ([2a4f943](https://github.com/meshploy/meshploy/commit/2a4f943e86ffefb8e804467e0476c2e9b552028e))
+* **install:** connect Cloudflare while installing in the terminal ([8b80114](https://github.com/meshploy/meshploy/commit/8b80114109823980bc2b9a4f43ed30b41f543800))
+* keep a comment on the pull request with its preview's link ([3308647](https://github.com/meshploy/meshploy/commit/33086474e402e0fcd6ca0c729fae0c8c486d6ae9))
+* **migrate:** import from Dokploy up to v0.32.1 ([cbe6ec7](https://github.com/meshploy/meshploy/commit/cbe6ec73f9c9d9ab3ea8cca2d3c2c93a93e94855))
+* preview pull requests from GitLab and Gitea ([0cd3ce6](https://github.com/meshploy/meshploy/commit/0cd3ce6a62bb6116b020ce6767ddc77599431a85))
+* preview pull requests in a level of their own ([8ac0623](https://github.com/meshploy/meshploy/commit/8ac062328a7523f7b6f53a109a39b0e00a7c0271))
+* previews follow their services and build only what changed ([da87948](https://github.com/meshploy/meshploy/commit/da87948cf9089a70eafc18e41faed1f8cb2b12cb))
+* remove a member or leave, with their machines and tokens ([#77](https://github.com/meshploy/meshploy/issues/77)) ([dbca5d1](https://github.com/meshploy/meshploy/commit/dbca5d1323fe7679577e8a2f1771507e204203cc))
+* turn runners and pull request previews on under Features ([43b01fb](https://github.com/meshploy/meshploy/commit/43b01fb7bbc32c5a20f1be87119c9355a55c871f))
+* **web:** set up and watch pull request previews in the console ([8a181b5](https://github.com/meshploy/meshploy/commit/8a181b5af6123817a259dc0faf71f2ae88536fb2))
+
+
+### Bug Fixes
+
+* **cli:** show the server's message instead of raw JSON ([ddecd6a](https://github.com/meshploy/meshploy/commit/ddecd6a9ef1b85d0902beea681b1129b9d91b730))
+* **install:** rejoin a running setup and keep the password off screen ([234c345](https://github.com/meshploy/meshploy/commit/234c3458b2245a750a94484ace8d4a44ebda48d2))
+* let a route be added before the first deploy ([e734ace](https://github.com/meshploy/meshploy/commit/e734acee5c3f16d217186ae4dd3493e9d126afd6))
+* list all of a Gitea organization's repositories ([78ad3e0](https://github.com/meshploy/meshploy/commit/78ad3e06a686c6c14c5ff8723b72763959ed9b9d))
+* **proxy:** drop a deleted project's addresses at once ([9786118](https://github.com/meshploy/meshploy/commit/97861183b6bbbe64e0b53b1f3cdf2a3ace2e404b))
+* **server:** copy workspace builds and DNS aliases into levels ([6a73e15](https://github.com/meshploy/meshploy/commit/6a73e1500485bcb504260fbd4ece430c6766b258))
+* **server:** read GitLab's merge requests past its cache ([e05777d](https://github.com/meshploy/meshploy/commit/e05777dd873fe280cf6e3a3dc2982bdcf0754312))
+* **stacks:** read env files only from the stack's own files ([d4e19e1](https://github.com/meshploy/meshploy/commit/d4e19e15c8a12f81fa965f3ef0d51fd38ca052ff))
+* wait for a preview's old namespace before making it again ([f3c9572](https://github.com/meshploy/meshploy/commit/f3c9572a7352acf76bf3d54938a67783229c74d8))
+* **web:** correct the firewall notice, theme flash and start panel ([97240f4](https://github.com/meshploy/meshploy/commit/97240f40078213a49f8e50c6d200a1bd457a2947))
+* **web:** don't send a new admin home on a role saved before ([ba5dcb9](https://github.com/meshploy/meshploy/commit/ba5dcb9509ca994abb003378ec3be755e6eddbc6))
+
 ## [0.32.0](https://github.com/meshploy/meshploy/compare/v0.31.0...v0.32.0) (2026-12-23)
 
 
