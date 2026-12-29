@@ -270,9 +270,7 @@ func (b *builder) applications() {
 				"app_name": name, "source": r.Str("sourceType"), "build": r.Str("buildType"),
 				"replicas": r.Str("replicas"), "status": r.Str("applicationStatus"),
 			}}
-		if n := r.Lines("env"); n > 0 {
-			it.Details["variables"] = fmt.Sprint(n)
-		}
+		b.variables(&it, r)
 
 		switch src := r.Str("sourceType"); src {
 		case "docker":
@@ -281,6 +279,10 @@ func (b *builder) applications() {
 		case "drop":
 			it.MapsTo = "Image service, from the image running now"
 			it.Decisions = append(it.Decisions, Decision{ID: "source", Question: "Uploaded source (drop): there is no repository to build from",
+				Options: []Option{optImageOnly}, Default: optImageOnly.ID})
+		case "azure-devops":
+			it.MapsTo = "Image service, from the image running now"
+			it.Decisions = append(it.Decisions, Decision{ID: "source", Question: "Built from Azure DevOps, which Meshploy does not connect to",
 				Options: []Option{optImageOnly}, Default: optImageOnly.ID})
 		default:
 			it.MapsTo = "Service built from git (" + r.Str("buildType") + ")"
@@ -297,7 +299,7 @@ func (b *builder) applications() {
 				it.Reasons = append(it.Reasons, reconnectReason(src))
 			}
 		}
-		if r.Str("sourceType") != "docker" {
+		if s := r.Str("sourceType"); s != "docker" && s != "drop" && s != "azure-devops" {
 			it.Reasons = append(it.Reasons, "starts from the image running now; the next deploy builds from its source")
 		}
 
@@ -427,6 +429,21 @@ func (b *builder) ports(it *Item) {
 	}
 }
 
+// variables counts a workload's variables, and says which cannot come as they
+// are.
+func (b *builder) variables(it *Item, r Row) {
+	if n := r.Lines("env"); n > 0 {
+		it.Details["variables"] = fmt.Sprint(n)
+	}
+	vars, err := workloadVariables(b.src, r)
+	if names := severalLines(vars); len(names) > 0 {
+		it.Reasons = append(it.Reasons, severalLinesReason(names))
+	}
+	if err != nil {
+		it.Reasons = append(it.Reasons, "it has not run here, and its variables cannot be read: "+err.Error()+". It is created without them")
+	}
+}
+
 func (b *builder) composes() {
 	for _, r := range b.rows["compose"] {
 		name := r.Str("appName")
@@ -439,6 +456,10 @@ func (b *builder) composes() {
 		} else {
 			it.MapsTo = "Stack from git"
 			it.Details["repository"], it.Details["branch"] = gitSource(r)
+			if r.Str("sourceType") == "azure-devops" {
+				it.MapsTo = "Stack from the compose file as checked out here"
+				it.Reasons = append(it.Reasons, "its repository is on Azure DevOps, which Meshploy does not connect to: the stack keeps the file it has now")
+			}
 			if src := r.Str("sourceType"); reconnectsAfterMove(src) {
 				it.Reasons = append(it.Reasons, reconnectReason(src))
 			}
@@ -449,8 +470,17 @@ func (b *builder) composes() {
 		if r.Bool("isolatedDeployment") {
 			it.Details["isolated"] = "true"
 		}
-		if n := r.Lines("env"); n > 0 {
-			it.Details["variables"] = fmt.Sprint(n)
+		vars, varsErr := composeVariables(b.src, r)
+		if len(vars) > 0 {
+			it.Details["variables"] = fmt.Sprint(len(vars))
+		}
+		if names := severalLines(vars); len(names) > 0 {
+			it.Reasons = append(it.Reasons, severalLinesReason(names))
+		}
+		if varsErr != nil {
+			it.Decisions = append(it.Decisions, Decision{ID: "variables",
+				Question: "Its variables cannot be read from here: " + varsErr.Error(),
+				Options:  []Option{{"move_without", "Move it, and set the stack's variables by hand before it moves"}, optLeaveOnDokploy}})
 		}
 		// A compose project's named volumes are "<project>_<volume>".
 		for _, v := range b.src.Docker.Volumes {
@@ -479,13 +509,10 @@ func (b *builder) composes() {
 			it.Reasons = append(it.Reasons, "nothing of it has run on this server, so there is nothing to move yet: deploy it in Dokploy first")
 		}
 		it.Reasons = append(it.Reasons, "Dokploy's Traefik labels and dokploy-network are removed; routes come from its domains")
-		content := b.src.ComposeFiles[name]
-		if r.Str("sourceType") == "raw" {
-			content = r.Str("composeFile")
-		}
+		content := composeContent(b.src, r)
 		if content == "" {
 			it.Reasons = append(it.Reasons, "its compose file is not on this server, so it is read when the stack is applied")
-		} else if findings, err := checkCompose(content, envLines(r.Str("env"))); err != nil {
+		} else if findings, err := checkCompose(content, vars); err != nil {
 			it.Reasons = append(it.Reasons, "its compose file could not be read: "+err.Error())
 		} else {
 			composeDecisions(&it, findings)
@@ -564,6 +591,14 @@ func (b *builder) databases() {
 			b.stoppedNote(&it)
 			b.add(it)
 		}
+	}
+	for _, r := range b.rows["libsql"] {
+		name := r.Str("appName")
+		b.appNames[name] = true
+		b.add(Item{Kind: "database", ID: r.Str("libsqlId"), Name: r.Str("name"), Project: b.projectName(r),
+			MapsTo: "Nothing", Verdict: NotMoved, Running: b.swarmRunning(name),
+			Reasons: []string{"Meshploy has no libSQL database: it stays on Dokploy, so finish the migration only once its data is somewhere else"},
+			Details: map[string]string{"engine": "libSQL", "image": r.Str("dockerImage"), "app_name": name}})
 	}
 }
 
@@ -651,6 +686,8 @@ func providerLabel(sourceType string) string {
 		return "Gitea"
 	case "bitbucket":
 		return "Bitbucket"
+	case "azure-devops", "azure_devops", "azureDevops":
+		return "Azure DevOps"
 	}
 	return sourceType
 }
@@ -669,6 +706,10 @@ func (b *builder) integrations() {
 			it.MapsTo = "Git integration, connected"
 			it.Reasons = append(it.Reasons,
 				"arrives working: Bitbucket is connected by an API token, which is not tied to this server")
+		case "azure-devops", "azure_devops", "azureDevops":
+			it.Verdict = NotMoved
+			it.MapsTo = "Nothing"
+			it.Reasons = append(it.Reasons, "Meshploy does not connect to Azure DevOps: what builds from it moves on the image it runs now")
 		default:
 			it.MapsTo = "Not carried: connect it again in Meshploy"
 			it.Reasons = append(it.Reasons, providerLabel(p)+
@@ -681,8 +722,15 @@ func (b *builder) integrations() {
 			Details: map[string]string{"url": r.Str("registryUrl")}})
 	}
 	for _, r := range b.rows["destination"] {
-		b.add(Item{Kind: "destination", ID: r.Str("destinationId"), Name: r.Str("name"), MapsTo: "Storage integration", Verdict: Moves,
-			Details: map[string]string{"provider": r.Str("provider"), "bucket": r.Str("bucket"), "endpoint": r.Str("endpoint")}})
+		it := Item{Kind: "destination", ID: r.Str("destinationId"), Name: r.Str("name"), MapsTo: "Storage integration", Verdict: Moves,
+			Details: map[string]string{"provider": r.Str("provider"), "bucket": r.Str("bucket"), "endpoint": r.Str("endpoint")}}
+		if keylessStorage(r) {
+			it.MapsTo, it.Verdict = "Nothing", NotMoved
+			it.Reasons = append(it.Reasons, "it is reached through the server's cloud role, without keys, which Meshploy's storage needs: add it with a key pair, then its backup schedules")
+		} else if r.Bool("encryptionEnabled") {
+			it.Reasons = append(it.Reasons, "Dokploy encrypts what it writes there: the copies it made can only be read by Dokploy or rclone, and new ones are not encrypted by Meshploy")
+		}
+		b.add(it)
 	}
 	for _, r := range b.rows["certificate"] {
 		b.add(Item{Kind: "certificate", ID: r.Str("certificateId"), Name: r.Str("name"), MapsTo: "Route certificate",
@@ -691,12 +739,20 @@ func (b *builder) integrations() {
 }
 
 func (b *builder) backups() {
+	keyless := map[string]bool{}
+	for _, r := range b.rows["destination"] {
+		keyless[r.Str("destinationId")] = keylessStorage(r)
+	}
 	for _, r := range b.rows["backup"] {
 		it := Item{Kind: "backup", ID: r.Str("backupId"), Name: r.Str("databaseType") + " backup, " + r.Str("schedule"),
 			Details: map[string]string{"schedule": r.Str("schedule"), "keep": r.Str("keepLatestCount"), "enabled": r.Str("enabled")}}
 		switch r.Str("databaseType") {
 		case "postgres", "mysql", "mariadb", "mongo":
 			it.MapsTo, it.Verdict = "Backup schedule to the same storage", Moves
+			if keyless[r.Str("destinationId")] {
+				it.MapsTo, it.Verdict = "Nothing", NotMoved
+				it.Reasons = []string{"its storage has no keys, so it is not carried across"}
+			}
 		default:
 			it.MapsTo, it.Verdict = "Not a database backup", NotMoved
 			it.Reasons = []string{r.Str("databaseType") + " backups are not migrated; Meshploy's system backup covers its own database"}

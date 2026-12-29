@@ -20,10 +20,10 @@ import (
 )
 
 // Supported drizzle migration levels: the oldest and newest Dokploy schemas
-// the reader has been checked against (v0.26.1 and v0.30.6).
+// the reader has been checked against (v0.26.1 and v0.32.1).
 const (
 	MinMigrations = 133
-	MaxMigrations = 196
+	MaxMigrations = 229
 )
 
 // Row is one Dokploy row, as returned by row_to_json.
@@ -62,9 +62,13 @@ func (r Row) Int(key string) int {
 }
 
 // Lines counts the non-empty, non-comment lines of a text column, such as the
-// number of variables in an env block, without keeping any of them.
+// number of variables in an env block, without keeping any of them. One that
+// is encrypted and could not be opened counts none.
 func (r Row) Lines(key string) int {
 	n := 0
+	if hasEncrypted(r.Str(key)) {
+		return 0
+	}
 	for _, line := range strings.Split(r.Str(key), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") {
@@ -77,9 +81,9 @@ func (r Row) Lines(key string) int {
 // Tables the plan reads. Rows of any other table are never fetched.
 var Tables = []string{
 	"project", "environment", "application", "compose",
-	"postgres", "mysql", "mariadb", "mongo", "redis",
+	"postgres", "mysql", "mariadb", "mongo", "redis", "libsql",
 	"domain", "mount", "port", "redirect", "security",
-	"git_provider", "registry", "destination", "backup", "server", "certificate",
+	"git_provider", "bitbucket", "registry", "destination", "backup", "server", "certificate",
 }
 
 // Source is everything read from the host: Dokploy's rows, and the generic
@@ -108,6 +112,10 @@ type Source struct {
 	// host, by appName: what the plan reads a compose app from, since only a
 	// pasted file is in Dokploy's database.
 	ComposeFiles map[string]string `json:"compose_files,omitempty"`
+	// ComposeEnv is the .env beside each compose app's file, by appName: the
+	// variables its last deploy ran with. Values are secrets, so it is never
+	// written anywhere.
+	ComposeEnv map[string]string `json:"-"`
 }
 
 // Detection is whether this is a Dokploy host, and which Dokploy.
@@ -123,6 +131,7 @@ type Detection struct {
 	SupportNote string `json:"support_note,omitempty"`
 
 	postgres string // the dokploy-postgres container
+	server   string // the container Dokploy itself runs in
 }
 
 // Detect decides whether this host runs Dokploy and reads its version.
@@ -148,6 +157,7 @@ func Detect(r migrate.Runner, docker migrate.Docker) Detection {
 
 	for _, c := range docker.Containers {
 		if c.Service == "dokploy" && c.State == "running" {
+			d.server = c.Name
 			if out, err := r.Output("docker", "exec", c.Name, "cat", "/app/package.json"); err == nil {
 				var pkg struct{ Version string }
 				if json.Unmarshal([]byte(out), &pkg) == nil {
@@ -170,7 +180,7 @@ func Detect(r migrate.Runner, docker migrate.Docker) Detection {
 	d.Migrations, _ = strconv.Atoi(strings.TrimSpace(out))
 	d.Supported = d.Migrations >= MinMigrations && d.Migrations <= MaxMigrations
 	if !d.Supported {
-		d.SupportNote = fmt.Sprintf("Dokploy schema level %d has not been checked; supported are %d to %d (Dokploy v0.26.1 to v0.30.6)", d.Migrations, MinMigrations, MaxMigrations)
+		d.SupportNote = fmt.Sprintf("Dokploy schema level %d has not been checked; supported are %d to %d (Dokploy v0.26.1 to v0.32.1)", d.Migrations, MinMigrations, MaxMigrations)
 	}
 	return d
 }

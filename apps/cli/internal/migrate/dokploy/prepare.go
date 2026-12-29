@@ -3,6 +3,7 @@ package dokploy
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/meshploy/apps/cli/internal/migrate/journal"
@@ -82,6 +83,9 @@ type ServiceSpec struct {
 	EnvVars string
 	// StorageGB sizes a database's claim, from what its data measures now.
 	StorageGB int
+	// CPULimit and MemoryLimit are what it may use, as Docker limits it now.
+	CPULimit    string
+	MemoryLimit string
 	// Ports are the container ports the workload listens on, taken from the
 	// domains Dokploy routes to it. Without them a service is created on
 	// Meshploy's default port 3000 and its route is published to a port
@@ -222,7 +226,7 @@ func Prepare(d PrepareDeps) (PrepareResult, error) {
 			}
 		case "destination":
 			for _, r := range d.Source.Rows["destination"] {
-				if r.Str("destinationId") != it.ID {
+				if r.Str("destinationId") != it.ID || it.Verdict == NotMoved || keylessStorage(r) {
 					continue
 				}
 				spec := storageSpec(r)
@@ -404,6 +408,9 @@ func Prepare(d PrepareDeps) (PrepareResult, error) {
 		}
 		for _, r := range backupSpecs(d.Source, it.ID) {
 			storageID := storages[r.Str("destinationId")]
+			if storageID == "" && d.keyless(r.Str("destinationId")) {
+				continue // the plan says it stays behind
+			}
 			if storageID == "" {
 				out.Failures = append(out.Failures, fmt.Sprintf(
 					"%s: its backup schedule writes to a destination that was not created", it.Name))
@@ -425,6 +432,16 @@ func Prepare(d PrepareDeps) (PrepareResult, error) {
 	return out, nil
 }
 
+// keyless reports whether a destination is one with no keys to carry.
+func (d PrepareDeps) keyless(destinationID string) bool {
+	for _, r := range d.Source.Rows["destination"] {
+		if r.Str("destinationId") == destinationID {
+			return keylessStorage(r)
+		}
+	}
+	return false
+}
+
 // stackSpec reads a compose app from Dokploy at apply time.
 //
 // Two shapes, and they are not interchangeable. An app whose author pasted a
@@ -437,14 +454,24 @@ func (d PrepareDeps) stackSpec(it Item) (StackSpec, bool) {
 		if r.Str("composeId") != it.ID {
 			continue
 		}
-		spec := StackSpec{Name: it.Name, Variables: envMap(d.runningEnv(it), r.Str("env"))}
+		// The plan asked about variables that cannot be read; the answer that
+		// brought the app here is to move it without them.
+		vars, _ := composeVariables(d.Source, r)
+		if len(vars) == 0 && strings.Contains(composeContent(d.Source, r), "env_file") {
+			// Dokploy's .env is never empty: a service that reads it starts
+			// there, and a stack refuses one with nothing to stand for it.
+			vars = map[string]string{"APP_NAME": r.Str("appName")}
+		}
+		spec := StackSpec{Name: it.Name, Variables: vars}
 		if file := r.Str("composeFile"); r.Str("sourceType") == "raw" && strings.TrimSpace(file) != "" {
 			spec.Spec = file
 			return spec, true
 		}
 		repo, branch := gitSource(r)
 		if repo == "" {
-			return spec, false
+			// A repository Meshploy cannot connect to: the file as checked out.
+			spec.Spec = composeContent(d.Source, r)
+			return spec, strings.TrimSpace(spec.Spec) != ""
 		}
 		spec.Repo, spec.Branch, spec.Path = repo, branch, r.Str("composePath")
 		// The file as Dokploy's checkout has it, which the stack applies
@@ -455,33 +482,6 @@ func (d PrepareDeps) stackSpec(it Item) (StackSpec, bool) {
 		return spec, true
 	}
 	return StackSpec{}, false
-}
-
-// envMap turns an environment block into the variables a compose file
-// interpolates. What the workload runs with is preferred, for the same reason
-// everywhere else: the stored block is encrypted on current Dokploy, and a
-// shared variable is resolved when the workload is deployed.
-func envMap(running, stored string) map[string]string {
-	block := running
-	if strings.TrimSpace(block) == "" {
-		block = stored
-	}
-	out := map[string]string{}
-	for _, line := range strings.Split(block, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		key, value, ok := strings.Cut(line, "=")
-		if !ok || key == "" {
-			continue
-		}
-		out[strings.TrimSpace(key)] = value
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }
 
 // enginePort is the port an engine listens on, which is what the gateway
@@ -750,10 +750,10 @@ func (d PrepareDeps) specFor(it Item) ServiceSpec {
 			if idOf(r) != it.ID {
 				continue
 			}
-			spec.EnvVars = d.runningEnv(it)
-			if spec.EnvVars == "" {
-				spec.EnvVars = r.Str("env")
+			if vars, err := workloadVariables(d.Source, r); err == nil {
+				spec.EnvVars = envBlock(vars)
 			}
+			spec.CPULimit, spec.MemoryLimit = workloadLimits(d.Source, r)
 			if spec.Type == "database" {
 				spec.DBName, spec.DBUser = r.Str("databaseName"), r.Str("databaseUser")
 				spec.Password = r.Str("databasePassword")
@@ -761,6 +761,32 @@ func (d PrepareDeps) specFor(it Item) ServiceSpec {
 		}
 	}
 	return spec
+}
+
+// workloadLimits is what a workload may use: the limit Docker holds it to, what
+// Dokploy stored for one that has not run, or the whole machine where neither
+// set one - which is what it has now, and more than Meshploy's default gives.
+func workloadLimits(src Source, r Row) (cpu, memory string) {
+	var nano, bytes int64
+	if svc, ok := src.Docker.Service(r.Str("appName")); ok {
+		nano, bytes = svc.NanoCPUs, svc.MemoryBytes
+	} else {
+		nano, _ = strconv.ParseInt(r.Str("cpuLimit"), 10, 64)
+		bytes, _ = strconv.ParseInt(r.Str("memoryLimit"), 10, 64)
+	}
+	switch {
+	case nano > 0:
+		cpu = fmt.Sprintf("%dm", (nano+999999)/1000000)
+	case src.Resources.Cores > 0:
+		cpu = fmt.Sprintf("%dm", src.Resources.Cores*1000)
+	}
+	switch {
+	case bytes > 0:
+		memory = strconv.FormatInt(bytes, 10)
+	case src.Resources.MemoryMB > 0:
+		memory = fmt.Sprintf("%dMi", src.Resources.MemoryMB)
+	}
+	return cpu, memory
 }
 
 // portsFor is every container port Dokploy sends this workload's domains to.
@@ -894,34 +920,6 @@ func imageTag(image string) string {
 		return ""
 	}
 	return image[at+1:]
-}
-
-// runningEnv is the environment this workload runs with, read from Docker.
-//
-// Not the env column: current Dokploy encrypts it, so copying that across
-// would give a migrated application a block of ciphertext for its
-// environment - and even in plaintext it is not the whole truth, because a
-// shared project variable is resolved when the workload is deployed. What it
-// runs with is what it needs to keep running.
-func (d PrepareDeps) runningEnv(it Item) string {
-	name := it.Details["app_name"]
-	if name == "" {
-		name = d.appNameOf(it.ID)
-	}
-	if name == "" {
-		return ""
-	}
-	for _, s := range d.Source.Docker.Services {
-		if s.Name == name {
-			return strings.Join(s.Env, "\n")
-		}
-	}
-	for _, c := range d.Source.Docker.Containers {
-		if c.Name == name {
-			return strings.Join(c.Env, "\n")
-		}
-	}
-	return ""
 }
 
 // appNameOf is the name Dokploy gave a workload on Docker.

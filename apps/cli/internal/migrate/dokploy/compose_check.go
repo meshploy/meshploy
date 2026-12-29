@@ -2,6 +2,7 @@ package dokploy
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -67,6 +68,29 @@ type composeService struct {
 	DependsOn     any      `yaml:"depends_on"`
 	Networks      any      `yaml:"networks"`
 	Profiles      []string `yaml:"profiles"`
+	EnvFile       any      `yaml:"env_file"`
+}
+
+// envFilePaths are the files a service reads its environment from, as written,
+// without those it may start without.
+func (s composeService) envFilePaths() []string {
+	entries, ok := s.EnvFile.([]any)
+	if !ok {
+		entries = []any{s.EnvFile}
+	}
+	var out []string
+	for _, e := range entries {
+		switch v := e.(type) {
+		case string:
+			out = append(out, v)
+		case map[string]any:
+			p, _ := v["path"].(string)
+			if required, set := v["required"].(bool); p != "" && (required || !set) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 // checkCompose reads a compose file for what a stack cannot carry, and what it
@@ -140,6 +164,18 @@ func checkCompose(content string, env map[string]string) ([]composeFinding, erro
 			case strings.HasPrefix(src, "."):
 				out = append(out, composeFinding{Service: n, Key: "repo-files:" + target, Repo: src,
 					Text: fmt.Sprintf("gets %s from the repository at %s, read-only", src, target)})
+			}
+		}
+		for _, p := range s.envFilePaths() {
+			p = interpolate(p, env)
+			switch {
+			case path.Clean(p) == ".env":
+				add(n, "env-file", "reads its environment from .env, which becomes the stack's variables", false)
+			case strings.HasPrefix(p, "/"), strings.HasPrefix(p, "~"):
+				add(n, "env-file:"+p, "reads its environment from "+p+" on the host, which a stack cannot reach", true)
+			case p != "":
+				out = append(out, composeFinding{Service: n, Key: "env-file:" + p, Repo: p,
+					Text: "reads its environment from " + p + ", which comes with it"})
 			}
 		}
 		if s.Build != nil {
@@ -331,21 +367,6 @@ func interpolate(v string, env map[string]string) string {
 		}
 		return def
 	})
-}
-
-// envLines reads a KEY=VALUE block, as Dokploy stores an app's environment.
-func envLines(block string) map[string]string {
-	out := map[string]string{}
-	for _, line := range strings.Split(block, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if k, v, ok := strings.Cut(line, "="); ok {
-			out[strings.TrimSpace(k)] = strings.Trim(strings.TrimSpace(v), `"'`)
-		}
-	}
-	return out
 }
 
 // optLeaveOnDokploy keeps a compose app where it is: excluded from the move,

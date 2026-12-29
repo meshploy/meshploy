@@ -302,6 +302,9 @@ func (d MoveDeps) run(stopping func()) error {
 	// failure, not a success with a warning.
 	if d.Probe != nil {
 		for _, dom := range d.domains() {
+			if dom.down {
+				continue // nothing behind it to answer, as before
+			}
 			if err := d.Probe.Probe(dom.host); err != nil {
 				return fmt.Errorf("%s did not answer after the move: %w", dom.host, err)
 			}
@@ -419,7 +422,18 @@ func (d MoveDeps) stackPorts(m GroupMember, open bool) error {
 }
 
 // start brings up one of Meshploy's copies and waits for it.
+//
+// An application that was not running in Dokploy is left stopped here too: the
+// move carries it, and whoever stopped it decides when it runs again.
 func (d MoveDeps) start(m GroupMember) error {
+	if d.wasDown(m.ID) {
+		step := d.step(m.ID, "start")
+		if d.Journal.Done(step) {
+			return nil
+		}
+		return d.Journal.Append(journal.Entry{Step: step, Group: d.Group.ID, Action: "left-stopped",
+			Target: m.Name, Result: journal.OK, Undo: &journal.Undo{Kind: journal.UndoForget}})
+	}
 	if m.Kind == "compose" {
 		return d.startStack(m)
 	}
@@ -439,6 +453,34 @@ func (d MoveDeps) start(m GroupMember) error {
 			}})
 	}
 	return d.waitHealthy(projectID, serviceID, m.Name)
+}
+
+// wasDown reports whether an application had nothing running in Dokploy when
+// this group stopped it. One an earlier attempt did stop was running, whatever
+// the latest attempt found.
+func (d MoveDeps) wasDown(itemID string) bool {
+	for _, m := range d.databases() {
+		if m.ID == itemID {
+			return false // what it holds may be needed by the rest of the group
+		}
+	}
+	entries, err := journal.Read(d.Journal.Dir())
+	if err != nil {
+		return false
+	}
+	step, down := d.step(itemID, "stop"), false
+	for _, e := range entries {
+		if e.Step != step {
+			continue
+		}
+		switch e.Result {
+		case journal.OK:
+			return false
+		case journal.Skipped:
+			down = true
+		}
+	}
+	return down
 }
 
 // startStack applies a compose app's stack, which the move made ready before
@@ -834,6 +876,10 @@ type domain struct {
 	// labelled is true for a compose app, whose router comes from labels and
 	// has to be taken over by a new file rather than rewritten.
 	labelled bool
+	// https is true for a hostname Dokploy serves over HTTPS.
+	https bool
+	// down is true where what it leads to is not running.
+	down bool
 }
 
 func (d MoveDeps) domains() []domain {
@@ -865,6 +911,8 @@ func (d MoveDeps) domains() []domain {
 			projectID: d.projectOf(owner),
 			appName:   d.appName(owner),
 			labelled:  labelled,
+			https:     it.Details["https"] == "true",
+			down:      d.wasDown(owner),
 		})
 	}
 	return out
@@ -879,9 +927,18 @@ func (d MoveDeps) switchDomain(dom domain) error {
 		return d.publishDomainRoute(dom)
 	}
 	if dom.labelled {
-		if err := d.Edge.TakeOverHosts(step, d.Group.ID, dom.appName, []string{dom.host}); err != nil {
+		// Every host of the app, since its one file names them all.
+		var hosts []TakenHost
+		for _, other := range d.domains() {
+			if other.labelled && other.appName == dom.appName {
+				hosts = append(hosts, TakenHost{Name: other.host, HTTPS: other.https})
+			}
+		}
+		if err := d.Edge.TakeOverHosts(step, d.Group.ID, dom.appName, hosts); err != nil {
 			return err
 		}
+	} else if dom.down && !d.Edge.HasApp(dom.appName) {
+		// Never deployed, so the old edge has no route of its own to switch.
 	} else if err := d.Edge.SwitchApp(step, d.Group.ID, dom.appName); err != nil {
 		return err
 	}
@@ -1011,12 +1068,17 @@ func (d MoveDeps) workloadFor(m GroupMember) (Workload, bool) {
 	}
 	// Dokploy runs applications and databases as Swarm services and compose
 	// apps as containers, which is what the plan read from Docker.
+	neverRan := false
 	for _, s := range d.Plan.Items {
-		if s.ID == m.ID && s.Kind == "compose" {
+		if s.ID != m.ID {
+			continue
+		}
+		if s.Kind == "compose" {
 			return Workload{Name: name, Compose: true}, true
 		}
+		neverRan = s.Running == nil
 	}
-	return Workload{Name: name, Swarm: true}, true
+	return Workload{Name: name, Swarm: true, NeverRan: neverRan}, true
 }
 
 func (d MoveDeps) meshployIDs(m GroupMember) (serviceID, projectID string) {

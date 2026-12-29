@@ -117,6 +117,11 @@ type engineData struct {
 	Dump    func(dbCreds) []string
 	Restore func(dbCreds) []string
 	Count   func(dbCreds) []string
+	// Ready asks the server over the pod's own address. The image starts a
+	// temporary one while it sets the database up, reachable inside the
+	// container only, and stops it again: a restore that began against that
+	// one is cut off part way.
+	Ready string
 	// DataPath is where the engine keeps its files, for a copy of the volume
 	// rather than a dump.
 	DataPath string
@@ -151,6 +156,7 @@ var engineByLabel = map[string]engineData{
 		Count: func(c dbCreds) []string {
 			return []string{"psql", "-U", c.User, "-d", c.DB, "-At", "-F", " ", "-c", postgresCountSQL}
 		},
+		Ready: `pg_isready -h "$HOSTNAME"`,
 	},
 	"MySQL": {
 		DumpExt:  "sql",
@@ -165,6 +171,9 @@ var engineByLabel = map[string]engineData{
 		Count: func(c dbCreds) []string {
 			return []string{"sh", "-c", mysqlCountScript(c)}
 		},
+		// It exits 0 for a server that answers, whether or not it lets the
+		// caller in.
+		Ready: `mysqladmin ping -h "$HOSTNAME"`,
 	},
 	"MongoDB": {
 		DumpExt:     "archive",
@@ -185,6 +194,7 @@ var engineByLabel = map[string]engineData{
 		Count: func(c dbCreds) []string {
 			return []string{"sh", "-c", mongoCountScript(c)}
 		},
+		Ready: `m=mongo; command -v mongosh >/dev/null 2>&1 && m=mongosh; $m --quiet --host "$HOSTNAME" --eval 'db.adminCommand({ping: 1})'`,
 	},
 	"Redis": {DataPath: "/data", VolumeOnly: true},
 }
@@ -503,6 +513,9 @@ func (m DataMover) Restore(group Group, ids IDLookup) error {
 		if err != nil {
 			return err
 		}
+		if err := m.waitDatabase(namespace, pod, engine); err != nil {
+			return err
+		}
 		if err := m.restore(namespace, pod, engine.Restore(creds), m.dumpPath(it, engine)); err != nil {
 			return err
 		}
@@ -671,6 +684,26 @@ func (m DataMover) dump(container string, cmd []string, path string) error {
 		return fmt.Errorf("dump: the database produced nothing")
 	}
 	return nil
+}
+
+// waitDatabase waits until the database itself takes connections, which is
+// later than its container running.
+func (m DataMover) waitDatabase(namespace, pod string, engine engineData) error {
+	timeout := m.PodTimeout
+	if timeout == 0 {
+		timeout = 3 * time.Minute
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		err := m.Kube.Exec(namespace, pod, nil, nil, "sh", "-c", engine.Ready)
+		if err == nil {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("the database did not take connections within %s: %w", timeout, err)
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 func (m DataMover) restore(namespace, pod string, cmd []string, path string) error {

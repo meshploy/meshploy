@@ -98,6 +98,10 @@ const (
 	// UndoStartUnit starts systemd unit Args["unit"] again, for a custom edge
 	// that was stopped at cutover.
 	UndoStartUnit = "start-unit"
+	// UndoEnableUnit has systemd start unit Args["unit"] by itself again, and
+	// starts it when Args["now"] is "true", for one that would have brought the
+	// old edge back.
+	UndoEnableUnit = "enable-unit"
 	// UndoRepublishService gives Swarm service Args["service"] ports 80 and
 	// 443 back, in place of the side port Args["side"] an edge-first cutover
 	// moved it to.

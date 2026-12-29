@@ -106,9 +106,15 @@ func (e EdgeSwitcher) SwitchApp(step, group, appName string) error {
 	return e.append(entry)
 }
 
+// HasApp reports whether the old edge has a file routing to this application.
+func (e EdgeSwitcher) HasApp(appName string) bool {
+	_, err := os.Stat(filepath.Join(e.dir(), appName+".yml"))
+	return err == nil
+}
+
 // TakeOverHosts writes a higher-priority router for hostnames Traefik learned
 // from labels, which is how a compose app's domains move.
-func (e EdgeSwitcher) TakeOverHosts(step, group, name string, hosts []string) error {
+func (e EdgeSwitcher) TakeOverHosts(step, group, name string, hosts []TakenHost) error {
 	if e.Journal != nil && e.Journal.Done(step) {
 		return nil
 	}

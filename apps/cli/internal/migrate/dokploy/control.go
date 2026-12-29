@@ -30,6 +30,10 @@ type Workload struct {
 	// project stops a fraction of the app, and usually none of it, because the
 	// containers are named for their services rather than their project.
 	Compose bool
+	// NeverRan is true for a Swarm service the plan found no trace of: created
+	// in Dokploy and never deployed. Any other that Docker does not know is an
+	// error.
+	NeverRan bool
 }
 
 // Control stops and starts Dokploy workloads, writing what it did to the
@@ -51,6 +55,10 @@ func (c Control) Stop(step, group string, w Workload) error {
 
 	if w.Swarm {
 		replicas, err := c.replicas(w.Name)
+		if err != nil && w.NeverRan && strings.Contains(strings.ToLower(err.Error()), "no such service") {
+			entry.Action, entry.Result = "scale-service", journal.Skipped
+			return c.append(entry)
+		}
 		if err != nil {
 			return c.fail(entry, "scale-service", err)
 		}

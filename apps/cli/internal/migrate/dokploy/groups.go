@@ -293,7 +293,7 @@ func (b *builder) appTexts() []appText {
 	for _, r := range b.rows["compose"] {
 		id := r.Str("composeId")
 		out = append(out, appText{id, strings.Join([]string{
-			b.runningEnv(id), r.Str("env"), r.Str("composeFile"), shared(r),
+			b.runningEnv(id), b.src.ComposeEnv[r.Str("appName")], r.Str("env"), composeContent(b.src, r), shared(r),
 		}, "\n")})
 	}
 	return out

@@ -159,6 +159,14 @@ func (r Rollback) one(e journal.Entry) error {
 		_, err := r.Runner.Output("systemctl", "start", u.Args["unit"])
 		return err
 
+	case journal.UndoEnableUnit:
+		args := []string{"enable"}
+		if u.Args["now"] == "true" {
+			args = append(args, "--now")
+		}
+		_, err := r.Runner.Output("systemctl", append(args, u.Args["unit"])...)
+		return err
+
 	case journal.UndoStartContainer:
 		// The policy first: a container put back without the one it had would
 		// stay down after the next reboot, which is not what was there before.

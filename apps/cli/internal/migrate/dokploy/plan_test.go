@@ -448,7 +448,7 @@ func TestDowntimeEstimate(t *testing.T) {
 }
 
 func TestSupportRange(t *testing.T) {
-	for n, want := range map[int]bool{132: false, 133: true, 191: true, 196: true, 197: false} {
+	for n, want := range map[int]bool{132: false, 133: true, 191: true, 196: true, 229: true, 230: false} {
 		if got := n >= MinMigrations && n <= MaxMigrations; got != want {
 			t.Errorf("level %d supported=%v", n, got)
 		}

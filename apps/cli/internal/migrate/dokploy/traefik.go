@@ -2,7 +2,8 @@ package dokploy
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -101,59 +102,83 @@ func SwitchServiceURL(content []byte, target string) ([]byte, int, error) {
 	return out, changed, nil
 }
 
+// TakenHost is a hostname taken over from Dokploy, and whether Dokploy serves
+// it over HTTPS.
+type TakenHost struct {
+	Name  string
+	HTTPS bool
+}
+
 // OverrideFile builds a dynamic file that takes the given hosts over from
 // whatever else Traefik has learned about them.
 //
 // Used for compose apps, whose routers come from labels. The router matches the
 // same hosts at OverridePriority, on both entry points, so a request arriving
 // on either 80 or 443 reaches Meshploy.
-func OverrideFile(name string, hosts []string, target string) ([]byte, error) {
-	clean := make([]string, 0, len(hosts))
-	seen := map[string]bool{}
+//
+// Two routers, because Traefik answers a router that has tls for TLS requests
+// only: one alone leaves every plain request to the 404 page. A host Dokploy
+// serves over HTTPS keeps its redirect there; the rest are answered as they
+// were, in plain HTTP.
+func OverrideFile(name string, hosts []TakenHost, target string) ([]byte, error) {
+	secure := map[string]bool{}
 	for _, h := range hosts {
-		h = strings.TrimSpace(h)
-		if h == "" || seen[h] {
-			continue
+		if name := strings.TrimSpace(h.Name); name != "" {
+			secure[name] = secure[name] || h.HTTPS
 		}
-		seen[h] = true
-		clean = append(clean, h)
 	}
+	clean := slices.Sorted(maps.Keys(secure))
 	if len(clean) == 0 {
 		return nil, fmt.Errorf("no hosts to take over")
 	}
 	if target == "" {
 		return nil, fmt.Errorf("no target to forward to")
 	}
-	sort.Strings(clean)
-
-	rules := make([]string, 0, len(clean))
+	var all, plain, redirected []string
 	for _, h := range clean {
-		rules = append(rules, fmt.Sprintf("Host(`%s`)", h))
+		rule := fmt.Sprintf("Host(`%s`)", h)
+		all = append(all, rule)
+		if secure[h] {
+			redirected = append(redirected, rule)
+		} else {
+			plain = append(plain, rule)
+		}
 	}
 	router := "meshploy-" + safeName(name)
-
-	doc := map[string]any{
-		"http": map[string]any{
-			"routers": map[string]any{
-				router: map[string]any{
-					"rule":        strings.Join(rules, " || "),
-					"entryPoints": []string{"web", "websecure"},
-					"service":     router,
-					"priority":    OverridePriority,
-					"tls":         map[string]any{},
-				},
-			},
-			"services": map[string]any{
-				router: map[string]any{
-					"loadBalancer": map[string]any{
-						"servers":        []any{map[string]any{"url": target}},
-						"passHostHeader": true,
-					},
+	route := func(rules []string, entryPoint string) map[string]any {
+		return map[string]any{
+			"rule":        strings.Join(rules, " || "),
+			"entryPoints": []string{entryPoint},
+			"service":     router,
+			"priority":    OverridePriority,
+		}
+	}
+	routers := map[string]any{}
+	routers[router] = route(all, "websecure")
+	routers[router].(map[string]any)["tls"] = map[string]any{}
+	http := map[string]any{
+		"routers": routers,
+		"services": map[string]any{
+			router: map[string]any{
+				"loadBalancer": map[string]any{
+					"servers":        []any{map[string]any{"url": target}},
+					"passHostHeader": true,
 				},
 			},
 		},
 	}
-	body, err := yaml.Marshal(doc)
+	if len(plain) > 0 {
+		routers[router+"-plain"] = route(plain, "web")
+	}
+	if len(redirected) > 0 {
+		r := route(redirected, "web")
+		r["middlewares"] = []string{router + "-https"}
+		routers[router+"-redirect"] = r
+		http["middlewares"] = map[string]any{
+			router + "-https": map[string]any{"redirectScheme": map[string]any{"scheme": "https", "permanent": true}},
+		}
+	}
+	body, err := yaml.Marshal(map[string]any{"http": http})
 	if err != nil {
 		return nil, err
 	}

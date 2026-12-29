@@ -1,6 +1,7 @@
 package dokploy
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -140,7 +141,8 @@ func movable(t *testing.T) (MoveDeps, *fakeMoveAPI, *fakeRunner, string) {
 	runner := &fakeRunner{replies: map[string]string{
 		"docker service inspect web-abc --format {{.Spec.Mode.Replicated.Replicas}}": "1\n",
 		// The compose app the tests add has run on this server.
-		"docker ps -aq --filter label=com.docker.compose.project=analytics-abc": "cw\n",
+		"docker ps -aq --filter label=com.docker.compose.project=analytics-abc":                 "cw\n",
+		"docker ps --format {{.Names}} --filter label=com.docker.compose.project=analytics-abc": "analytics-abc-web-1\n",
 	}}
 	moveAPI := newMoveAPI()
 
@@ -809,5 +811,41 @@ func TestAComposeAppThatNeverRanIsNotMoved(t *testing.T) {
 	}
 	if len(base.stopped) != 0 || len(base.started) != 0 || len(base.applied) != 0 {
 		t.Errorf("nothing should have been touched: stopped %v started %v applied %v", base.stopped, base.started, base.applied)
+	}
+}
+
+// An application that is not running in Dokploy, or was never deployed there,
+// moves without being started, and does not hold the server back.
+func TestAStoppedApplicationMovesStopped(t *testing.T) {
+	inspect := "docker service inspect web-abc --format {{.Spec.Mode.Replicated.Replicas}}"
+	for name, never := range map[string]bool{"stopped": false, "never deployed": true} {
+		t.Run(name, func(t *testing.T) {
+			d, api, runner, dynamic := movable(t)
+			runner.replies[inspect] = "0\n"
+			if never {
+				for i := range d.Plan.Items {
+					if d.Plan.Items[i].ID == "a1" {
+						d.Plan.Items[i].Running = nil
+					}
+				}
+				delete(runner.replies, inspect)
+				runner.errs = map[string]error{inspect: errors.New("docker: exit status 1: Error: no such service: web-abc")}
+				if err := os.Remove(filepath.Join(dynamic, "web-abc.yml")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out, err := Move(d)
+			if err != nil || !out.Moved {
+				t.Fatalf("%v %+v", err, out)
+			}
+			if len(api.started) != 0 || len(api.published) != 1 || len(d.Probe.(*fakeProbe).seen) != 0 {
+				t.Errorf("started %v, published %v", api.started, api.published)
+			}
+			for _, g := range Progress(Plan{Groups: []Group{d.Group}}, d.Journal, time.Now()).Groups {
+				if !g.Moved {
+					t.Errorf("%+v", g)
+				}
+			}
+		})
 	}
 }

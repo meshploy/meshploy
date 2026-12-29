@@ -3,6 +3,8 @@ package dokploy
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -155,6 +157,12 @@ func PlanFinish(d FinishDeps) FinishScope {
 	if d.EtcDir != "" {
 		scope.Paths = []string{d.EtcDir}
 	}
+	for _, unit := range edgeUnits {
+		file := filepath.Join(systemdDir, unit)
+		if _, err := os.Stat(file); err == nil {
+			scope.Paths = append(scope.Paths, file)
+		}
+	}
 
 	for _, v := range d.Source.Docker.Volumes {
 		if finishOwnsVolume(v.Name, moved) {
@@ -247,6 +255,18 @@ func Finish(d FinishDeps) (FinishResult, error) {
 		now = time.Now
 	}
 
+	// What would start the old edge again goes first.
+	units := false
+	for _, unit := range edgeUnits {
+		if slices.Contains(scope.Paths, filepath.Join(systemdDir, unit)) {
+			units = true
+			d.remove(&out, "finish/unit/"+unit, "disable-unit", unit, func() error {
+				_, err := d.Runner.Output("systemctl", "disable", "--now", unit)
+				return err
+			})
+		}
+	}
+
 	// Workloads first, then the platform, then what they were attached to: a
 	// network with endpoints on it cannot be removed.
 	for _, name := range scope.Services {
@@ -270,6 +290,12 @@ func Finish(d FinishDeps) (FinishResult, error) {
 	for _, path := range scope.Paths {
 		d.remove(&out, "finish/path/"+path, "remove-path", path,
 			func() error { return os.RemoveAll(path) })
+	}
+
+	if units {
+		if _, err := d.Runner.Output("systemctl", "daemon-reload"); err != nil {
+			out.Failures = append(out.Failures, "reload systemd after removing Dokploy's units: "+err.Error())
+		}
 	}
 
 	// An edge taken first sent unmoved domains to the old edge, which is gone

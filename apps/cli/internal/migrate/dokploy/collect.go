@@ -29,7 +29,7 @@ func Collect(r migrate.Runner) (Source, error) {
 // the machine and its edge. A copy that lists fields instead once left out the
 // edge's holder, and called Dokploy's Traefik a custom edge.
 func (s Source) Machine() Source {
-	s.Rows, s.PathMB, s.ComposeFiles = nil, nil, nil
+	s.Rows, s.PathMB, s.ComposeFiles, s.ComposeEnv = nil, nil, nil, nil
 	return s
 }
 
@@ -66,6 +66,7 @@ func collect(r migrate.Runner, withRows bool) (Source, error) {
 	if err != nil {
 		return src, err
 	}
+	decryptRows(rows, func() [][]byte { return encryptionKeys(r, docker, src.Detection.server) })
 	src.Rows = rows
 
 	// The size of each host path an app bind-mounts outside Dokploy's folders,
@@ -87,16 +88,32 @@ func collect(r migrate.Runner, withRows bool) (Source, error) {
 		}
 	}
 	// A git-sourced compose app's file is in its checkout, not the database.
-	src.ComposeFiles = map[string]string{}
+	src.ComposeFiles, src.ComposeEnv = map[string]string{}, map[string]string{}
 	for _, c := range rows["compose"] {
 		app := c.Str("appName")
-		if c.Str("sourceType") == "raw" || app == "" {
+		if app == "" || c.Str("serverId") != "" {
 			continue
 		}
-		file := path.Join("/etc/dokploy/compose", app, "code", path.Clean("/"+c.Str("composePath")))
+		file := composeFilePath(c)
+		if out, err := r.Output("cat", path.Join(path.Dir(file), ".env")); err == nil {
+			src.ComposeEnv[app] = out
+		}
+		if c.Str("sourceType") == "raw" {
+			continue
+		}
 		if out, err := r.Output("cat", file); err == nil {
 			src.ComposeFiles[app] = out
 		}
 	}
 	return src, nil
+}
+
+// composeFilePath is where Dokploy keeps a compose app's file on this host. A
+// pasted one is always docker-compose.yml.
+func composeFilePath(c Row) string {
+	name := c.Str("composePath")
+	if c.Str("sourceType") == "raw" || name == "" {
+		name = "docker-compose.yml"
+	}
+	return path.Join("/etc/dokploy/compose", c.Str("appName"), "code", path.Clean("/"+name))
 }

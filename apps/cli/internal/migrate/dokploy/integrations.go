@@ -82,19 +82,42 @@ func registrySpec(r Row) RegistrySpec {
 
 // storageSpec reads one of Dokploy's destination rows.
 func storageSpec(r Row) StorageSpec {
-	provider := strings.ToLower(r.Str("provider"))
-	if provider == "" {
-		provider = "s3"
-	}
 	return StorageSpec{
 		Name:      r.Str("name"),
-		Provider:  provider,
-		Endpoint:  r.Str("endpoint"),
+		Provider:  storageProvider(r),
+		Endpoint:  strings.TrimRight(r.Str("endpoint"), "/"),
 		Region:    r.Str("region"),
 		Bucket:    r.Str("bucket"),
 		AccessKey: r.Str("accessKey"),
 		SecretKey: r.Str("secretAccessKey"),
 	}
+}
+
+// storageProvider is Meshploy's name for a destination's provider. Dokploy
+// lists every S3 service by its own name; Meshploy names the four it treats
+// apart, and any other is reached as S3 at the endpoint it gives.
+func storageProvider(r Row) string {
+	endpoint := strings.ToLower(r.Str("endpoint"))
+	switch provider := strings.ToLower(r.Str("provider")); {
+	case provider == "cloudflare", provider == "r2", strings.Contains(endpoint, ".r2.cloudflarestorage.com"):
+		return "r2"
+	case provider == "minio":
+		return "minio"
+	case provider == "b2", strings.Contains(endpoint, ".backblazeb2.com"):
+		return "b2"
+	}
+	return "s3"
+}
+
+// keylessStorage is a destination reached through the machine's own cloud
+// role: it has no keys, and Meshploy's storage needs them.
+func keylessStorage(r Row) bool {
+	for _, column := range []string{"accessKey", "secretAccessKey"} {
+		if v, ok := r[column].(string); ok && strings.TrimSpace(v) == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // gitSpec is the git connection for a provider row, or ok=false when it cannot

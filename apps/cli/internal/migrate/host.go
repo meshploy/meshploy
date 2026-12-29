@@ -95,6 +95,10 @@ type SwarmService struct {
 	// running anyway - a shared variable is resolved on deploy. What the
 	// workload runs with is the truth, the same way the image it runs is.
 	Env []string `json:"env,omitempty"`
+	// NanoCPUs and MemoryBytes are the limits the service runs under, 0 for
+	// none.
+	NanoCPUs    int64 `json:"nano_cpus,omitempty"`
+	MemoryBytes int64 `json:"memory_bytes,omitempty"`
 }
 
 // Docker is the host's containers and Swarm services.
@@ -263,17 +267,28 @@ func parseSizeMB(s string) int {
 	return 0
 }
 
-// readServiceEnv fills in what each Swarm service runs with. One inspect per
+// readServiceEnv fills in what each Swarm service runs with, and its limits. One inspect per
 // service rather than one for all of them: a service that has gone between the
 // list and the inspect must not cost the whole reading.
 func readServiceEnv(r Runner, services []SwarmService) {
 	for i, s := range services {
 		out, err := r.Output("docker", "service", "inspect", s.Name,
-			"--format", "{{json .Spec.TaskTemplate.ContainerSpec.Env}}")
+			"--format", "{{json .Spec.TaskTemplate}}")
 		if err != nil {
 			continue
 		}
-		services[i].Env = parseEnvJSON(out)
+		var task struct {
+			ContainerSpec struct{ Env []string }
+			Resources     struct {
+				Limits struct{ NanoCPUs, MemoryBytes int64 }
+			}
+		}
+		if json.Unmarshal([]byte(strings.TrimSpace(out)), &task) != nil {
+			continue
+		}
+		services[i].Env = task.ContainerSpec.Env
+		services[i].NanoCPUs = task.Resources.Limits.NanoCPUs
+		services[i].MemoryBytes = task.Resources.Limits.MemoryBytes
 	}
 }
 

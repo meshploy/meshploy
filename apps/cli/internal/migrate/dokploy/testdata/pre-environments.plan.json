@@ -77,9 +77,6 @@
       "project": "Blog",
       "maps_to": "Image service, from the image running now",
       "verdict": "needs_you",
-      "reasons": [
-        "starts from the image running now; the next deploy builds from its source"
-      ],
       "running": true,
       "details": {
         "app_name": "blog-uploader-w4x5y6",

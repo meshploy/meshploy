@@ -31,6 +31,24 @@ var secretColumns = map[string]bool{
 	"accessToken": true, "refreshToken": true, "clientSecret": true, "secret": true,
 	"appPassword": true, "apiToken": true, "githubPrivateKey": true, "webhookSecret": true,
 	"registryPassword": true, "secretAccessKey": true, "accessKey": true, "sshKey": true,
+	"buildSecrets": true, "previewEnv": true, "previewBuildArgs": true, "previewBuildSecrets": true,
+	"content": true, "command": true, "args": true, "certificateData": true, "additionalFlags": true,
+	"labelsSwarm": true, "networkSwarm": true, "previewLabels": true, "metadata": true, "agentConfig": true,
+	"watchPaths": true, "ssoAllowedEmails": true, "ssoAllowedEmailDomains": true, "ssoAllowedGroups": true,
+}
+
+// secretName is a column that holds a secret by its name, whichever Dokploy
+// added it: a fixture is public, so a new one is dropped before it is known.
+var secretName = regexp.MustCompile(`(?i)(password|secret|token|privatekey|encryptionkey|accesskey|apikey|credential)`)
+
+func isSecretColumn(column string, value any) bool {
+	if secretColumns[column] {
+		return true
+	}
+	if s, ok := value.(string); ok && hasEncrypted(s) {
+		return true
+	}
+	return secretName.MatchString(column)
 }
 
 // identityColumns name things: people's projects, hosts, repositories, paths.
@@ -43,6 +61,9 @@ var identityColumns = map[string]bool{
 	"bitbucketOwner": true, "bitbucketRepository": true, "registryUrl": true, "registryName": true,
 	"username": true, "email": true, "bucket": true, "endpoint": true, "serverId": true,
 	"regex": true, "replacement": true, "composePath": true, "databaseName": true,
+	"bitbucketUsername": true, "bitbucketEmail": true, "bitbucketWorkspaceName": true,
+	"bitbucketRepositorySlug": true, "azureDevopsProject": true, "azureDevopsRepository": true,
+	"organizationUrl": true, "ipAddress": true, "imagePrefix": true, "previewWildcard": true,
 	"databaseUser": true, "serviceName": true, "volumeName": true, "title": true,
 	// A stored image can be one they built and named after their app, or a
 	// private registry path naming their org.
@@ -104,7 +125,7 @@ func Scrub(src Source) Source {
 
 	// A compose file is the whole of someone's application; a fixture keeps
 	// the shape of the server, never that.
-	out.ComposeFiles = nil
+	out.ComposeFiles, out.ComposeEnv = nil, nil
 	out.PathMB = map[string]int{}
 	for p, mb := range src.PathMB {
 		out.PathMB[s.path(p)] = mb
@@ -174,11 +195,17 @@ func (s *scrubber) row(table string, r Row) Row {
 			} else {
 				out[k] = v
 			}
-		case secretColumns[k]:
-			if str, ok := v.(string); ok && str != "" {
-				out[k] = s.secret(k, str)
-			} else {
+		case isSecretColumn(k, v):
+			switch t := v.(type) {
+			case string:
+				out[k] = t
+				if t != "" {
+					out[k] = s.secret(k, t)
+				}
+			case nil, bool, float64:
 				out[k] = v
+			default:
+				out[k] = nil // a list or an object, which may hold anything
 			}
 		case identityColumns[k]:
 			if str, ok := v.(string); ok && str != "" {

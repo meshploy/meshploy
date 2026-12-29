@@ -2,9 +2,12 @@ package dokploy
 
 import (
 	"crypto/tls"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,7 +62,11 @@ func (a ClientAPI) CreateService(projectID string, spec ServiceSpec) (string, er
 		GitRepo: spec.GitRepo,
 		Branch:  spec.Branch,
 		EnvVars: spec.EnvVars,
-		Ports:   servicePorts(spec.Ports),
+
+		CPULimit: spec.CPULimit, MemoryLimit: spec.MemoryLimit,
+		CPURequest:    requestUnder(spec.CPULimit, defaultCPURequest),
+		MemoryRequest: requestUnder(spec.MemoryLimit, defaultMemoryRequest),
+		Ports:         servicePorts(spec.Ports),
 	}
 	if spec.Type == "database" {
 		// The credentials the data already uses: a dump restored into a
@@ -480,8 +487,38 @@ func (a ClientAPI) ApplyStackRecordsWithFiles(projectID, stackID string, files m
 
 // SetServiceLimits sets a service's CPU and memory limits.
 func (a ClientAPI) SetServiceLimits(projectID, serviceID, cpu, memory string) error {
-	_, err := a.C.UpdateService(a.OrgID, projectID, serviceID, client.UpdateServiceBody{CPULimit: &cpu, MemoryLimit: &memory})
+	body := client.UpdateServiceBody{CPULimit: &cpu, MemoryLimit: &memory}
+	if r := requestUnder(cpu, defaultCPURequest); r != "" {
+		body.CPURequest = &r
+	}
+	if r := requestUnder(memory, defaultMemoryRequest); r != "" {
+		body.MemoryRequest = &r
+	}
+	_, err := a.C.UpdateService(a.OrgID, projectID, serviceID, body)
 	return err
+}
+
+// What a service asks for when nothing says: thousandths of a CPU, and bytes.
+const (
+	defaultCPURequest    = 100
+	defaultMemoryRequest = 256 << 20
+)
+
+// requestUnder is the request a limit smaller than the default one needs, since
+// Kubernetes refuses a workload that asks for more than it may use. Empty where
+// the default fits.
+func requestUnder(limit string, def int64) string {
+	number, unit := limit, int64(1)
+	if v, ok := strings.CutSuffix(limit, "Mi"); ok {
+		number, unit = v, 1<<20
+	} else if v, ok := strings.CutSuffix(limit, "m"); ok {
+		number = v
+	}
+	n, err := strconv.ParseInt(number, 10, 64)
+	if err != nil || n <= 0 || n*unit >= def {
+		return ""
+	}
+	return limit
 }
 
 // StackServiceRefs are a stack's services with their names and images.
@@ -643,6 +680,21 @@ const (
 	probeInterval = 2 * time.Second
 )
 
+// errBareNotFound is the page an edge gives for a hostname it does not know
+// yet. An application written in Go gives the very same one, so it only counts
+// as "not yet" for notFoundPatience.
+var errBareNotFound = errors.New("the edge does not know this hostname yet")
+
+const notFoundPatience = 15 * time.Second
+
+func bareNotFound(resp *http.Response) bool {
+	if resp.StatusCode != http.StatusNotFound {
+		return false
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
+	return strings.TrimSpace(string(body)) == "404 page not found"
+}
+
 func (p HTTPProbe) Probe(hostname string) error {
 	window, interval := p.Window, p.Interval
 	if window == 0 {
@@ -652,8 +704,12 @@ func (p HTTPProbe) Probe(hostname string) error {
 		interval = probeInterval
 	}
 	deadline := time.Now().Add(window)
+	settled := time.Now().Add(min(window, notFoundPatience))
 	for {
 		err := p.probeOnce(hostname)
+		if errors.Is(err, errBareNotFound) && !time.Now().Before(settled) {
+			return nil
+		}
 		if err == nil || !time.Now().Before(deadline) {
 			return err
 		}
@@ -688,6 +744,9 @@ func (p HTTPProbe) probeOnce(hostname string) error {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 500 {
 		return fmt.Errorf("the edge answered %s", resp.Status)
+	}
+	if bareNotFound(resp) {
+		return errBareNotFound
 	}
 	if !redirectsToHTTPS(resp) {
 		return nil
@@ -743,6 +802,9 @@ func (p HTTPProbe) probeTLS(hostname string, timeout time.Duration) error {
 	defer resp.Body.Close()
 	if resp.StatusCode >= 500 {
 		return fmt.Errorf("the edge answered %s", resp.Status)
+	}
+	if bareNotFound(resp) {
+		return errBareNotFound
 	}
 	return nil
 }

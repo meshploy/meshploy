@@ -227,6 +227,10 @@ func Cutover(d CutoverDeps) (CutoverResult, error) {
 		out.Error = err.Error()
 		return out, err
 	}
+	if err := d.stopEdgeUnits(); err != nil {
+		out.Error = err.Error()
+		return out, err
+	}
 
 	// 5 and 6. The ports change hands. Everything between these two lines is
 	// refused connections, so there is nothing between them.
@@ -564,6 +568,39 @@ func (d CutoverDeps) stopControlPlane() error {
 	return nil
 }
 
+// systemdDir is where Dokploy puts its units. A var for tests.
+var systemdDir = "/etc/systemd/system"
+
+// edgeUnits are what a current Dokploy installs to start its Traefik again
+// when Docker could not: a timer that looks every minute, and the service it
+// runs, which also runs at boot. Left enabled, they put the old edge back in
+// front of the ports once Meshploy's holds them.
+var edgeUnits = []string{"dokploy-traefik.timer", "dokploy-traefik.service"}
+
+// stopEdgeUnits turns those off, where this server has them.
+func (d CutoverDeps) stopEdgeUnits() error {
+	for _, unit := range edgeUnits {
+		step := edgeUnitStep + unit
+		if d.Journal.Done(step) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(systemdDir, unit)); err != nil {
+			continue
+		}
+		if _, err := d.Runner.Output("systemctl", "disable", "--now", unit); err != nil {
+			return fmt.Errorf("stop %s, which would start the old edge again: %w", unit, err)
+		}
+		if err := d.Journal.Append(journal.Entry{Step: step, Action: "disable-unit", Target: unit, Result: journal.OK,
+			Undo: &journal.Undo{Kind: journal.UndoEnableUnit, Args: map[string]string{
+				"unit": unit, "now": fmt.Sprint(strings.HasSuffix(unit, ".timer"))}}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const edgeUnitStep = "cutover/stop-edge-unit/"
+
 func (d CutoverDeps) swarmServiceExists(name string) bool {
 	out, err := d.Runner.Output("docker", "service", "inspect", name, "--format", "{{.ID}}")
 	return err == nil && strings.TrimSpace(out) != ""
@@ -620,7 +657,7 @@ func (d CutoverDeps) restoreEdge() error {
 	}
 	var edge []journal.Entry
 	for _, e := range journal.Undoable(entries, "") {
-		if e.Step == "cutover/stop-edge" {
+		if e.Step == "cutover/stop-edge" || strings.HasPrefix(e.Step, edgeUnitStep) {
 			edge = append(edge, e)
 		}
 	}

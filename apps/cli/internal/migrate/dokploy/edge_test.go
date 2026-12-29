@@ -86,7 +86,7 @@ func TestRollingBackADomainRestoresTheFileVerbatim(t *testing.T) {
 func TestTakeOverHostsWritesAndRemovesItsOwnFile(t *testing.T) {
 	e, j, dynamic := newEdge(t)
 
-	if err := e.TakeOverHosts("move/g1/domain/n8n", "g1", "productivity-n8n", []string{"n8n.example.com"}); err != nil {
+	if err := e.TakeOverHosts("move/g1/domain/n8n", "g1", "productivity-n8n", []TakenHost{{Name: "n8n.example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dynamic, "meshploy-productivity-n8n.yml")
@@ -118,7 +118,7 @@ func TestTakeOverRefusesToOverwriteSomebodyElsesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := e.TakeOverHosts("s", "g1", "api", []string{"api.example.com"})
+	err := e.TakeOverHosts("s", "g1", "api", []TakenHost{{Name: "api.example.com"}})
 	if err == nil || !strings.Contains(err.Error(), "not written by Meshploy") {
 		t.Fatalf("err = %v", err)
 	}
@@ -133,10 +133,10 @@ func TestTakeOverRefusesToOverwriteSomebodyElsesFile(t *testing.T) {
 // must not trip over its own work.
 func TestTakeOverOverwritesItsOwnFile(t *testing.T) {
 	e, _, dynamic := newEdge(t)
-	if err := e.TakeOverHosts("s1", "g1", "api", []string{"api.example.com"}); err != nil {
+	if err := e.TakeOverHosts("s1", "g1", "api", []TakenHost{{Name: "api.example.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.TakeOverHosts("s2", "g1", "api", []string{"api.example.com", "www.example.com"}); err != nil {
+	if err := e.TakeOverHosts("s2", "g1", "api", []TakenHost{{Name: "api.example.com"}, {Name: "www.example.com"}}); err != nil {
 		t.Fatal(err)
 	}
 	content, _ := os.ReadFile(filepath.Join(dynamic, OverrideFileName("api")))

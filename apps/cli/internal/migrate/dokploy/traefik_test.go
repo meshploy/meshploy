@@ -78,7 +78,7 @@ func TestSwitchServiceURLRefusesAFileItCannotSwitch(t *testing.T) {
 // redeploying the thing being migrated. A file at a higher priority takes the
 // hosts instead.
 func TestOverrideFileTakesTheHostsAtAHigherPriority(t *testing.T) {
-	out, err := OverrideFile("productivity-n8n", []string{"n8n.example.com", "flow.example.com", "n8n.example.com", " "}, "http://172.17.0.1:8081")
+	out, err := OverrideFile("productivity-n8n", []TakenHost{{"n8n.example.com", true}, {"flow.example.com", false}, {"n8n.example.com", true}, {" ", false}}, "http://172.17.0.1:8081")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestOverrideFileTakesTheHostsAtAHigherPriority(t *testing.T) {
 		t.Fatal(err)
 	}
 	routers := doc["http"].(map[string]any)["routers"].(map[string]any)
-	if len(routers) != 1 {
+	if len(routers) != 3 {
 		t.Fatalf("routers = %v", routers)
 	}
 	r := routers["meshploy-productivity-n8n"].(map[string]any)
@@ -104,8 +104,18 @@ func TestOverrideFileTakesTheHostsAtAHigherPriority(t *testing.T) {
 		t.Errorf("priority = %v, want above any rule-length default", r["priority"])
 	}
 	eps := r["entryPoints"].([]any)
-	if len(eps) != 2 {
-		t.Errorf("entryPoints = %v, want both 80 and 443", eps)
+	if len(eps) != 1 || eps[0] != "websecure" || r["tls"] == nil {
+		t.Errorf("entryPoints = %v, tls = %v", eps, r["tls"])
+	}
+	// A router with tls answers TLS alone, so port 80 has its own: a host
+	// that was plain is answered, one that was HTTPS is still sent there.
+	plain := routers["meshploy-productivity-n8n-plain"].(map[string]any)
+	if plain["tls"] != nil || plain["rule"] != "Host(`flow.example.com`)" || plain["entryPoints"].([]any)[0] != "web" {
+		t.Errorf("plain = %v", plain)
+	}
+	redirect := routers["meshploy-productivity-n8n-redirect"].(map[string]any)
+	if redirect["tls"] != nil || redirect["rule"] != "Host(`n8n.example.com`)" || redirect["middlewares"].([]any)[0] != "meshploy-productivity-n8n-https" {
+		t.Errorf("redirect = %v", redirect)
 	}
 	lb := doc["http"].(map[string]any)["services"].(map[string]any)["meshploy-productivity-n8n"].(map[string]any)["loadBalancer"].(map[string]any)
 	if lb["passHostHeader"] != true {
@@ -120,7 +130,7 @@ func TestOverrideFileRefusesNothingToDo(t *testing.T) {
 	if _, err := OverrideFile("app", nil, "http://172.17.0.1:8081"); err == nil {
 		t.Error("no hosts should be an error")
 	}
-	if _, err := OverrideFile("app", []string{"a.example.com"}, ""); err == nil {
+	if _, err := OverrideFile("app", []TakenHost{{"a.example.com", false}}, ""); err == nil {
 		t.Error("no target should be an error")
 	}
 }
