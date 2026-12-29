@@ -39,21 +39,11 @@ func (c *Client) ListMemberPermissions(orgID, userID string) ([]Permission, erro
 }
 
 func (c *Client) GrantPermission(orgID, userID string, body GrantPermissionBody) error {
-	resp, err := c.do("POST", "/api/v1/orgs/"+orgID+"/members/"+userID+"/permissions", body)
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
+	return noContent(c.do("POST", "/api/v1/orgs/"+orgID+"/members/"+userID+"/permissions", body))
 }
 
 func (c *Client) RevokePermission(orgID, userID string, body GrantPermissionBody) error {
-	resp, err := c.do("DELETE", "/api/v1/orgs/"+orgID+"/members/"+userID+"/permissions", body)
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
+	return noContent(c.do("DELETE", "/api/v1/orgs/"+orgID+"/members/"+userID+"/permissions", body))
 }
 
 // resourceTypePath maps the resource type name to its URL segment.
