@@ -229,7 +229,7 @@ export function StartHere({
         <span className="flex items-center gap-1.5 text-muted-foreground/70">
           <Terminal className="h-3.5 w-3.5" />
           Or do all of this from a terminal:
-          <code className="font-mono text-foreground/80">meshploy login</code>
+          <code className="font-mono text-foreground/80">meshploy auth login</code>
         </span>
       </div>
     </section>

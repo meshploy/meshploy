@@ -47,7 +47,7 @@ type ExposedPort struct {
 // firewall, and what Meshploy publishes if so.
 //
 // It is an advisory, not a verdict. The ports are what Meshploy binds, taken
-// from its own compose file and k3s - not the result of probing, which the API
+// from its own compose file, k3s and node_exporter - not the result of probing, which the API
 // container could not do anyway. Whether they are actually reachable depends on
 // the operator's network: a cloud security group, a NAT gateway or an upstream
 // appliance is invisible from the host, and any of them may already contain
@@ -74,14 +74,12 @@ type Exposure struct {
 
 // publishedPorts are the ports Meshploy binds on all interfaces on a gateway.
 //
-// Kept as a literal rather than parsed from docker-compose.yml because the API
-// container does not mount it - and because two of these are k3s's, not
-// compose's. If a port here stops being published, this list is what has to
-// change with it.
+// They are k3s's and node_exporter's. What compose publishes binds the loopback
+// and the mesh address only (deploy/docker-compose.yml), so the registry and the
+// API are not among them. If a port here stops being published, or compose
+// publishes one on every interface, this list is what has to change with it.
 func publishedPorts() []ExposedPort {
 	return []ExposedPort{
-		{Port: 5000, Service: "container registry", Note: "accepts anonymous push, pull and delete"},
-		{Port: 4000, Service: "meshploy api", Note: "authenticated, but plain HTTP"},
 		{Port: 6443, Service: "kubernetes api"},
 		{Port: 10250, Service: "kubelet"},
 		{Port: 9100, Service: "node metrics"},

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { test, expect, loginAsDemo, goto } from "./fixtures"
 
 // The getting-started panel hides itself once a workspace has a service with a
@@ -28,6 +29,7 @@ test.describe("Start here", () => {
     await expect(page.getByText("Somewhere to run it")).toBeVisible()
     await expect(page.getByText("Somewhere to build it")).toBeVisible()
     await expect(page.getByText("Your domain points here")).toBeVisible()
+    await expect(page.getByText("meshploy auth login")).toBeVisible()
     await expect(page.getByText("demo.example.com")).toBeVisible()
     // Git comes before the first service: optional, so never a warning.
     await expect(page.getByText(/Git connected|Connect your Git provider/)).toBeVisible()
@@ -161,4 +163,11 @@ test.describe("Delivery", () => {
     await expect(panel.getByTestId("metric-Staging to production")).toContainText("1d")
     await expect(page.getByTestId("sparkline").first()).toBeVisible()
   })
+})
+
+// The gateway serves the console with script-src 'self', which drops an inline
+// script without a word outside the browser's console.
+test("index.html has no inline script", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8")
+  expect(html.match(/<script(?![^>]*\ssrc=)[^>]*>/g)).toBeNull()
 })

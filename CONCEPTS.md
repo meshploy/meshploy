@@ -19,7 +19,7 @@ Internet
         ├── Headscale      — WireGuard control plane
         ├── CoreDNS        — authoritative DNS + internal mesh DNS
         ├── PostgreSQL     — source of truth for API and proxy
-        └── Built-in registry — image store (every interface, no auth: firewall 5000)
+        └── Built-in registry — image store (mesh address and loopback only, no auth)
 
   └── Worker nodes (no public IP, WireGuard mesh IP: 100.64.x.x)
         ├── k3s agent      — joins the K3s cluster via mesh
@@ -126,7 +126,7 @@ deployment trigger
   → API updates K8s Deployment to pull new image → rolling update
 ```
 
-The built-in registry runs on the gateway as a Docker container, published on port 5000 on every interface so worker nodes can pull from `mesh_ip:5000` over the mesh. It cannot bind the mesh IP directly, because it starts before the gateway has joined the mesh. It has no authentication of its own, so keeping it off the public internet is the host firewall's job. No image touches a public registry unless you configure one.
+The built-in registry runs on the gateway as a Docker container, published on port 5000 of the mesh address, where worker nodes pull from `mesh_ip:5000`, and of the loopback. It starts before the gateway has joined the mesh, which `net.ipv4.ip_nonlocal_bind` allows. It has no authentication of its own, so it is never published on a public interface. No image touches a public registry unless you configure one.
 
 Builder node roles:
 

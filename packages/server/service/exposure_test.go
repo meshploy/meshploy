@@ -62,22 +62,19 @@ func TestExposureReportsPortsOnlyWithoutFirewall(t *testing.T) {
 	}
 }
 
-// The registry is the reason this notice exists: it is the one published port
-// that has no authentication of its own, so losing the firewall is the only
-// thing standing in front of it.
-func TestExposureNamesTheUnauthenticatedRegistry(t *testing.T) {
+// The registry has no authentication of its own, so it binds the loopback and
+// the mesh address alone, as the API does: telling an operator either is open
+// to every interface would be false. What k3s and node_exporter open is named.
+func TestExposureNamesWhatEveryInterfaceServes(t *testing.T) {
 	svc := service.New(newTestDB(t), gatewayCfg("none"))
 	got, err := svc.System.GetExposure(context.Background(), uuid.New())
 	require.NoError(t, err)
 
-	var found bool
+	var ports []int
 	for _, p := range got.Ports {
-		if p.Port == 5000 {
-			found = true
-			require.NotEmpty(t, p.Note, "the registry port must say why it matters")
-		}
+		ports = append(ports, p.Port)
 	}
-	require.True(t, found, "port 5000 must be reported")
+	require.ElementsMatch(t, []int{6443, 10250, 9100}, ports)
 	require.Equal(t, "2026-09-10T01:00:00Z", got.CheckedAt,
 		"the notice must carry when it was observed, so it never reads as live")
 }

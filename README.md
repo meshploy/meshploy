@@ -160,7 +160,7 @@ meshploy/
 - At least **5 GB** free disk space (images + k3s + data)
 - A domain you control, with DNS records pointing at this server. Which records depends on the DNS mode; see [DNS setup](#dns-setup)
 - Ports **80** and **443** open in your firewall and not in use by other services on the host, plus **53** (TCP+UDP) in the default NS-delegation mode. Port 53 conflicts with `systemd-resolved` on Ubuntu 22.04+; the installer will warn you. UDP **41641** is optional: it lets nodes reach the gateway directly instead of through a relay
-- A host or provider firewall keeping everything else closed. The API (4000), the built-in registry (5000), the k3s API (6443), node_exporter (9100) and the kubelet (10250) listen on every interface so the mesh can reach them, and the registry has no authentication of its own. The dashboard warns you when the installer found no host firewall
+- A host or provider firewall keeping everything else closed. The k3s API (6443), node_exporter (9100) and the kubelet (10250) listen on every interface. The API (4000) and the built-in registry (5000) listen on the mesh and on the server itself only. The dashboard warns you when the installer found no host firewall
 - Root / sudo access
 
 ### Install

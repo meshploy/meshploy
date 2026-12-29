@@ -158,7 +158,7 @@ export function SourceFields({
         <div className="space-y-4">
           <SegmentedControl
             value={f.gitVisibility}
-            onValueChange={(v) => onChange({ gitVisibility: v as "public" | "private", gitIntegrationId: "", gitRepo: "", gitBranch: "" })}
+            onValueChange={(v) => onChange({ gitVisibility: v as "public" | "private", gitIntegrationId: "", gitRepo: "", gitBranch: v === "public" ? "main" : "" })}
             options={[
               { value: "public",  label: "Public" },
               { value: "private", label: "Private" },
