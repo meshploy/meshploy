@@ -24,7 +24,7 @@ Choose **Member** for an identity whose access you intend to restrict with grant
 
 ## 2. Grant the required access
 
-On the agent's page, tick in **What this agent can do** only the actions its task needs: on a project, which covers all its environments, on one level alone (production or another), or on a single service, stack or job. Then **Save**. The same access can be given from a project's or a resource's **Access** tab.
+On the agent's page, tick under **Access to projects** only the actions its task needs: on a project, which covers all its environments, on one level alone (production or another), or on a single service, stack or job. Then **Save**. The same access can be given from a project's or a resource's **Access** tab.
 
 Start with read access to the intended resources. Add deployment or modification permissions when the workflow requires them. Project grants and resource grants affect the effective access together; inspect both rather than assuming a resource grant cancels broader access.
 

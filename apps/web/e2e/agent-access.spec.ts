@@ -9,18 +9,21 @@ test("a new key shows what its agent can do, and ends in 90 days unless told oth
   const dialog = page.getByRole("dialog", { name: "New key" })
   const can = dialog.getByRole("table", { name: "What this agent can do" })
 
-  const erase = can.getByRole("row", { name: /^Erase or overwrite data/ })
-  const machine = can.getByRole("row", { name: /^Add or remove a machine/ })
-  await expect(erase.getByRole("img", { name: "not allowed" })).toHaveCount(2)
+  const sensitive = dialog.getByRole("list", { name: "Sensitive actions" }).getByRole("listitem")
+  const erase = sensitive.filter({ hasText: "Erase or overwrite data" })
+  const machine = sensitive.filter({ hasText: "Add or remove a machine" })
+  await expect(erase).toContainText("No, needs “delete” outside production")
+  await expect(machine).toContainText("No, admin agents only")
   await dialog.getByRole("button", { name: "admin", exact: true }).click()
-  // With a key, then through an app connected as it.
-  await expect(erase.getByRole("img", { name: "allowed below production only" })).toHaveCount(2)
-  await expect(machine.getByRole("img", { name: "allowed", exact: true })).toHaveCount(1)
-  await expect(machine.getByRole("img", { name: "not allowed" })).toHaveCount(1)
-  await expect(can.getByRole("row", { name: /^Members and agents/ }).getByRole("img", { name: "may take access away, not give it" })).toBeVisible()
+  await expect(erase).toContainText("Everywhere but production")
+  await expect(machine).toContainText("Yes")
+  // Only what an app connected as it may not do says so.
+  await expect(erase).not.toContainText("connected app")
+  await expect(machine).toContainText("With a key, not from a connected app")
+  await expect(dialog.getByRole("list", { name: "The rest of the workspace" }).getByRole("listitem").filter({ hasText: "Members and agents" })).toContainText("Can see, and take access away")
   // What is a person's alone is no row an agent is allowed.
-  await expect(can.getByRole("row", { name: /^Remove a member/ })).toHaveCount(0)
-  await expect(can.getByText(/^Only a person can: .*remove a member/)).toBeVisible()
+  await expect(sensitive.filter({ hasText: "Remove a member" })).toHaveCount(0)
+  await expect(dialog.getByText(/^Only a person can: .*remove a member/)).toBeVisible()
   // Switching the role moves nothing: the same columns either way.
   const columns = () => can.locator("th").evaluateAll((ths) => ths.map((th) => th.getBoundingClientRect().width))
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
@@ -61,7 +64,7 @@ test("an agent's page changes nothing until Save", async ({ page }) => {
   await loginAsDemo(page)
   await goto(page, `/agents/${AGENT}`)
   const can = page.getByRole("table", { name: "What this agent can do" })
-  await expect(can.getByRole("row", { name: /Nodes and domains/ }).getByRole("img", { name: "allowed", exact: true })).toBeVisible()
+  await expect(page.getByRole("listitem").filter({ hasText: "Nodes and domains" })).toContainText("Can see only")
   const sent = sentGrants(page)
   await can.getByRole("button", { name: "Grant deploy on Demo Project" }).click()
   await page.getByRole("button", { name: "Reset", exact: true }).click()
@@ -69,10 +72,10 @@ test("an agent's page changes nothing until Save", async ({ page }) => {
   expect(sent).toEqual([])
 
   // What a right opens shows as it is ticked: data is erased below production only.
-  const erase = can.getByRole("row", { name: /^Erase or overwrite data/ })
-  await expect(erase.getByRole("img", { name: "not allowed" })).toHaveCount(2)
+  const erase = page.getByRole("listitem").filter({ hasText: "Erase or overwrite data" })
+  await expect(erase).toContainText("No, needs “delete” outside production")
   await can.getByRole("button", { name: "Grant delete on Demo Project" }).click()
-  await expect(erase.getByRole("img", { name: "allowed below production only" })).toHaveCount(2)
+  await expect(erase).toContainText("Where it can delete, except production")
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
   expect(sent.map((s) => s.body)).toMatchObject([{ resource_type: "project", action: "delete" }])
@@ -135,15 +138,15 @@ test("an agent's page shows what is granted on a single service, changed on the 
   await expect(project.getByRole("img", { name: "granted on some of it: api" })).toBeVisible()
   await project.getByRole("button", { name: "Show what is inside Demo Project" }).click()
   // Each environment folds by itself, folded at first.
-  await expect(can.getByRole("row", { name: /service api/ })).toHaveCount(0)
+  await expect(can.getByRole("row", { name: /api service/ })).toHaveCount(0)
   await can.getByRole("button", { name: "Show what is in production of Demo Project" }).click()
-  const api = can.getByRole("row", { name: /service api/ })
+  const api = can.getByRole("row", { name: /api service/ })
   await expect(api.getByRole("img", { name: "allowed", exact: true })).toBeVisible()
   // Everything in the project is listed: view comes from the project, deploy is api's alone, the rest can be ticked.
-  const web = can.getByRole("row", { name: /service web/ })
+  const web = can.getByRole("row", { name: /web service/ })
   await expect(web.getByRole("img", { name: "allowed, from the project" })).toBeVisible()
   await expect(web.getByRole("button", { name: "Grant deploy on web" })).toBeVisible()
-  await expect(can.getByRole("row", { name: /database postgres/ })).toBeVisible()
+  await expect(can.getByRole("row", { name: /postgres database/ })).toBeVisible()
   // The chevron unfolds; the name beside it opens the project.
   await expect(project.getByRole("link", { name: "Demo Project" })).toHaveAttribute("href", "/projects/00000000-0000-0000-0000-000000000003")
 
@@ -168,8 +171,9 @@ test("what an agent may do inside levels counts, and what is an owner's is not o
 
   const can = page.getByRole("table", { name: "What this agent can do" })
   // Delete on a production service alone erases nothing: a person confirms there. Update on a level opens its terminals.
-  await expect(can.getByRole("row", { name: /^Erase or overwrite data/ }).getByRole("img", { name: "not allowed" })).toHaveCount(2)
-  await expect(can.getByRole("row", { name: /^Open a terminal in a service/ }).getByRole("img", { name: "allowed below production only" })).toHaveCount(1)
+  const sensitive = page.getByRole("list", { name: "Sensitive actions" }).getByRole("listitem")
+  await expect(sensitive.filter({ hasText: "Erase or overwrite data" })).toContainText("No, needs “delete” outside production")
+  await expect(sensitive.filter({ hasText: "Open a terminal in a service" })).toContainText("Where it can update, except production")
   await can.getByRole("button", { name: "Show what is inside Demo Project" }).click()
   // A level is a heading of its own, with what is granted on the whole of it, then its resources.
   const staging = can.getByRole("row", { name: /what is in staging of Demo Project/ })
@@ -177,7 +181,7 @@ test("what an agent may do inside levels counts, and what is an owner's is not o
   await expect(staging.getByRole("link", { name: "staging" })).toHaveAttribute("href", "/projects/00000000-0000-0000-0000-0000000000b1")
 
   // No agent deletes the workspace or turns the mesh policy off: an owner does.
-  await expect(can.getByRole("row", { name: /^Delete the workspace/ })).toHaveCount(0)
+  await expect(sensitive.filter({ hasText: "Delete the workspace" })).toHaveCount(0)
   await expect(page.getByText(/mesh policy/)).toHaveCount(0)
 })
 
@@ -275,7 +279,7 @@ test("an agent's page grants on a resource and on a level too", async ({ page })
   await can.getByRole("button", { name: "Grant update on web" }).click()
   await can.getByRole("button", { name: "Grant deploy on staging" }).click()
   // What the project gives is shown on each resource, and changed on the project.
-  await expect(can.getByRole("row", { name: /service web/ }).getByRole("img", { name: "allowed, from the project" })).toBeVisible()
+  await expect(can.getByRole("row", { name: /web service/ }).getByRole("img", { name: "allowed, from the project" })).toBeVisible()
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0)
   expect(sent).toEqual([
@@ -289,7 +293,7 @@ test("a member's page has the same table, without what is an agent's", async ({ 
   await goto(page, "/users/00000000-0000-0000-0000-000000000011")
   const can = page.getByRole("table", { name: "What this member can do" })
   await expect(can.getByRole("row", { name: /Demo Project/ })).toBeVisible()
-  await expect(can.getByText("Sensitive actions")).toHaveCount(0)
+  await expect(page.getByText("Sensitive actions")).toHaveCount(0)
   const sent = sentGrants(page)
   await can.getByRole("button", { name: "Grant view on Experiments" }).click()
   await page.getByRole("button", { name: "Save", exact: true }).click()
@@ -305,9 +309,9 @@ test("the table says a project's row covers all its environments, and a level's 
   // A project with no level has nothing more to say.
   await expect(can.getByRole("row", { name: /Experiments/ }).getByText("all environments")).toHaveCount(0)
   await can.getByRole("button", { name: "Show what is inside Demo Project" }).click()
-  await expect(can.getByRole("row", { name: /what is in staging of Demo Project/ }).getByText("this level only")).toBeVisible()
-  await expect(can.getByRole("row", { name: /what is in production of Demo Project/ }).getByText("this level only")).toBeVisible()
-  await expect(page.getByText("A project's row covers all its environments. To give one level only, production or another, tick that level.")).toBeVisible()
+  await expect(can.getByRole("row", { name: /what is in staging of Demo Project/ }).getByText("this environment only")).toBeVisible()
+  await expect(can.getByRole("row", { name: /what is in production of Demo Project/ }).getByText("this environment only")).toBeVisible()
+  await expect(page.getByText("A tick on a project counts for everything inside it.")).toBeVisible()
 })
 
 test("ticking a project replaces what was ticked inside it for that action", async ({ page }) => {
@@ -369,9 +373,9 @@ test("production is given alone, and what is ticked wider or narrower follows", 
   // On production: what is in it follows, staging does not.
   await can.getByRole("button", { name: "Grant update on web" }).click()
   await can.getByRole("button", { name: "Grant update on production of Demo Project" }).click()
-  await expect(can.getByRole("row", { name: /service web/ }).getByRole("img", { name: "allowed, from production" })).toBeVisible()
+  await expect(can.getByRole("row", { name: /web service/ }).getByRole("img", { name: "allowed, from production" })).toBeVisible()
   await expect(can.getByRole("button", { name: "Grant update on staging" })).toBeVisible()
-  await expect(can.getByRole("row", { name: /Demo Project demo/ }).getByRole("img", { name: /granted on some of it: production/ })).toBeVisible()
+  await expect(can.getByRole("row", { name: /^Hide what is inside Demo Project/ }).getByRole("img", { name: /granted on some of it: production/ })).toBeVisible()
 
   const sent = sentGrants(page)
   await page.getByRole("button", { name: "Save", exact: true }).click()

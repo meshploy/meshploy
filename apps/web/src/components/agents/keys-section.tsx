@@ -182,13 +182,7 @@ function CreateAgentDialog({ open, onOpenChange, orgId, token, onCreated }: {
               options={[{ value: "member", label: "member" }, { value: "admin", label: "admin" }]} />
           </div>
 
-          <div>
-            <div className="mb-2 flex items-baseline justify-between gap-3">
-              <h3 className="text-[13px] font-semibold">What this agent can do</h3>
-              <p className="text-xs text-muted-foreground">{role === "admin" ? "Everything in the workspace" : "Sees the workspace; works only in projects granted on its page"}</p>
-            </div>
-            <AgentAccessTable role={role} projects={projects} token={token} />
-          </div>
+          <AgentAccessTable role={role} projects={projects} token={token} />
 
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-3">

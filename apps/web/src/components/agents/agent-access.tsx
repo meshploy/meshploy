@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { Check, ChevronDown, ChevronRight, CircleDot, Lock, Minus } from "lucide-react"
+import { Check, ChevronDown, ChevronRight, Minus } from "lucide-react"
 import { Fragment, useRef, useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { buildOverrideMap, buildProjectGrantMap, buildProjectViaMap, groupByResource } from "@/components/permissions/grants"
@@ -19,38 +19,55 @@ import {
   type GridRule,
   type PermissionBody,
 } from "@/lib/api"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-type Mark = "yes" | "from" | "no" | "below" | "part"
+type Mark = "yes" | "from" | "part" | "no"
 
 const MARK_LABEL: Record<Mark, string> = {
   yes: "allowed",
   no: "not allowed",
-  below: "allowed below production only",
   part: "granted on some of it",
   from: "from above, changed there",
 }
 
+/** A box, ticked, partly ticked or empty; a check without its box is given from above and cannot be clicked here. */
 function MarkIcon({ mark, label }: { mark: Mark; label?: string }) {
-  const Icon = mark === "yes" || mark === "from" ? Check : mark === "below" ? Lock : mark === "part" ? CircleDot : Minus
+  const Icon = mark === "part" ? Minus : Check
   const text = label ?? MARK_LABEL[mark]
   return (
     <span role="img" aria-label={text} title={text}
-      className={cn("inline-flex size-5 items-center justify-center rounded-md",
-        mark === "yes" && "bg-emerald-500/15 text-emerald-400",
-        mark === "part" && "bg-emerald-500/10 text-emerald-400/80",
-        // Given by the project or the level above: a check that cannot be clicked here.
-        mark === "from" && "border border-dashed border-emerald-500/35 text-emerald-400/55",
-        mark === "below" && "bg-amber-500/15 text-amber-400",
-        mark === "no" && "text-muted-foreground/50")}>
-      <Icon className="size-3" strokeWidth={2.6} />
+      className={cn("inline-flex size-[18px] items-center justify-center rounded-[5px] align-middle",
+        (mark === "yes" || mark === "part") && "bg-emerald-400 text-background",
+        mark === "from" && "text-emerald-400",
+        mark === "no" && "border-[1.5px] border-muted-foreground/60 text-transparent group-hover/cell:border-foreground")}>
+      <Icon className="size-3" strokeWidth={3} />
     </span>
   )
 }
 
-/** The workspace areas a member sees and only an admin changes. The mesh's rules give access: a person's. */
-const WORKSPACE = ["Nodes and domains", "Integrations and notifications"]
+type Fact = { name: string; detail?: string; answer: string; tone?: "yes" | "below"; note?: string }
+
+/** What follows from the role and the grants, said in words: one line each. */
+function Facts({ title, description, facts }: { title: string; description: string; facts: Fact[] }) {
+  return (
+    <section>
+      <h2 className="text-sm font-medium">{title}</h2>
+      <p className="mb-2.5 text-xs text-muted-foreground">{description}</p>
+      <ul aria-label={title} className="divide-y divide-border rounded-xl border border-border bg-card text-[13px]">
+        {facts.map((f) => (
+          <li key={f.name} className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+            <div className="min-w-0">{f.name}{f.detail && <p className="text-xs text-muted-foreground">{f.detail}</p>}</div>
+            <div className="max-w-[52%] shrink-0 text-right">
+              <span className={cn(f.tone ? "font-medium" : "text-muted-foreground", f.tone === "yes" && "text-emerald-400", f.tone === "below" && "text-amber-400")}>{f.answer}</span>
+              {f.note && <p className="text-xs text-muted-foreground">{f.note}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export interface ProjectAccess {
   id: string
   name: string
@@ -104,7 +121,7 @@ const grantMarks = (edit: Edit, target: GrantTarget, name: string, above: (a: Re
 function InsideRow({ kind, name, marks }: { kind: string; name: ReactNode; marks: (a: ResourceAction) => ReactNode }) {
   return (
     <tr className="bg-muted/10 text-[12.5px]">
-      <td className="pl-9 pr-3.5"><span className="block truncate"><span className="text-muted-foreground">{kind}</span> {name}</span></td>
+      <td className="pl-9 pr-3.5"><span className="block truncate">{name} <span className="text-muted-foreground">{kind}</span></span></td>
       {RESOURCE_ACTIONS.map((a) => <td key={a} className="text-center">{marks(a)}</td>)}
     </tr>
   )
@@ -187,7 +204,7 @@ function ProjectInside({ orgId, token, project: p, admin, edit, envOf }: {
     const via = viaOn(id, a)
     return fromProject(a) ?? (via ? `via ${via}` : null)
   })
-  const alone = <span className="font-normal"> · this level only</span>
+  const alone = <span className="font-normal max-sm:hidden"> · this environment only</span>
   return (
     <>
       {apart && <EnvRow label={`production of ${p.name}`} name={<>production{alone}</>} open={openEnv.has(p.id)} onFlip={() => flipEnv(p.id)}
@@ -206,31 +223,27 @@ function ProjectInside({ orgId, token, project: p, admin, edit, envOf }: {
       })}
       {/* What is granted through another source still shows. */}
       {p.inside.filter((r) => r.via).map((r) => (
-        <InsideRow key={`${r.resourceId}-${r.via}`} kind={r.resourceType} marks={(a) => r.actions.includes(a) && <MarkIcon mark="yes" />}
+        <InsideRow key={`${r.resourceId}-${r.via}`} kind={r.resourceType} marks={(a) => r.actions.includes(a) && <MarkIcon mark="from" label="allowed" />}
           name={<><ResourceLink type={r.resourceType} project={envOf(r.resourceId) ?? p.id} id={r.resourceId}>{r.resourceName}</ResourceLink><span className="text-muted-foreground"> · via {r.via}</span></>} />
       ))}
     </>
   )
 }
 
-/** A cell to tick: an empty box, the check once ticked, or the mark of a partial grant inside. */
-function TickBox({ label, ticked, mark, onClick }: { label: string; ticked: boolean; mark?: ReactNode; onClick: () => void }) {
+/** A cell to tick; part names what is granted inside when the whole is not. */
+function TickBox({ label, ticked, part, onClick }: { label: string; ticked: boolean; part?: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-label={label}
-      className="group/cell inline-flex cursor-pointer rounded-md p-0.5 focus-visible:outline-2 focus-visible:outline-ring">
-      {ticked ? <MarkIcon mark="yes" /> : (
-        <span className="relative inline-flex size-5 items-center justify-center rounded-md border border-muted-foreground/40 transition-colors group-hover/cell:border-foreground/70 group-hover/cell:bg-accent">
-          {mark ? <span className="absolute inset-0 flex items-center justify-center">{mark}</span>
-            : <Check className="size-3 opacity-0 transition-opacity group-hover/cell:opacity-40" />}
-        </span>
-      )}
+      className="group/cell inline-flex cursor-pointer rounded-md p-1 hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+      <MarkIcon mark={ticked ? "yes" : part ? "part" : "no"} label={ticked ? undefined : part} />
     </button>
   )
 }
 
 /**
  * What an agent can do, from its role, its project permissions and the server's
- * grid. Fixed columns, so switching the role moves nothing.
+ * grid: a table for the projects, words for the rest. Fixed columns, so
+ * switching the role moves nothing.
  */
 export function AgentAccessTable({ role, projects, token, onToggle, inside, member }: {
   role: AgentRole
@@ -250,113 +263,88 @@ export function AgentAccessTable({ role, projects, token, onToggle, inside, memb
   // The rest is a person's alone, whatever the agent was given: named in one line.
   const agentRules = grid.filter((r) => r.agent)
   const personOnly = grid.filter((r) => !r.agent)
-  const ruleMark = (r: GridRule, app: boolean): Mark => {
+  const ruleFact = (r: GridRule): Fact => {
+    const fact = { name: r.label, detail: r.holds.join(". ") }
     const needs = r.needs as ResourceAction
-    if (app && !r.app) return "no"
-    if (!admin && !projects.some((p) => p.granted.has(needs) || p.via.has(needs) || p.insideLevels.has(needs))) return "no"
-    return r.confirm === "in_production" ? "below" : "yes"
+    if (!admin && r.needs === "admin") return { ...fact, answer: "No, admin agents only" }
+    if (!admin && !projects.some((p) => p.granted.has(needs) || p.via.has(needs) || p.insideLevels.has(needs))) return { ...fact, answer: `No, needs “${needs}” outside production` }
+    const note = r.app ? undefined : "With a key, not from a connected app"
+    if (r.confirm !== "in_production") return { ...fact, note, tone: "yes", answer: "Yes" }
+    return { ...fact, note, tone: "below", answer: admin ? "Everywhere but production" : `Where it can ${needs}, except production` }
   }
-  const blanks = (n: number) => Array.from({ length: n }, (_, i) => <td key={i} />)
-  const group = (label: string, heads: string[]) => (
-    <tr className="bg-muted/20 text-[11px] text-muted-foreground">
-      <td className="px-3.5 py-1!">{label}</td>
-      {heads.map((h, i) => <td key={i} className="text-center">{h}</td>)}
-      {blanks(RESOURCE_ACTIONS.length - heads.length)}
-    </tr>
-  )
+  const workspace = (name: string, may: string, else_ = "Can see only"): Fact => admin ? { name, answer: may, tone: "yes" } : { name, answer: else_ }
   return (
-    <div className="rounded-xl border border-border overflow-hidden bg-card">
-      <table aria-label={member ? "What this member can do" : "What this agent can do"} className="w-full table-fixed border-collapse text-[13px] [&_td]:py-1.5! [&_th]:py-2! [&_tr]:hover:bg-transparent!">
-        <colgroup><col className="w-[38%]" />{RESOURCE_ACTIONS.map((a) => <col key={a} />)}</colgroup>
-        <thead>
-          <tr className="bg-muted/20 text-[11.5px] text-muted-foreground">
-            <th className="px-3.5 py-2 text-left font-medium">Projects</th>
-            {RESOURCE_ACTIONS.map((a) => <th key={a} className="py-2 font-medium">{a}</th>)}
-          </tr>
-        </thead>
-        <tbody className="[&_tr]:border-t [&_tr]:border-border">
-          {projects.map((p) => [
-            <tr key={p.id}>
-              <td className="px-3.5">
-                <span className="flex min-w-0 items-center gap-1">
-                  {inside && (
-                    // Unfolding is the chevron alone: the name beside it opens the project.
-                    <button type="button" onClick={() => flip(p.id)} aria-expanded={open.has(p.id)}
-                      aria-label={`${open.has(p.id) ? "Hide" : "Show"} what is inside ${p.name}`}
-                      className="-ml-1.5 mr-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
-                      {open.has(p.id) ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-                    </button>
-                  )}
-                  <span className="truncate">
-                    {inside ? <Link to="/projects/$id" params={{ id: p.id }} className={LINK}>{p.name}</Link> : p.name}{" "}
-                    <span className="font-mono text-[11px] text-muted-foreground">{p.slug}</span>
-                    {/* The project is its production, and its grants cover its levels too. */}
-                    {!!p.levels?.length && <span className="text-[11px] text-muted-foreground"> · all environments</span>}
-                  </span>
-                </span>
-              </td>
-              {RESOURCE_ACTIONS.map((a) => {
-                const via = p.via.get(a)
-                const has = admin || p.granted.has(a) || !!via
-                const some = p.inside.filter((r) => r.actions.includes(a)).map((r) => r.resourceName)
-                const mark = has ? <MarkIcon mark="yes" /> : some.length ? <MarkIcon mark="part" label={`granted on some of it: ${some.join(", ")}`} /> : <MarkIcon mark="no" />
-                return (
-                  <td key={a} className="text-center">
-                    {onToggle && !admin && !via ? (
-                      <TickBox label={`${p.granted.has(a) ? "Revoke" : "Grant"} ${a} on ${p.name}`} ticked={p.granted.has(a)}
-                        mark={some.length > 0 ? mark : undefined} onClick={() => onToggle({ type: "project", id: p.id }, a)} />
-                    ) : <span title={via ? `Granted via ${via}` : undefined}>{mark}</span>}
-                  </td>
-                )
-              })}
-            </tr>,
-            ...(open.has(p.id) && inside ? [<Fragment key={`${p.id}-inside`}>{inside(p, admin)}</Fragment>] : []),
-          ])}
-          {!member && <>
-          {group("Workspace", ["view", "change"])}
-          {WORKSPACE.map((n) => (
-            <tr key={n}><td className="px-3.5 py-1.5">{n}</td>
-              <td className="text-center"><MarkIcon mark="yes" /></td>
-              <td className="text-center"><MarkIcon mark={admin ? "yes" : "no"} /></td>{blanks(3)}</tr>
-          ))}
-          <tr><td className="px-3.5 py-1.5">Members and agents</td>
-            <td className="text-center"><MarkIcon mark="yes" /></td>
-            <td className="text-center">{admin ? <MarkIcon mark="part" label="may take access away, not give it" /> : <MarkIcon mark="no" />}</td>{blanks(3)}</tr>
-          <tr><td className="px-3.5 py-1.5">New projects</td><td />
-            <td className="text-center"><MarkIcon mark={admin ? "yes" : "no"} /></td>{blanks(3)}</tr>
-          {agentRules.length > 0 && group("Sensitive actions", ["with a key", "in an app"])}
-          {agentRules.map((r) => (
-            <tr key={r.label}><td className="px-3.5 py-1.5">
-              <Tooltip>
-                <TooltipTrigger render={<span tabIndex={0} className="block w-fit max-w-full truncate cursor-help underline decoration-dotted decoration-muted-foreground/40 underline-offset-4" />}>
-                  {r.label}
-                </TooltipTrigger>
-                <TooltipContent side="top" className="max-w-xs">
-                  <ul className="list-disc space-y-0.5 pl-4 text-left">{r.holds.map((h) => <li key={h}>{h}</li>)}</ul>
-                </TooltipContent>
-              </Tooltip>
-            </td>
-              <td className="text-center"><MarkIcon mark={ruleMark(r, false)} /></td>
-              <td className="text-center"><MarkIcon mark={ruleMark(r, true)} /></td>{blanks(3)}</tr>
-          ))}
-          {personOnly.length > 0 && (
-            <tr><td colSpan={RESOURCE_ACTIONS.length + 1} className="px-3.5 text-xs text-muted-foreground">
-              Only a person can: {personOnly.map((r) => r.label.toLowerCase()).join("; ")}.
-            </td></tr>
-          )}
-          </>}
-        </tbody>
-      </table>
-      {projects.some((p) => p.levels?.length) && (
-        <p className="border-t border-border px-3.5 py-2 text-xs text-muted-foreground">
-          A project's row covers all its environments. To give one level only, production or another, tick that level.
+    <div className="space-y-7">
+      <section>
+        <h2 className="text-sm font-medium">Access to projects</h2>
+        <p className="mb-2.5 text-xs text-muted-foreground">
+          {admin ? "An admin agent can do everything in every project, except what is marked under Sensitive actions."
+            : onToggle ? `Tick what ${member ? "they" : "it"} can do. A tick on a project counts for everything inside it. Nothing changes until Save.`
+            : "None to start with: projects are given on its page."}
         </p>
-      )}
-      <div className="flex flex-wrap gap-4 border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground">
-        {((member ? ["yes", "from", "part", "no"] : ["yes", "from", "part", "no", "below"]) as Mark[]).map((m) => (
-          <span key={m} className="inline-flex items-center gap-1.5"><MarkIcon mark={m} />{MARK_LABEL[m]}</span>
-        ))}
-      </div>
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <table aria-label={member ? "What this member can do" : "What this agent can do"} className="w-full table-fixed border-collapse text-[13px] [&_td]:py-1.5! [&_th]:py-2! [&_tr]:hover:bg-transparent!">
+            <colgroup><col className="w-[38%]" />{RESOURCE_ACTIONS.map((a) => <col key={a} />)}</colgroup>
+            <thead>
+              <tr className="bg-muted/20 text-[11.5px] text-muted-foreground">
+                <th className="px-3.5 py-2 text-left font-medium">Projects</th>
+                {RESOURCE_ACTIONS.map((a) => <th key={a} className="px-0! py-2 font-medium capitalize">{a}</th>)}
+              </tr>
+            </thead>
+            <tbody className="[&_tr]:border-t [&_tr]:border-border">
+              {projects.map((p) => [
+                <tr key={p.id}>
+                  <td className="px-3.5">
+                    <span className="flex min-w-0 items-center gap-1">
+                      {inside && (
+                        // Unfolding is the chevron alone: the name beside it opens the project.
+                        <button type="button" onClick={() => flip(p.id)} aria-expanded={open.has(p.id)}
+                          aria-label={`${open.has(p.id) ? "Hide" : "Show"} what is inside ${p.name}`}
+                          className="-ml-1.5 mr-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
+                          {open.has(p.id) ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                        </button>
+                      )}
+                      <span className="truncate">
+                        {inside ? <Link to="/projects/$id" params={{ id: p.id }} className={LINK}>{p.name}</Link> : p.name}
+                        {/* The project is its production, and its grants cover its levels too. */}
+                        {!!p.levels?.length && <span className="text-[11px] text-muted-foreground max-sm:hidden"> · all environments</span>}
+                      </span>
+                    </span>
+                  </td>
+                  {RESOURCE_ACTIONS.map((a) => {
+                    const via = p.via.get(a)
+                    const has = admin || p.granted.has(a) || !!via
+                    const some = p.inside.filter((r) => r.actions.includes(a)).map((r) => r.resourceName)
+                    const part = some.length ? `granted on some of it: ${some.join(", ")}` : undefined
+                    return (
+                      <td key={a} className="text-center">
+                        {onToggle && !admin && !via ? (
+                          <TickBox label={`${p.granted.has(a) ? "Revoke" : "Grant"} ${a} on ${p.name}`} ticked={p.granted.has(a)}
+                            part={part} onClick={() => onToggle({ type: "project", id: p.id }, a)} />
+                        ) : has ? <MarkIcon mark="from" label={via ? `allowed, via ${via}` : "allowed, from its role"} /> : <MarkIcon mark={part ? "part" : "no"} label={part} />}
+                      </td>
+                    )
+                  })}
+                </tr>,
+                ...(open.has(p.id) && inside ? [<Fragment key={`${p.id}-inside`}>{inside(p, admin)}</Fragment>] : []),
+              ])}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {!member && <>
+        {agentRules.length > 0 && <Facts title="Sensitive actions" facts={agentRules.map(ruleFact)}
+          description={`They follow from ${admin ? "its admin role" : "the project access above"}. In production, only a person can touch data, backups or a terminal.`} />}
+        <div>
+          <Facts title="The rest of the workspace" description={`Set by its role, ${role}.`} facts={[
+            workspace("Nodes and domains", "Can see and change"),
+            workspace("Integrations and notifications", "Can see and change"),
+            workspace("Members and agents", "Can see, and take access away"),
+            workspace("New projects", "Can create", "Cannot create"),
+          ]} />
+          {personOnly.length > 0 && <p className="mt-2.5 text-xs text-muted-foreground">Only a person can: {personOnly.map((r) => r.label.toLowerCase()).join("; ")}.</p>}
+        </div>
+      </>}
     </div>
   )
 }
@@ -465,17 +453,9 @@ export function AgentAccess({ orgId, agent, token, member }: AccessProps) {
   if (permsPending || listPending) return <p className="text-sm text-muted-foreground">Loading…</p>
 
   return (
-    <div className="space-y-7">
-      <section>
-        <div className="mb-2.5 flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-medium">{member ? "What this member can do" : "What this agent can do"}</h2>
-          <p className="text-xs text-muted-foreground">Tick an action on a project, a level or anything inside it. Nothing changes until Save.</p>
-        </div>
-        <AgentAccessTable role={agent.role} projects={rows} token={token} member={member}
-          onToggle={toggle}
-          inside={(p, admin) => <ProjectInside orgId={orgId} token={token} project={p} admin={admin} envOf={envOf}
-            edit={{ has: (type, id, a) => keys.includes(key({ resource_type: type, resource_id: id, action: a })), toggle }} />} />
-      </section>
-    </div>
+    <AgentAccessTable role={agent.role} projects={rows} token={token} member={member}
+      onToggle={toggle}
+      inside={(p, admin) => <ProjectInside orgId={orgId} token={token} project={p} admin={admin} envOf={envOf}
+        edit={{ has: (type, id, a) => keys.includes(key({ resource_type: type, resource_id: id, action: a })), toggle }} />} />
   )
 }

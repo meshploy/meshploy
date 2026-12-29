@@ -19,11 +19,11 @@ An agent hands out no lasting power: only a person invites a member, makes someo
 
 ## What an agent can do {#access}
 
-**What this agent can do**, on the agent's page, shows it in one table, from its role and its permissions: each action on each project, what it sees and changes in the workspace, and the sensitive actions, with one of its keys and through an app connected as it. Nothing changes until you **Save**.
+The agent's page shows it in three parts. **Access to projects** is a table where you tick each action on each project; nothing changes until you **Save**. **Sensitive actions** says which of them that access opens, what is missing when it does not, and what an app connected as the agent may not do. **The rest of the workspace** is set by its role.
 
 Tick an action on a project's row for all its environments, or open the project with its arrow to tick it on one level (production or another), service, database, stack or job. A project with levels opens on its environments first, each with an arrow of its own. It works as a member's page does, and the same access can be given from the resource's **Access** tab: see [Granting access](/concepts/users#grants).
 
-The **New key** dialog shows the same table for the role you pick, before the agent exists: a **member** starts with no project, an **admin** has them all.
+The **New key** dialog shows the same three parts for the role you pick, before the agent exists: a **member** starts with no project, an **admin** has them all.
 
 ## What an agent cannot do {#confirm}
 
