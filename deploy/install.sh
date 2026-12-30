@@ -410,12 +410,18 @@ read_env() {
   grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- || true
 }
 
-# validated_k3s: the k3s release a new server installs, the newest one that
-# passed Meshploy's own test (deploy/k3s/versions.json). The published list is
-# read first, so a fix needs no Meshploy release, then the copy shipped here.
+# validated_k3s: the k3s release a server installs. One that already has k3s,
+# stopped, keeps its own: its database may not open in another. A new server
+# gets the newest that passed Meshploy's own test (deploy/k3s/versions.json).
+# The published list is read first, so a fix needs no Meshploy release, then the
+# copy shipped here.
 validated_k3s() {
   local list newest
   [[ -n "${K3S_VERSION:-}" ]] && { echo "$K3S_VERSION"; return; }
+  if command -v k3s &>/dev/null; then
+    newest="$(k3s --version 2>/dev/null | awk 'NR==1{print $3}' || true)"
+    [[ "$newest" == v*+k3s* ]] && { echo "$newest"; return; }
+  fi
   for list in "$(curl -fsSL --max-time 15 https://raw.githubusercontent.com/meshploy/meshploy/main/deploy/k3s/versions.json 2>/dev/null || true)" \
               "$(cat k3s/versions.json 2>/dev/null || true)"; do
     newest="$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+' <<<"$list" | sort -V | tail -1 || true)"
