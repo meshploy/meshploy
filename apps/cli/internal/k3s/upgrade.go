@@ -1,6 +1,7 @@
 package k3s
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -12,9 +13,9 @@ import (
 
 // What an upgrade's state can be.
 const (
-	Running   = "running"
-	Succeeded = "succeeded"
-	Failed    = "failed"
+	Running   = hostagent.RequestRunning
+	Succeeded = hostagent.RequestSucceeded
+	Failed    = hostagent.RequestFailed
 )
 
 // State is one upgrade, as it is written to disk.
@@ -55,7 +56,9 @@ type Cluster interface {
 	// KeepNode follows: one that lost the cluster cannot be told to.
 	SwapNode(name string, r Release) (apparmor bool, err error)
 	KeepNode(name string) error
-	RevertNode(name string) error
+	// RevertNode returns a machine to the release to, which it had before the
+	// last SwapNode. It does nothing to one that runs it already.
+	RevertNode(name, to string) error
 }
 
 // Upgrader runs an upgrade on a cluster.
@@ -76,7 +79,8 @@ func (u *Upgrader) step(st *State, format string, args ...any) {
 }
 
 // Upgrade moves the server to r, then every machine that is on, one by one.
-// Any failure takes the whole cluster back.
+// Any failure takes the whole cluster back. st.Skipped comes with the machines
+// earlier upgrades left behind.
 func (u *Upgrader) Upgrade(st *State, r Release) error {
 	nodes, err := u.Cluster.Nodes()
 	if err != nil {
@@ -91,6 +95,13 @@ func (u *Upgrader) Upgrade(st *State, r Release) error {
 		return u.fail(st, err)
 	}
 	st.State, st.From, st.To = Running, nodes[server].Version, r.K3s
+	missed := st.Skipped
+	st.Skipped = nil
+	for _, n := range nodes {
+		if !n.Server && Compare(n.Version, r.K3s) < 0 && (!n.Ready || slices.Contains(missed, n.Name)) {
+			st.Skipped = append(st.Skipped, n.Name)
+		}
+	}
 
 	st.ServerMoved = true
 	u.step(st, "Updating the server")
@@ -102,23 +113,28 @@ func (u *Upgrader) Upgrade(st *State, r Release) error {
 		err = u.healthy(apps)
 	}
 	if err != nil {
+		st.FailedOn = nodes[server].Name
 		return u.TakeBack(st, fmt.Errorf("the server: %w", err))
 	}
 
 	for _, n := range nodes {
-		if n.Server || Compare(n.Version, r.K3s) >= 0 {
-			continue
-		}
-		if !n.Ready {
-			st.Skipped = append(st.Skipped, n.Name)
+		if n.Server || !n.Ready || Compare(n.Version, r.K3s) >= 0 {
 			continue
 		}
 		st.Moved = append(st.Moved, n.Name)
+		if n.Version != st.From {
+			if st.Was == nil {
+				st.Was = map[string]string{}
+			}
+			st.Was[n.Name] = n.Version
+		}
 		u.step(st, "Updating %s", n.Name)
 		if err := u.move(st, n, r, apps); err != nil {
+			st.FailedOn = n.Name
 			return u.TakeBack(st, fmt.Errorf("%s: %w", n.Name, err))
 		}
 	}
+	caughtUp(st, st.Moved...)
 	st.State = Succeeded
 	u.step(st, "")
 	return nil
@@ -140,10 +156,9 @@ func (u *Upgrader) move(st *State, n Node, r Release, apps map[string]int) error
 }
 
 // CatchUp brings a machine that was off during the upgrade st to the release
-// it moved to. One that fails goes back alone: the rest of the cluster has
-// been running on the new release since. It is tried once either way.
+// it moved to. One that fails goes back alone, and stays among those left
+// behind: the rest of the cluster has been running on the new release since.
 func (u *Upgrader) CatchUp(st *State, n Node, r Release) error {
-	st.Skipped = slices.DeleteFunc(st.Skipped, func(name string) bool { return name == n.Name })
 	u.step(st, "Updating %s, back online", n.Name)
 	apps, err := u.Cluster.Apps()
 	if err == nil {
@@ -151,15 +166,24 @@ func (u *Upgrader) CatchUp(st *State, n Node, r Release) error {
 	}
 	if err != nil {
 		u.step(st, "Going back to %s on %s", n.Version, n.Name)
-		told := u.Cluster.RevertNode(n.Name)
+		told := u.Cluster.RevertNode(n.Name, n.Version)
 		if back := u.ready(n.Name, n.Version, nil); back != nil {
 			err = errors.Join(err, back, told)
 		}
 		err = fmt.Errorf("%s stays on %s: %w", n.Name, n.Version, err)
-		st.Error = err.Error()
+		st.Error, st.FailedOn = err.Error(), n.Name
+	} else {
+		caughtUp(st, n.Name)
+		if st.State == Succeeded {
+			st.Error, st.FailedOn = "", ""
+		}
 	}
 	u.step(st, "")
 	return err
+}
+
+func caughtUp(st *State, machines ...string) {
+	st.Skipped = slices.DeleteFunc(st.Skipped, func(name string) bool { return slices.Contains(machines, name) })
 }
 
 // TakeBack returns every machine that moved to the release it had, the server
@@ -167,12 +191,17 @@ func (u *Upgrader) CatchUp(st *State, n Node, r Release) error {
 func (u *Upgrader) TakeBack(st *State, cause error) error {
 	st.Error = cause.Error()
 	u.step(st, "Going back to %s", st.From)
+	if len(st.Moved) > 0 {
+		// After the server restarted, its k3s may not answer yet.
+		_ = u.until(func() error { _, err := u.Cluster.Nodes(); return err })
+	}
 	var failed []error
 	for _, name := range slices.Backward(st.Moved) {
 		// A machine that cannot be told to goes back by itself, so what
 		// counts is where it ends up.
-		told := u.Cluster.RevertNode(name)
-		if err := u.ready(name, st.From, nil); err != nil {
+		was := cmp.Or(st.Was[name], st.From)
+		told := u.Cluster.RevertNode(name, was)
+		if err := u.ready(name, was, nil); err != nil {
 			failed = append(failed, fmt.Errorf("%s did not go back: %w", name, errors.Join(err, told)))
 		}
 	}
@@ -191,6 +220,7 @@ func (u *Upgrader) TakeBack(st *State, cause error) error {
 
 func (u *Upgrader) fail(st *State, err error) error {
 	st.State, st.Error = Failed, err.Error()
+	st.RolledBack = st.RolledBack || !st.ServerMoved // nothing to take back
 	u.step(st, "")
 	return err
 }

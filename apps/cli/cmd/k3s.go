@@ -2,10 +2,10 @@ package cmd
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -24,10 +24,15 @@ import (
 var (
 	k3sReleasesURL = "https://raw.githubusercontent.com/meshploy/meshploy/main/deploy/k3s/versions.json"
 	k3sCluster     = func() k3s.Cluster { return k3sHost() }
-	k3sBlockers    = func(r k3s.Release) []string { return k3sHost().Blockers(r, Version) }
-	k3sTries       = 60
-	k3sWait        = 10 * time.Second
+	k3sBlockers    = func(r k3s.Release) []string { return k3sHost().Blockers(r, Version, backupRunning()) }
+	k3sBusy        = func() string { return k3sHost().Busy(backupRunning()) }
+	// Ten minutes: nodeSwap's timer, which undoes a machine nobody confirmed,
+	// must stay longer.
+	k3sTries = 60
+	k3sWait  = 10 * time.Second
 )
+
+func backupRunning() bool { return hostagent.BackupRunning(hostagent.Local(hostDir), time.Now()) }
 
 func k3sHost() *k3s.Host {
 	return &k3s.Host{
@@ -63,6 +68,9 @@ returns to the release it had.
 
 A cluster several minors behind moves one minor each time.
 
+A machine that was off catches up by itself once it is back. --catch-up <name>
+does it now, for that machine or any other older than the server.
+
 Must be run as root on the gateway server (sudo meshploy k3s upgrade).`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -74,10 +82,13 @@ Must be run as root on the gateway server (sudo meshploy k3s upgrade).`,
 		o.patchOnly, _ = cmd.Flags().GetBool("patch")
 		o.releases, _ = cmd.Flags().GetString("releases")
 		o.catchUp, _ = cmd.Flags().GetString("catch-up")
+		o.to, _ = cmd.Flags().GetString("to")
 		o.requestedBy, _ = cmd.Flags().GetString("requested-by")
 		return k3sUpgrade(cmd.OutOrStdout(), o)
 	},
 }
+
+var errAnotherUpgrade = errors.New("another upgrade is running on this server")
 
 type k3sOptions struct {
 	check bool
@@ -86,7 +97,9 @@ type k3sOptions struct {
 	patchOnly bool
 	releases  string
 	// catchUp names one machine to bring to the server's release.
-	catchUp     string
+	catchUp string
+	// to is the release whoever asked was shown: another one is refused.
+	to          string
 	requestedBy string
 }
 
@@ -100,7 +113,7 @@ func k3sUpgrade(out io.Writer, o k3sOptions) error {
 		return err
 	}
 	if !ok {
-		return errors.New("another upgrade is running on this server")
+		return errAnotherUpgrade
 	}
 	defer unlock()
 	if err := noK3sUpgrade(); err != nil {
@@ -115,7 +128,10 @@ func k3sUpgrade(out io.Writer, o k3sOptions) error {
 	if o.catchUp != "" {
 		return k3sCatchUp(out, o.catchUp, list)
 	}
-	next := k3s.Next(list, current, o.patchOnly)
+	next := k3s.Next(list, current, o.patchOnly, Version)
+	if err := isK3sAsked(next, o.to); err != nil {
+		return err
+	}
 	if next == nil {
 		fmt.Fprintf(out, "✔  k3s %s: no newer validated release.\n", current)
 		return nil
@@ -131,6 +147,9 @@ func k3sUpgrade(out io.Writer, o k3sOptions) error {
 	}
 
 	st := &k3s.State{ID: newUpgradeID(), State: k3s.Running, From: current, To: next.K3s, RequestedBy: cmp.Or(o.requestedBy, "cli"), StartedAt: nowRFC3339()}
+	if last, err := readK3sRun(); err == nil && last != nil {
+		st.Skipped = last.Skipped
+	}
 	err = runK3s(out, st, func(u *k3s.Upgrader) error { return u.Upgrade(st, *next) })
 	if err != nil {
 		if st.RolledBack {
@@ -148,8 +167,17 @@ func k3sUpgrade(out io.Writer, o k3sOptions) error {
 	return nil
 }
 
-// k3sCatchUp brings a machine the last upgrade left on another release to the
-// server's: one that was off then, or that went off before it could go back.
+// isK3sAsked refuses to move to another release than the one asked for: the
+// list may have changed since it was shown.
+func isK3sAsked(next *k3s.Release, asked string) error {
+	if asked == "" || next != nil && next.K3s == asked {
+		return nil
+	}
+	return fmt.Errorf("%s is no longer the release this server moves to: look at what is offered now", asked)
+}
+
+// k3sCatchUp brings a machine on another release than the server's to it: one
+// that was off during the last upgrade, or went off before it could go back.
 func k3sCatchUp(out io.Writer, name string, list []k3s.Release) error {
 	st, err := readK3sRun()
 	if err != nil {
@@ -162,17 +190,27 @@ func k3sCatchUp(out io.Writer, name string, list []k3s.Release) error {
 	}
 	i := slices.IndexFunc(nodes, func(n k3s.Node) bool { return n.Name == name && !n.Server })
 	server := slices.IndexFunc(nodes, func(n k3s.Node) bool { return n.Server })
-	if st == nil || i < 0 || server < 0 {
-		return fmt.Errorf("%s is not a machine the last upgrade left behind", name)
+	if i < 0 || server < 0 {
+		return fmt.Errorf("the cluster has no machine named %s that joined this server", name)
 	}
 	version := nodes[server].Version
+	if nodes[i].Version == version {
+		fmt.Fprintf(out, "✔  %s runs k3s %s already\n", name, version)
+		return nil
+	}
+	if why := k3sBusy(); why != "" {
+		return errors.New(why)
+	}
 	if k3s.Compare(nodes[i].Version, version) > 0 {
 		fmt.Fprintf(out, "Taking %s back to %s\n", name, version)
-		return cluster.RevertNode(name)
+		return cluster.RevertNode(name, version)
 	}
 	r := slices.IndexFunc(list, func(r k3s.Release) bool { return r.K3s == version })
 	if r < 0 {
-		return fmt.Errorf("%s is no longer among the validated releases", version)
+		return fmt.Errorf("the server runs %s, which is not among the validated releases", version)
+	}
+	if st == nil {
+		st = &k3s.State{ID: newUpgradeID(), State: k3s.Succeeded, From: nodes[i].Version, To: version, RequestedBy: "cli", StartedAt: nowRFC3339()}
 	}
 	return runK3s(out, st, func(u *k3s.Upgrader) error { return u.CatchUp(st, nodes[i], list[r]) })
 }
@@ -206,22 +244,30 @@ func runK3s(out io.Writer, st *k3s.State, do func(*k3s.Upgrader) error) error {
 	if err := os.MkdirAll(hostagent.StateDir(hostDir), 0o755); err != nil {
 		return err
 	}
-	var mu sync.Mutex
-	saved, step := *st, ""
-	save := func(s k3s.State) {
-		mu.Lock()
-		defer mu.Unlock()
-		if s.Step != "" && s.Step != step {
-			fmt.Fprintf(out, "▸ %s\n", s.Step)
-		}
-		saved, step = s, s.Step
+	var mu sync.Mutex // of saved, and of the file
+	saved := *st
+	write := func() error {
 		saved.HeartbeatAt = nowRFC3339()
-		if err := writeHostJSON(k3sRunPath(), saved); err != nil {
+		return writeHostJSON(k3sRunPath(), saved)
+	}
+	warn := func(err error) {
+		if err != nil {
 			fmt.Fprintf(out, "warning: %v\n", err)
 		}
 	}
+	save := func(s k3s.State) {
+		mu.Lock()
+		defer mu.Unlock()
+		if s.Step != "" && s.Step != saved.Step {
+			fmt.Fprintf(out, "▸ %s\n", s.Step)
+		}
+		// The run goes on changing its own while the heartbeat writes these.
+		s.Skipped, s.Was, s.Reboot = slices.Clone(s.Skipped), maps.Clone(s.Was), maps.Clone(s.Reboot)
+		saved = s
+		warn(write())
+	}
 	// What has to go back must be on disk before anything moves.
-	if err := writeHostJSON(k3sRunPath(), saved); err != nil {
+	if err := write(); err != nil {
 		return err
 	}
 	done, stopped := make(chan struct{}), make(chan struct{})
@@ -235,9 +281,8 @@ func runK3s(out io.Writer, st *k3s.State, do func(*k3s.Upgrader) error) error {
 				return
 			case <-t.C:
 				mu.Lock()
-				s := saved
+				warn(write())
 				mu.Unlock()
-				save(s)
 			}
 		}
 	}()
@@ -254,18 +299,20 @@ func k3sRunPath() string {
 }
 
 func readK3sRun() (*k3s.State, error) {
-	b, err := os.ReadFile(k3sRunPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
+	st, err := hostagent.ReadK3sRun(hostagent.Local(hostDir))
 	if err != nil {
-		return nil, err
-	}
-	var st k3s.State
-	if err := json.Unmarshal(b, &st); err != nil {
 		return nil, fmt.Errorf("read the last k3s upgrade: %w", err)
 	}
-	return &st, nil
+	return st, nil
+}
+
+// upgradeRunning is whether an upgrade, of k3s or of Meshploy, holds the lock.
+func upgradeRunning() (bool, error) {
+	unlock, ok, err := lockUpgrade(filepath.Join(upgradeDir, "lock"))
+	if ok {
+		unlock()
+	}
+	return !ok, err
 }
 
 // noK3sUpgrade refuses what must not run while k3s moves to another release.
@@ -306,9 +353,10 @@ func init() {
 	k3sUpgradeCmd.Flags().Bool("check", false, "Run the checks and change nothing")
 	k3sUpgradeCmd.Flags().String("releases", "", "Read the validated releases from this file")
 	k3sUpgradeCmd.Flags().Bool("patch", false, "Stay on the same Kubernetes minor")
-	k3sUpgradeCmd.Flags().String("catch-up", "", "Bring this machine to the server's release")
+	k3sUpgradeCmd.Flags().String("catch-up", "", "Bring only this machine to the server's release")
+	k3sUpgradeCmd.Flags().String("to", "", "Refuse if the next release is not this one")
 	k3sUpgradeCmd.Flags().String("requested-by", "", "Who asked for the upgrade")
-	for _, f := range []string{"releases", "catch-up", "requested-by"} {
+	for _, f := range []string{"releases", "to", "requested-by"} {
 		_ = k3sUpgradeCmd.Flags().MarkHidden(f)
 	}
 	k3sCmd.AddCommand(k3sUpgradeCmd)

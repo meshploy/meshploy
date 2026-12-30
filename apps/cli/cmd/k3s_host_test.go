@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -31,15 +32,16 @@ func keeperFixture(t *testing.T, st *k3s.State, workers ...k3s.Node) *[]string {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte(`[{"k3s":"v1.37.3+k3s1"},{"k3s":"v1.37.4+k3s1"},{"k3s":"v1.38.1+k3s1","min_meshploy":"99.0.0"}]`))
 	}))
-	origURL, origInstalled, origRun, origBlockers, origRelease := k3sReleasesURL, k3sInstalled, hostSystemdRun, k3sBlockers, k3sRelease
+	origURL, origInstalled, origRun, origBlockers, origBusy, origRelease := k3sReleasesURL, k3sInstalled, hostSystemdRun, k3sBlockers, k3sBusy, k3sRelease
 	t.Cleanup(func() {
 		srv.Close()
-		k3sReleasesURL, k3sInstalled, hostSystemdRun, k3sBlockers, k3sRelease = origURL, origInstalled, origRun, origBlockers, origRelease
+		k3sReleasesURL, k3sInstalled, hostSystemdRun, k3sBlockers, k3sBusy, k3sRelease = origURL, origInstalled, origRun, origBlockers, origBusy, origRelease
 	})
 	k3sReleasesURL = srv.URL
 	k3sInstalled = func() bool { return true }
 	k3sRelease = func() string { return "v1.37.3+k3s1" }
 	k3sBlockers = func(k3s.Release) []string { return nil }
+	k3sBusy = func() string { return "" }
 	nodes := append([]k3s.Node{{Name: "gateway", Server: true, Ready: true, Version: "v1.37.3+k3s1", BootID: "1"}}, workers...)
 	k3sCluster = func() k3s.Cluster { return nodesOnly{nodes: nodes} }
 	started := &[]string{}
@@ -49,6 +51,19 @@ func keeperFixture(t *testing.T, st *k3s.State, workers ...k3s.Node) *[]string {
 		return "", nil
 	}
 	return started
+}
+
+func updaterOn(t *testing.T) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(upgradeStateDir(), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(upgradeStateDir(), upgradeEnabledFile), nil, 0o644))
+}
+
+func readK3sReport(t *testing.T) *hostagent.K3sReport {
+	t.Helper()
+	report, _, err := hostagent.ReadK3s(hostagent.Local(hostDir))
+	require.NoError(t, err)
+	return report
 }
 
 func setK3sSettings(t *testing.T, args map[string]string) error {
@@ -65,12 +80,10 @@ func TestKeeperReportsWhereK3sStands(t *testing.T) {
 	keeperFixture(t, &k3s.State{State: k3s.Succeeded, Skipped: []string{"off"}, Reboot: map[string]string{"gateway": "1"}},
 		k3s.Node{Name: "off", Version: "v1.36.8+k3s1"}, k3s.Node{Name: "a-worker", Version: "v1.37.3+k3s1", Ready: true})
 	require.NoError(t, new(k3sKeeper).check(time.Now()))
-	report, _, err := hostagent.ReadK3s(hostagent.Local(hostDir))
-	require.NoError(t, err)
+	report := readK3sReport(t)
 	assert.Equal(t, "v1.37.3+k3s1", report.Current)
-	assert.Equal(t, "v1.38.1+k3s1", report.Next)
-	assert.False(t, report.Patch)
-	assert.Equal(t, "99.0.0", report.NeedsMeshploy)
+	assert.Equal(t, "v1.37.4+k3s1", report.Next, "the other minor needs a newer Meshploy")
+	assert.Empty(t, report.NeedsMeshploy)
 	assert.Equal(t, []string{"gateway"}, report.Reboot)
 	assert.Equal(t, []string{"off"}, report.Behind)
 	assert.Equal(t, []hostagent.K3sMachine{
@@ -85,20 +98,24 @@ func TestKeeperReportsWhereK3sStands(t *testing.T) {
 func TestKeeperTakesAPatchAtNightOnce(t *testing.T) {
 	night := time.Date(2026, 12, 29, 2, 0, 0, 0, time.Local)
 	started := keeperFixture(t, &k3s.State{State: k3s.Succeeded})
-	var k k3sKeeper
-	require.NoError(t, k.check(night))
-	assert.Empty(t, *started, "off by default")
-
-	require.Error(t, setK3sSettings(t, map[string]string{"auto": "true", "hour": "24"}))
+	// Each on its own: a keeper looks once a minute.
+	check := func(at time.Time) { t.Helper(); require.NoError(t, new(k3sKeeper).check(at)) }
 	require.NoError(t, setK3sSettings(t, map[string]string{"auto": "true", "hour": "2"}))
-	require.NoError(t, k.check(night.Add(-time.Hour)))
-	assert.Empty(t, *started, "not the hour")
-	require.NoError(t, k.check(night))
+	check(night)
 	assert.Empty(t, *started, "the updater is off")
-	require.NoError(t, os.MkdirAll(upgradeStateDir(), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(upgradeStateDir(), upgradeEnabledFile), nil, 0o644))
-	require.NoError(t, k.check(night.Add(2*time.Minute)))
-	require.NoError(t, k.check(night.Add(4*time.Minute)))
+	updaterOn(t)
+	check(night.Add(-time.Hour))
+	assert.Empty(t, *started, "not the hour")
+	require.Error(t, setK3sSettings(t, map[string]string{"auto": "true", "hour": "24"}))
+	require.NoError(t, setK3sSettings(t, map[string]string{"auto": "false", "hour": "2"}))
+	check(night)
+	assert.Empty(t, *started, "off, as it is until someone turns it on")
+
+	require.NoError(t, setK3sSettings(t, map[string]string{"auto": "true", "hour": "2"}))
+	var k k3sKeeper
+	for i := range 4 {
+		require.NoError(t, k.check(night.Add(time.Duration(2*i)*time.Minute)))
+	}
 	assert.Equal(t, []string{"--patch --requested-by schedule"}, *started, "once a night, never another minor")
 
 	b, _ := json.Marshal(k3s.State{State: k3s.Failed, To: "v1.37.4+k3s1"})
@@ -107,30 +124,73 @@ func TestKeeperTakesAPatchAtNightOnce(t *testing.T) {
 	assert.Len(t, *started, 1, "a release that failed here waits for a person")
 }
 
+func TestKeeperSaysWhatKeptThePatchFromStarting(t *testing.T) {
+	night := time.Date(2026, 12, 29, 3, 0, 0, 0, time.Local)
+	started := keeperFixture(t, &k3s.State{State: k3s.Succeeded})
+	updaterOn(t)
+	require.NoError(t, setK3sSettings(t, map[string]string{"auto": "true", "hour": "3"}))
+	k3sBlockers = func(k3s.Release) []string { return []string{"Not enough disk."} }
+	var k k3sKeeper
+	require.NoError(t, k.check(night))
+	require.NoError(t, k.check(night.Add(5*time.Hour)))
+	assert.Empty(t, *started)
+	assert.Equal(t, "Not enough disk.", readK3sReport(t).NightBlocked, "still said in the morning")
+
+	k3sBlockers = func(k3s.Release) []string { return nil }
+	require.NoError(t, k.check(night.Add(24*time.Hour)))
+	require.NoError(t, k.check(night.Add(25*time.Hour)))
+	assert.Len(t, *started, 1)
+	assert.Empty(t, readK3sReport(t).NightBlocked)
+}
+
 func TestKeeperBringsBackAMachineThatWasOff(t *testing.T) {
 	started := keeperFixture(t, &k3s.State{State: k3s.Succeeded, Skipped: []string{"late"}},
 		k3s.Node{Name: "late", Ready: true, Version: "v1.36.8+k3s1"},
 		k3s.Node{Name: "older-on-purpose", Ready: true, Version: "v1.36.8+k3s1"})
 	var k k3sKeeper
-	require.NoError(t, k.check(time.Now()))
-	require.NoError(t, k.check(time.Now().Add(time.Hour)))
-	assert.Equal(t, []string{"--catch-up late"}, *started, "once, and only one an upgrade left behind")
+	now := time.Now()
+	check := func(after time.Duration) error { return k.check(now.Add(after)) }
+	require.NoError(t, check(0))
+	assert.Empty(t, *started, "the updater is off")
+	updaterOn(t)
+	k3sBusy = func() string { return "Under way: a build." }
+	require.NoError(t, check(2*time.Minute))
+	k3sBusy = func() string { return "" }
+	unlock, _, err := lockUpgrade(filepath.Join(upgradeDir, "lock"))
+	require.NoError(t, err)
+	require.NoError(t, check(4*time.Minute))
+	unlock()
+	assert.Empty(t, *started, "it waits for a build, and for an upgrade")
+
+	run := hostSystemdRun
+	hostSystemdRun = func(...string) (string, error) { return "unit exists", errors.New("exit status 1") }
+	require.Error(t, check(6*time.Minute))
+	hostSystemdRun = run
+	require.NoError(t, check(8*time.Minute))
+	require.NoError(t, check(10*time.Minute))
+	assert.Equal(t, []string{"--catch-up late"}, *started, "only one an upgrade left behind, and once it did start")
+	require.NoError(t, check(25*time.Hour))
+	assert.Len(t, *started, 2, "again the next day when it is still behind")
 }
 
 func TestARequestedUpgradeSaysWhatBlocksIt(t *testing.T) {
 	started := keeperFixture(t, &k3s.State{State: k3s.Succeeded})
-	req := hostagent.Request{Type: hostagent.RequestClusterUpgrade, RequestedBy: "ada"}
-	_, _, _, err := hostRunRequest(req)
-	assert.ErrorContains(t, err, "updater is off")
-	require.NoError(t, os.MkdirAll(upgradeStateDir(), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(upgradeStateDir(), upgradeEnabledFile), nil, 0o644))
+	ask := func(release string) error {
+		_, _, _, err := hostRunRequest(hostagent.Request{Type: hostagent.RequestClusterUpgrade, RequestedBy: "ada", Args: map[string]string{"release": release}})
+		return err
+	}
+	assert.ErrorContains(t, ask("v1.37.4+k3s1"), "updater is off")
+	updaterOn(t)
+	assert.ErrorContains(t, ask("v1.38.1+k3s1"), "no longer the release")
 	k3sBlockers = func(k3s.Release) []string { return []string{"The server is not ready."} }
-	_, _, _, err = hostRunRequest(req)
-	assert.ErrorContains(t, err, "The server is not ready.")
+	assert.ErrorContains(t, ask("v1.37.4+k3s1"), "The server is not ready.")
+	k3sBlockers = func(k3s.Release) []string { return nil }
+	unlock, _, err := lockUpgrade(filepath.Join(upgradeDir, "lock"))
+	require.NoError(t, err)
+	assert.ErrorIs(t, ask("v1.37.4+k3s1"), errAnotherUpgrade)
+	unlock()
 	assert.Empty(t, *started)
 
-	k3sBlockers = func(k3s.Release) []string { return nil }
-	_, _, _, err = hostRunRequest(req)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"--requested-by ada"}, *started)
+	require.NoError(t, ask("v1.37.4+k3s1"))
+	assert.Equal(t, []string{"--to v1.37.4+k3s1 --requested-by ada"}, *started)
 }

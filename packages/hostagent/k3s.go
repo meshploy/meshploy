@@ -1,6 +1,7 @@
 package hostagent
 
 import (
+	"encoding/json"
 	"strconv"
 	"time"
 )
@@ -17,7 +18,25 @@ const (
 	// K3sRunStaleAfter is how long a running upgrade may stay silent, it beats
 	// every 10 seconds, before a reader takes it for interrupted.
 	K3sRunStaleAfter = 2 * time.Minute
+	// BackupFile says the API is backing up or restoring a database, which an
+	// upgrade of k3s would cut. The API writes it again every BackupBeat until
+	// it is done; one older than BackupStaleAfter is an API that stopped.
+	BackupFile       = "inbox/backup.json"
+	BackupBeat       = 30 * time.Second
+	BackupStaleAfter = 2 * time.Minute
 )
+
+// Backup is BackupFile.
+type Backup struct {
+	Running bool `json:"running"`
+}
+
+// BackupRunning is whether the API is backing up or restoring a database now.
+func BackupRunning(f Folder, now time.Time) bool {
+	b, at, err := f.Read(BackupFile, MaxRequestBytes)
+	var backup Backup
+	return err == nil && json.Unmarshal(b, &backup) == nil && backup.Running && now.Sub(at) < BackupStaleAfter
+}
 
 // K3sSettings is when a server takes a validated patch of its k3s by itself.
 type K3sSettings struct {
@@ -48,9 +67,8 @@ type K3sReport struct {
 	Current   string      `json:"current"`
 	Settings  K3sSettings `json:"settings"`
 	// Next is the validated release an upgrade would move to, empty when there
-	// is none. Patch says it stays on the same Kubernetes minor.
-	Next  string `json:"next,omitempty"`
-	Patch bool   `json:"patch"`
+	// is none.
+	Next string `json:"next,omitempty"`
 	// NeedsMeshploy is the Meshploy that Next asks for, when this one is older.
 	NeedsMeshploy string `json:"needs_meshploy,omitempty"`
 	// Machines are the cluster's, its server first.
@@ -62,6 +80,8 @@ type K3sReport struct {
 	Reboot []string `json:"reboot,omitempty"`
 	// Behind names the machines that missed it, being off.
 	Behind []string `json:"behind,omitempty"`
+	// NightBlocked is what keeps the server from taking the patch at night.
+	NightBlocked string `json:"night_blocked,omitempty"`
 	// Error is why the validated releases could not be read.
 	Error string `json:"error,omitempty"`
 }
@@ -90,9 +110,12 @@ func ReadK3s(f Folder) (*K3sReport, *K3sRun, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	run, err := readJSON[K3sRun](f, statePath(K3sRunFile))
+	run, err := ReadK3sRun(f)
 	return report, run, err
 }
+
+// ReadK3sRun returns the last upgrade, nil before there is one.
+func ReadK3sRun(f Folder) (*K3sRun, error) { return readJSON[K3sRun](f, statePath(K3sRunFile)) }
 
 // K3sRun is one k3s upgrade, written at each step: the console follows it, and
 // an upgrade the machine's restart cut short is taken back from it.
@@ -107,11 +130,15 @@ type K3sRun struct {
 	HeartbeatAt string `json:"heartbeat_at"`
 	FinishedAt  string `json:"finished_at"`
 	Error       string `json:"error"`
-	RolledBack  bool   `json:"rolled_back"`
+	// FailedOn names the machine Error is about, when it is about one.
+	FailedOn   string `json:"failed_on,omitempty"`
+	RolledBack bool   `json:"rolled_back"`
 	// ServerMoved and Moved are what has to go back, set before each move.
 	ServerMoved bool     `json:"server_moved"`
 	Moved       []string `json:"moved,omitempty"`
-	// Skipped were off when the upgrade started.
+	// Was is what a machine in Moved ran, when it was not From.
+	Was map[string]string `json:"was,omitempty"`
+	// Skipped were off when the upgrade started, and have not caught up since.
 	Skipped []string `json:"skipped,omitempty"`
 	// Reboot is the boot each machine must leave for the upgrade to be
 	// complete: the kernel keeps the AppArmor profile an earlier containerd

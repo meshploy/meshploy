@@ -23,6 +23,7 @@ const (
 	k3sReportEvery   = time.Minute
 	k3sReleasesEvery = 24 * time.Hour
 	k3sReleasesRetry = time.Hour
+	k3sCatchUpRetry  = 24 * time.Hour
 )
 
 // k3sInstalled is whether this machine runs the cluster's server.
@@ -36,8 +37,10 @@ type k3sKeeper struct {
 	list     []k3s.Release
 	listErr  error
 	listAt   time.Time
-	night    string            // the last night an upgrade was started by itself
-	tried    map[string]string // the server's release each machine was last brought to
+	night    string // the last night an upgrade was started by itself
+	blocked  string // what kept the patch from starting the last time
+	// tried is when each machine was last brought to a release, by both names.
+	tried map[string]time.Time
 }
 
 func (k *k3sKeeper) check(now time.Time) error {
@@ -84,8 +87,8 @@ func (k *k3sKeeper) check(now time.Time) error {
 	if k.listErr != nil {
 		report.Error = clipLine(k.listErr.Error())
 	}
-	if next := k3s.Next(k.list, current, false); next != nil {
-		report.Next, report.Patch = next.K3s, k3s.SameMinor(current, next.K3s)
+	if next := k3s.Next(k.list, current, false, Version); next != nil {
+		report.Next = next.K3s
 		if k3s.OlderMeshploy(Version, next.MinMeshploy) {
 			report.NeedsMeshploy = next.MinMeshploy
 		}
@@ -99,33 +102,53 @@ func (k *k3sKeeper) check(now time.Time) error {
 			if missed {
 				report.Behind = append(report.Behind, n.Name)
 			}
-			if (missed || ahead) && n.Ready && k.tried[n.Name] != current {
+			if (missed || ahead) && n.Ready && now.Sub(k.tried[n.Name+" "+current]) >= k3sCatchUpRetry {
 				stray = n.Name
 			}
 		}
 	}
+	patch := k3s.Next(k.list, current, true, Version)
+	if !report.Settings.Auto || patch == nil {
+		k.blocked = ""
+	}
+	report.NightBlocked = k.blocked
 	if err := writeHostJSON(filepath.Join(hostagent.StateDir(hostDir), hostagent.K3sFile), report); err != nil {
 		return err
 	}
 
-	if stray != "" && k.listErr == nil {
-		if k.tried == nil {
-			k.tried = map[string]string{}
-		}
-		k.tried[stray] = current
-		return launchK3s("--catch-up", stray)
+	if report.UpdaterOff {
+		return nil
 	}
-	patch := k3s.Next(k.list, current, true)
+	if running, err := upgradeRunning(); err != nil || running {
+		return err
+	}
+	if stray != "" && k.listErr == nil && k3sBusy() == "" {
+		if err := launchK3s("--catch-up", stray); err != nil {
+			return err
+		}
+		if k.tried == nil {
+			k.tried = map[string]time.Time{}
+		}
+		k.tried[stray+" "+current] = now
+		return nil
+	}
 	local := now.Local()
-	if !report.Settings.Auto || !k3sAllowed() || patch == nil || local.Hour() != report.Settings.Hour || k.night == local.Format(time.DateOnly) {
+	if !report.Settings.Auto || patch == nil || local.Hour() != report.Settings.Hour || k.night == local.Format(time.DateOnly) {
 		return nil
 	}
 	// One that failed here waits for a person.
 	if run != nil && run.State == k3s.Failed && run.To == patch.K3s {
 		return nil
 	}
+	// Asked again until the hour ends: what blocks it may be over by then.
+	if k.blocked = strings.Join(k3sBlockers(*patch), " "); k.blocked != "" {
+		return nil
+	}
+	if err := launchK3s("--patch", "--requested-by", "schedule"); err != nil {
+		return err
+	}
 	k.night = local.Format(time.DateOnly)
-	return launchK3s("--patch", "--requested-by", "schedule")
+	return nil
 }
 
 // k3sAllowed is the switch only root holds: with the updater off, nothing the
@@ -154,18 +177,26 @@ func launchRequestedK3s(req hostagent.Request) ([]byte, error) {
 	if err := noK3sUpgrade(); err != nil {
 		return nil, err
 	}
+	if running, err := upgradeRunning(); err != nil {
+		return nil, err
+	} else if running {
+		return nil, errAnotherUpgrade
+	}
 	list, err := k3sReleases("")
 	if err != nil {
 		return nil, err
 	}
-	next := k3s.Next(list, k3sRelease(), false)
+	next := k3s.Next(list, k3sRelease(), false, Version)
+	if err := isK3sAsked(next, req.Args["release"]); err != nil {
+		return nil, err
+	}
 	if next == nil {
 		return nil, errors.New("no newer validated k3s release")
 	}
 	if why := k3sBlockers(*next); len(why) > 0 {
 		return nil, errors.New(strings.Join(why, " "))
 	}
-	if err := launchK3s("--requested-by", clip(req.RequestedBy)); err != nil {
+	if err := launchK3s("--to", next.K3s, "--requested-by", clip(req.RequestedBy)); err != nil {
 		return nil, err
 	}
 	return json.Marshal(map[string]string{"to": next.K3s})

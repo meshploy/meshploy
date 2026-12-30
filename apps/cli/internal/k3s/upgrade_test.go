@@ -22,6 +22,7 @@ type fakeCluster struct {
 	apps    map[string]int
 	broken  string
 	did     []string
+	silent  int // how many times the cluster does not answer first
 	appsNow map[string]int
 }
 
@@ -55,7 +56,13 @@ func (c *fakeCluster) set(name, version string) {
 	}
 }
 
-func (c *fakeCluster) Nodes() ([]Node, error) { return append([]Node{}, c.nodes...), nil }
+func (c *fakeCluster) Nodes() ([]Node, error) {
+	if c.silent > 0 {
+		c.silent--
+		return nil, errors.New("connection refused")
+	}
+	return append([]Node{}, c.nodes...), nil
+}
 func (c *fakeCluster) Apps() (map[string]int, error) {
 	if c.appsNow != nil && c.nodes[0].Version != older {
 		return c.appsNow, nil
@@ -89,14 +96,17 @@ func (c *fakeCluster) SwapNode(name string, r Release) (bool, error) {
 	return false, nil
 }
 func (c *fakeCluster) KeepNode(name string) error { c.did = append(c.did, name+" kept"); return nil }
-func (c *fakeCluster) RevertNode(name string) error {
+func (c *fakeCluster) RevertNode(name, to string) error {
+	if c.silent > 0 {
+		return errors.New("connection refused")
+	}
 	if c.broken == name {
-		c.set(name, older) // by itself
+		c.set(name, to) // by itself
 		c.did = append(c.did, name+" back")
 		return errors.New("it lost the cluster")
 	}
 	c.did = append(c.did, name+" back")
-	c.set(name, older)
+	c.set(name, to)
 	return nil
 }
 
@@ -127,7 +137,19 @@ func TestAMachineThatFailsTakesEverythingBack(t *testing.T) {
 		"b back", "a back", "server back"}, c.did, "the machines first: none may be newer than the server")
 	assert.Equal(t, Failed, st.State)
 	assert.True(t, st.RolledBack)
-	assert.Contains(t, st.Error, "b")
+	assert.Equal(t, "b", st.FailedOn)
+}
+
+func TestAMachineGoesBackToWhatItRan(t *testing.T) {
+	c := newFake(t, older, "behind", "b", "off")
+	c.node("behind").Version, c.node("off").Ready = "v1.36.8+k3s1", false
+	c.broken = "b"
+	st := &State{Skipped: []string{"behind", "gone"}}
+	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
+	require.Error(t, u.Upgrade(st, Release{K3s: newer}))
+	assert.True(t, st.RolledBack)
+	assert.Equal(t, "v1.36.8+k3s1", c.node("behind").Version)
+	assert.Equal(t, []string{"behind", "off"}, st.Skipped, "both still have to catch up")
 }
 
 func TestAServerThatFailsGoesBackAndNoMachineIsTouched(t *testing.T) {
@@ -152,6 +174,7 @@ func TestAnAppThatStoppedTakesEverythingBack(t *testing.T) {
 func TestAnInterruptedUpgradeIsTakenBack(t *testing.T) {
 	c := newFake(t, newer, "a", "b")
 	c.node("b").Version = older
+	c.silent = 1 // its k3s is still starting
 	st := &State{State: Running, From: older, To: newer, ServerMoved: true, Moved: []string{"a"}}
 	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
 	require.Error(t, u.TakeBack(st, errors.New("the server restarted during the upgrade")))
@@ -168,15 +191,18 @@ func TestARebootClearsItsNotice(t *testing.T) {
 func TestAMachineThatWasOffCatchesUpAlone(t *testing.T) {
 	c := newFake(t, newer, "late")
 	c.node("late").Version = older
+	c.broken = "late"
 	st := &State{State: Succeeded, From: older, To: newer, ServerMoved: true, Skipped: []string{"late", "off"}}
 	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
-	require.NoError(t, u.CatchUp(st, *c.node("late"), Release{K3s: newer}))
-	assert.Equal(t, []string{"late to " + newer, "late kept"}, c.did)
-	assert.Equal(t, []string{"off"}, st.Skipped)
-
-	c.did, c.broken = nil, "late"
-	c.node("late").Version = older
 	require.Error(t, u.CatchUp(st, *c.node("late"), Release{K3s: newer}))
 	assert.Equal(t, []string{"late to " + newer, "late back"}, c.did, "the server stays where it is")
 	assert.Equal(t, Succeeded, st.State)
+	assert.Equal(t, "late", st.FailedOn)
+	assert.Equal(t, []string{"late", "off"}, st.Skipped, "it is still behind")
+
+	c.did, c.broken = nil, ""
+	require.NoError(t, u.CatchUp(st, *c.node("late"), Release{K3s: newer}))
+	assert.Equal(t, []string{"late to " + newer, "late kept"}, c.did)
+	assert.Equal(t, []string{"off"}, st.Skipped)
+	assert.Empty(t, st.Error)
 }

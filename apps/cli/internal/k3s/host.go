@@ -107,10 +107,24 @@ func (h *Host) Apps() (map[string]int, error) {
 	return apps, nil
 }
 
-// busy names what Meshploy is doing in the cluster that an upgrade would cut:
-// a build, a job, a backup or a deployment.
-func (h *Host) busy() (string, error) {
-	var jobs, apps, backups workloads
+// Busy says what Meshploy is doing in the cluster that moving a machine would
+// cut: a build, a job or a deployment, or a backup, which the API tells of.
+func (h *Host) Busy(backup bool) string {
+	what, err := h.busy(backup)
+	if err != nil {
+		return "The cluster does not answer."
+	}
+	if what == "" {
+		return ""
+	}
+	return "Under way: " + what + ". Wait for it to finish."
+}
+
+func (h *Host) busy(backup bool) (string, error) {
+	if backup {
+		return "a backup or a restore", nil
+	}
+	var jobs, apps workloads
 	if err := h.get(&jobs, "jobs", "-A", "-l", "managed-by=meshploy"); err != nil {
 		return "", err
 	}
@@ -118,12 +132,6 @@ func (h *Host) busy() (string, error) {
 		if j.Status.Active > 0 {
 			return "a build or a job (" + j.Metadata.Name + ")", nil
 		}
-	}
-	if err := h.get(&backups, "pods", "-n", "kube-system", "-l", "app=meshploy-backup"); err != nil {
-		return "", err
-	}
-	if len(backups.Items) > 0 {
-		return "a backup", nil
 	}
 	if err := h.get(&apps, "deployments", "-A"); err != nil {
 		return "", err
@@ -139,8 +147,9 @@ func (h *Host) busy() (string, error) {
 }
 
 // Blockers is everything that keeps this cluster from moving to r now, in
-// words for the console. meshploy is the version running here.
-func (h *Host) Blockers(r Release, meshploy string) []string {
+// words for the console. meshploy is the version running here, and backup
+// whether its API is backing up or restoring a database.
+func (h *Host) Blockers(r Release, meshploy string, backup bool) []string {
 	var why []string
 	if OlderMeshploy(meshploy, r.MinMeshploy) {
 		why = append(why, "Update Meshploy first: this k3s release needs "+r.MinMeshploy+" or later.")
@@ -165,13 +174,20 @@ func (h *Host) Blockers(r Release, meshploy string) []string {
 		case !n.Server && Compare(n.Version, r.K3s) > 0:
 			why = append(why, n.Name+" runs "+n.Version+", newer than "+r.K3s+".")
 		case !n.Server && !withinOneMinor(n.Version, r.K3s):
-			why = append(why, n.Name+" runs "+n.Version+": bring it to the server's release first.")
+			do := "turn it on, or remove it from the cluster"
+			if n.Ready {
+				do = "update it first with sudo meshploy k3s upgrade --catch-up " + n.Name
+			}
+			why = append(why, n.Name+" runs "+n.Version+", too old for "+r.K3s+": "+do+".")
 		}
 	}
-	if what, err := h.busy(); err != nil {
-		why = append(why, "The cluster does not answer.")
-	} else if what != "" {
-		why = append(why, "Under way: "+what+". Wait for it to finish.")
+	if what := h.Busy(backup); what != "" {
+		why = append(why, what)
+	}
+	if len(why) == 0 {
+		if err := h.Probe(); err != nil {
+			why = append(why, "A test pod does not run on the cluster as it is: "+err.Error()+".")
+		}
 	}
 	return why
 }
@@ -198,6 +214,7 @@ func freeBytes(path string) int64 {
 	return int64(fs.Bavail) * int64(fs.Bsize)
 }
 
+// dirSize leaves out what it cannot read: k3s adds and removes files meanwhile.
 func dirSize(dir string) (size int64) {
 	_ = filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() {
@@ -228,6 +245,9 @@ func (h *Host) Probe() error {
 const placeK3s = `mv "$new" "$bin.new"
 if [ -e /sys/fs/selinux/enforce ]; then chcon --reference="$bin" "$bin.new"; fi
 mv "$bin.new" "$bin"`
+
+// releaseOf prints the release of the k3s program at $1.
+const releaseOf = `release() { "$1" --version 2>/dev/null | awk 'NR==1{print $3}'; }`
 
 const appArmorFile = "/sys/module/apparmor/parameters/enabled"
 
@@ -260,12 +280,15 @@ func (h *Host) SwapServer(r Release) (bool, error) {
 	return strings.HasPrefix(string(enabled), "Y"), err
 }
 
-// serverRevert does nothing when the program was never replaced.
+// serverRevert leaves k3s running whatever it finds, even with nothing to go
+// back to: the swap stops it before anything else.
 const serverRevert = `set -eu
 bin=$(readlink -f "$(command -v k3s)")
-[ -f "$DIR/previous/k3s" ] || exit 0
-if [ "$("$bin" --version | awk 'NR==1{print $3}')" = "$FROM" ]; then systemctl start k3s; exit 0; fi
-[ "$("$DIR/previous/k3s" --version | awk 'NR==1{print $3}')" = "$FROM" ] || { echo "no copy of $FROM to go back to"; exit 1; }
+` + releaseOf + `
+if [ "$(release "$bin")" = "$FROM" ]; then systemctl start k3s; exit 0; fi
+if [ "$(release "$DIR/previous/k3s")" != "$FROM" ]; then
+  systemctl start k3s; echo "no copy of $FROM to go back to"; exit 1
+fi
 systemctl stop k3s
 if [ "$DATABASE" = true ]; then
   for f in db cred tls token; do rm -rf "$DATA/$f"; cp -a "$DIR/previous/$f" "$DATA/"; done
@@ -292,7 +315,9 @@ func (h *Host) script(body string, env ...string) (string, error) {
 
 // nodeSwap leaves the restart to systemd: the pod it runs in is reached
 // through the k3s it restarts. The timer is what brings a machine back that
-// lost the cluster; KeepNode stops it.
+// lost the cluster; KeepNode stops it. Its 11 minutes are longer than the ten a
+// machine has to come back (k3sTries and k3sWait in cmd): shorter, it would
+// undo a machine still being waited for.
 const nodeSwap = `set -eu
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 case "$(uname -m)" in x86_64) url=$URL_AMD64 sum=$SHA_AMD64 ;; aarch64) url=$URL_ARM64 sum=$SHA_ARM64 ;; *) echo "unsupported architecture"; exit 1 ;; esac
@@ -318,9 +343,13 @@ echo "apparmor=$(cat ` + appArmorFile + ` 2>/dev/null || true)"`
 
 const nodeKeep = `systemctl stop $UNIT.timer`
 
+// nodeGoBack checks both programs: the copy may be of an upgrade before the
+// one being undone, when that one never got as far as replacing anything.
 const nodeGoBack = `set -eu
 systemctl stop $UNIT.timer 2>/dev/null || true
-[ -f "$DIR/revert.sh" ] || exit 0
+` + releaseOf + `
+[ "$(release "$(readlink -f "$(command -v k3s)")")" != "$TO" ] || exit 0
+[ "$(release "$DIR/previous/k3s")" = "$TO" ] || { echo "no copy of $TO to go back to"; exit 1; }
 systemd-run --quiet --collect --on-active=3s /bin/sh "$DIR/revert.sh"`
 
 func (h *Host) SwapNode(name string, r Release) (bool, error) {
@@ -335,8 +364,8 @@ func (h *Host) KeepNode(name string) error {
 	return err
 }
 
-func (h *Host) RevertNode(name string) error {
-	_, err := h.onNode(name, nodeGoBack)
+func (h *Host) RevertNode(name, to string) error {
+	_, err := h.onNode(name, nodeGoBack, "TO", to)
 	return err
 }
 

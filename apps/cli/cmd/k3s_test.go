@@ -60,6 +60,70 @@ func TestAnInterruptedK3sUpgradeIsTakenBack(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestAServerUpgradeWaitsForK3sToGoBack(t *testing.T) {
+	k3sFixture(t, &k3s.State{State: k3s.Running, From: "v1.37.3+k3s1", To: "v1.37.4+k3s1"})
+	// --no-sync, so that it does not stop at not being root first.
+	require.NoError(t, serverUpgradeCmd.Flags().Set("no-sync", "true"))
+	t.Cleanup(func() { _ = serverUpgradeCmd.Flags().Set("no-sync", "false") })
+	assert.ErrorContains(t, runServerUpgrade(serverUpgradeCmd, nil), "k3s upgrade is running")
+}
+
+func TestAnotherReleaseThanTheOneAskedForIsRefused(t *testing.T) {
+	keeperFixture(t, &k3s.State{State: k3s.Succeeded})
+	assert.ErrorContains(t, k3sUpgrade(io.Discard, k3sOptions{to: "v1.37.9+k3s1"}), "no longer the release")
+}
+
+// lateMachine is a cluster with one machine on version, that records what is
+// done to it.
+type lateMachine struct {
+	oneServer
+	late k3s.Node
+	did  []string
+}
+
+func (c *lateMachine) Nodes() ([]k3s.Node, error) {
+	server, err := c.oneServer.Nodes()
+	return append(server, c.late), err
+}
+func (c *lateMachine) Apps() (map[string]int, error) { return nil, nil }
+func (c *lateMachine) Probe() error                  { return nil }
+func (c *lateMachine) KeepNode(string) error         { return nil }
+func (c *lateMachine) SwapNode(name string, r k3s.Release) (bool, error) {
+	c.did = append(c.did, name+" to "+r.K3s)
+	c.late.Version = r.K3s
+	return false, nil
+}
+func (c *lateMachine) RevertNode(name, to string) error {
+	c.did = append(c.did, name+" back to "+to)
+	c.late.Version = to
+	return nil
+}
+
+func TestCatchUpBringsOneMachineToTheServersRelease(t *testing.T) {
+	keeperFixture(t, &k3s.State{ID: "1", State: k3s.Succeeded, Skipped: []string{"late"}})
+	c := &lateMachine{oneServer: oneServer{version: "v1.37.4+k3s1"}, late: k3s.Node{Name: "late", Ready: true, Version: "v1.36.8+k3s1"}}
+	k3sCluster = func() k3s.Cluster { return c }
+	catchUp := func(name string) error { return k3sUpgrade(io.Discard, k3sOptions{catchUp: name}) }
+
+	assert.ErrorContains(t, catchUp("gateway"), "no machine named gateway")
+	k3sBusy = func() string { return "Under way: a backup or a restore. Wait for it to finish." }
+	assert.ErrorContains(t, catchUp("late"), "a backup")
+	assert.Empty(t, c.did)
+
+	k3sBusy = func() string { return "" }
+	require.NoError(t, catchUp("late"))
+	st, err := readK3sRun()
+	require.NoError(t, err)
+	assert.Empty(t, st.Skipped)
+	require.NoError(t, catchUp("late"))
+	assert.Equal(t, []string{"late to v1.37.4+k3s1"}, c.did, "nothing left to do the second time")
+
+	// One that went off before it could be taken back with the others.
+	c.did, c.version = nil, "v1.37.3+k3s1"
+	require.NoError(t, catchUp("late"))
+	assert.Equal(t, []string{"late back to v1.37.3+k3s1"}, c.did)
+}
+
 func TestAFinishedK3sUpgradeIsLeftAlone(t *testing.T) {
 	c := k3sFixture(t, &k3s.State{State: k3s.Succeeded, From: "v1.37.3+k3s1", To: "v1.37.4+k3s1", ServerMoved: true})
 	found, err := takeBackInterrupted(io.Discard)

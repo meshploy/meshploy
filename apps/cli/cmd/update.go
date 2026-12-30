@@ -258,8 +258,8 @@ func downloadReplace(pat, assetURL, dest, wantSHA string) error {
 	tmp.Close()
 
 	if got := hex.EncodeToString(h.Sum(nil)); wantSHA != "" && got != wantSHA {
-		return fmt.Errorf("the download does not match the release's %s (got %s, want %s); %s was not replaced",
-			checksumAsset, got, wantSHA, dest)
+		return fmt.Errorf("the download does not match its published checksum (got %s, want %s); %s was not replaced",
+			got, wantSHA, dest)
 	}
 
 	if err := os.Chmod(tmpPath, 0755); err != nil {

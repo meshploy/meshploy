@@ -62,7 +62,8 @@ const (
 	// upgrade itself reports in UpgradeFile.
 	RequestServerUpgrade = "server.upgrade"
 	// RequestClusterUpgrade moves the cluster to the next k3s release Meshploy
-	// has validated. It names none: the host reads the list itself.
+	// has validated. Args["release"] is the one it was asked for: the host reads
+	// the list itself, and refuses when it would move to another.
 	RequestClusterUpgrade = "cluster.upgrade"
 	// RequestClusterSettings sets K3sSettings.
 	RequestClusterSettings = "cluster.settings"

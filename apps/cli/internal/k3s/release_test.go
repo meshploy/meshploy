@@ -27,12 +27,19 @@ func TestNextMovesOneMinorAtATime(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := ""
-			if r := Next(list, c.current, c.patchOnly); r != nil {
+			if r := Next(list, c.current, c.patchOnly, "0.33.0"); r != nil {
 				got = r.K3s
 			}
 			assert.Equal(t, c.want, got)
 		})
 	}
+}
+
+func TestNextIsOneThisMeshployCanTake(t *testing.T) {
+	list := []Release{{K3s: "v1.38.1+k3s1", MinMeshploy: "0.40.0"}, {K3s: "v1.37.4+k3s1", MinMeshploy: "0.32.0"}}
+	assert.Equal(t, "v1.37.4+k3s1", Next(list, "v1.37.3+k3s1", false, "0.33.0").K3s, "the patch, while the minor waits for Meshploy")
+	assert.Equal(t, "v1.38.1+k3s1", Next(list, "v1.37.4+k3s1", false, "0.33.0").K3s, "said when it is all there is")
+	assert.Equal(t, "v1.38.1+k3s1", Next(list, "v1.37.3+k3s1", false, "0.40.0").K3s)
 }
 
 func TestThePublishedListIsUsable(t *testing.T) {

@@ -57,21 +57,25 @@ func SameMinor(a, b string) bool {
 
 // Next is the release a server on current moves to: the newest validated patch
 // of its own minor when patchOnly, else the newest of its minor or the one
-// after. Kubernetes does not support skipping a minor. Nil when there is none.
-func Next(list []Release, current string, patchOnly bool) *Release {
+// after. Kubernetes does not support skipping a minor. One this Meshploy is too
+// old for comes last: it is the answer only when nothing else fits. Nil when
+// there is none.
+func Next(list []Release, current string, patchOnly bool, meshploy string) *Release {
 	from, ok := parse(current)
 	if !ok {
 		return nil
 	}
 	var best *Release
+	bestFits := false
 	for i, r := range list {
 		to, _ := parse(r.K3s)
 		step := to.minor - from.minor
 		if to.major != from.major || step < 0 || step > 1 || (patchOnly && step != 0) || Compare(r.K3s, current) <= 0 {
 			continue
 		}
-		if best == nil || Compare(r.K3s, best.K3s) > 0 {
-			best = &list[i]
+		fits := !OlderMeshploy(meshploy, r.MinMeshploy)
+		if best == nil || fits && !bestFits || fits == bestFits && Compare(r.K3s, best.K3s) > 0 {
+			best, bestFits = &list[i], fits
 		}
 	}
 	return best

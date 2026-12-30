@@ -201,15 +201,19 @@ func hostServe(ctx context.Context, logw io.Writer) error {
 	// A k3s upgrade cut short leaves the cluster between two releases.
 	go func() {
 		var keeper k3sKeeper
+		last := "" // an error that stays is logged once
+		tell := func(err error) {
+			if err != nil && err.Error() != last {
+				fmt.Fprintf(logw, "k3s: %v\n", err)
+				last = err.Error()
+			}
+		}
 		t := time.NewTicker(recoverInterval)
 		defer t.Stop()
 		for {
-			if found, err := takeBackInterrupted(logw); found || err != nil {
-				fmt.Fprintf(logw, "k3s upgrade: %v\n", err)
-			}
-			if err := keeper.check(time.Now()); err != nil {
-				fmt.Fprintf(logw, "k3s: %v\n", err)
-			}
+			_, err := takeBackInterrupted(logw)
+			tell(err)
+			tell(keeper.check(time.Now()))
 			select {
 			case <-ctx.Done():
 				return
