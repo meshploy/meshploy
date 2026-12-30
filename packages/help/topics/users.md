@@ -36,7 +36,7 @@ An agent has a role too, admin or member, and a connected app acts as whoever ap
 | Make an admin, or give an agent access | confirms | confirms | no | no | no | no |
 | Remove an admin, delete the workspace | confirms | no | no | no | no | no |
 
-**Confirms** means the person must [confirm it's them](#confirm). **If granted** takes the right on the project: **delete** to erase data, **update** for backups, terminals, writing to a database and changing its password or a model's key. Restoring the system database, turning the mesh policy on or off and migrating from another platform are the server's owner's alone, who confirms. A member can also leave, and add their own computer to a project they deploy in.
+**Confirms** means the person must [confirm it's them](#confirm). **If granted** takes the right on the project: **delete** to erase data, **update** for backups, terminals, writing to a database and changing its password or a model's key. Restoring the system database, turning the mesh policy on or off, migrating from another platform, upgrading k3s and turning its night patches on or off are the server's owner's alone, who confirms. A member can also leave, and add their own computer to a project they deploy in.
 
 ## Granting access {#grants}
 
@@ -93,6 +93,7 @@ Some actions have a lasting impact, so the console asks you to **confirm it's yo
 - opening a terminal on a machine;
 - deleting the workspace;
 - turning the mesh policy on or off;
+- upgrading [k3s](/concepts/nodes#k3s), or changing when the server takes its patches at night;
 - removing a storage integration, where backups go, restoring the system backup, no longer making it or pausing it, or keeping its backups for fewer days;
 - in **production** only: opening a service's terminal, wiping a database, writing to it from the Explorer, changing its password, changing the key of a model that runs as an API, restoring a backup over it, no longer backing up a database or a volume, pausing its backups or keeping them for fewer days, removing a workload that no service owns with its data, deleting a database, a volume or a project, and destroying a stack that holds a database, or with its volumes. In a level below, these go through without asking, and so does deleting the level itself.
 

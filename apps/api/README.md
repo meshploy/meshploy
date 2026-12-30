@@ -156,7 +156,7 @@ On top of the role or right each takes, the actions with a lasting impact follow
 | Make, add or invite an admin; create an admin agent, or give it a token or a connection; grant an agent a right | admin | no | no | always |
 | Cut back the system's backups, or remove a storage integration | admin | no | no | always |
 | Delete the organization | owner | no | no | always |
-| Restore the system database, turn the mesh policy on or off, migrate from Dokploy (`credential`, `prepare`) | server's owner | no | no | always |
+| Restore the system database, turn the mesh policy on or off, migrate from Dokploy (`credential`, `prepare`), upgrade the cluster's k3s or change its night patches | server's owner | no | no | always |
 
 Production is a project with `env_level` 0; deleting a level below never asks. What an agent or an app may not do is a plain 403. Confirming is `POST /me/reauth` within the last 15 minutes, through the same console session or CLI token. A console session that began within them counts too, one opened by a sign-in link included; a CLI token just approved does not, nor does a session opened by an app linked through Meshploy Cloud. Otherwise the answer is a 403 titled `Reauthentication required`: confirm, then send the request again.
 
