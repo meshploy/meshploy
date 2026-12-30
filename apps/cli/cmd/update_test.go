@@ -43,9 +43,50 @@ func serveRelease(t *testing.T, binary []byte, sums string) {
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	orig := githubAPI
-	githubAPI = srv.URL
-	t.Cleanup(func() { githubAPI = orig })
+	useGitHub(t, srv.URL)
+}
+
+// useGitHub points the CLI at a stand-in for GitHub's API and site.
+func useGitHub(t *testing.T, url string) {
+	t.Helper()
+	origAPI, origWeb := githubAPI, githubWeb
+	githubAPI, githubWeb = url, url
+	t.Cleanup(func() { githubAPI, githubWeb = origAPI, origWeb })
+}
+
+// GitHub's API answers 60 anonymous requests an hour per address, which an
+// office or a school shares: nothing here may need it.
+func TestAReleaseIsReadWithoutTheAPI(t *testing.T) {
+	bin := []byte("new binary")
+	site := "/" + githubRepo + "/releases/"
+	files := map[string]string{
+		site + "latest/download/" + checksumAsset:     sha256hex(bin) + "  " + testAsset + "\n",
+		site + "latest/download/" + testAsset:         string(bin),
+		site + "download/cli-latest/" + checksumAsset: sha256hex(bin) + "  " + testAsset + "\n",
+		site + "download/cli-latest/" + testAsset:     string(bin),
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == site+"latest" {
+			http.Redirect(w, r, site+"tag/v1.2.3", http.StatusFound)
+		} else if body, ok := files[r.URL.Path]; ok {
+			_, _ = w.Write([]byte(body))
+		} else {
+			http.Error(w, "API rate limit exceeded", http.StatusForbidden)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	useGitHub(t, srv.URL)
+
+	for _, edge := range []bool{false, true} {
+		exe := installedCLI(t)
+		if err := updateCLI(&bytes.Buffer{}, "", edge, exe, testAsset); err != nil {
+			t.Fatalf("edge %v: %v", edge, err)
+		}
+		assertCLI(t, exe, "new binary")
+	}
+	if ref, err := resolveUpgradeRef("", false); err != nil || ref != "v1.2.3" {
+		t.Errorf("latest release = %q (%v), want v1.2.3", ref, err)
+	}
 }
 
 func sha256hex(b []byte) string {

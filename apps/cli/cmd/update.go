@@ -18,9 +18,14 @@ import (
 
 const githubRepo = "meshploy/meshploy"
 
-// githubAPI is where releases are read from. A var so tests can serve releases
-// from a local server.
-var githubAPI = "https://api.github.com"
+// githubWeb is where releases are read from, and githubAPI where they are with
+// a token, or when the site did not answer: without one, the API takes 60
+// requests an hour per address. Vars so tests can serve releases from a local
+// server.
+var (
+	githubWeb = "https://github.com"
+	githubAPI = "https://api.github.com"
+)
 
 // checksumAsset is what the release workflow publishes beside the binaries.
 const checksumAsset = "SHA256SUMS"
@@ -115,10 +120,24 @@ func updateCLI(w io.Writer, pat string, edge bool, exePath string, assetNames ..
 	return nil
 }
 
-// releaseAssets returns the URL of every asset in the release, keyed by name.
-// These are API URLs rather than browser_download_url: for a private repo the
-// browser URL redirects through storage that drops the Authorization header.
+// releaseAssets returns the URL of every asset in the release, keyed by name:
+// on the site, those its SHA256SUMS lists. With a token, or for a release
+// without that file, they are the API's: for a private repo the site's URL
+// redirects through storage that drops the Authorization header.
 func releaseAssets(pat, channel string) (map[string]string, error) {
+	if pat == "" {
+		base := fmt.Sprintf("%s/%s/releases/download/%s/", githubWeb, githubRepo, channel)
+		if channel == "latest" {
+			base = fmt.Sprintf("%s/%s/releases/latest/download/", githubWeb, githubRepo)
+		}
+		if sums, err := checksums(pat, base+checksumAsset); err == nil {
+			assets := map[string]string{checksumAsset: base + checksumAsset}
+			for name := range sums {
+				assets[name] = base + name
+			}
+			return assets, nil
+		}
+	}
 	var url string
 	if channel == "latest" {
 		url = fmt.Sprintf("%s/repos/%s/releases/latest", githubAPI, githubRepo)
@@ -158,26 +177,37 @@ func releaseAssets(pat, channel string) (map[string]string, error) {
 	return assets, nil
 }
 
-// expectedChecksum reads the release's SHA256SUMS and returns the hash it
-// lists for name.
+// expectedChecksum returns the hash the release's SHA256SUMS lists for name.
 func expectedChecksum(pat, sumsURL, name string) (string, error) {
+	sums, err := checksums(pat, sumsURL)
+	if err != nil {
+		return "", err
+	}
+	if sums[name] == "" {
+		return "", fmt.Errorf("%s lists no checksum for %s", checksumAsset, name)
+	}
+	return sums[name], nil
+}
+
+// checksums reads a release's SHA256SUMS: each asset's hash, by name.
+func checksums(pat, sumsURL string) (map[string]string, error) {
 	resp, err := getAsset(pat, sumsURL, 30*time.Second)
 	if err != nil {
-		return "", fmt.Errorf("download %s: %w", checksumAsset, err)
+		return nil, fmt.Errorf("download %s: %w", checksumAsset, err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if err != nil {
-		return "", fmt.Errorf("read %s: %w", checksumAsset, err)
+		return nil, fmt.Errorf("read %s: %w", checksumAsset, err)
 	}
+	sums := map[string]string{}
 	for _, line := range strings.Split(string(data), "\n") {
-		f := strings.Fields(line)
 		// sha256sum writes "<hash>  <name>", or "<hash> *<name>" in binary mode.
-		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
-			return strings.ToLower(f[0]), nil
+		if f := strings.Fields(line); len(f) == 2 {
+			sums[strings.TrimPrefix(f[1], "*")] = strings.ToLower(f[0])
 		}
 	}
-	return "", fmt.Errorf("%s lists no checksum for %s", checksumAsset, name)
+	return sums, nil
 }
 
 // getAsset starts the download of one release asset.
