@@ -317,3 +317,34 @@ func TestOnlyTheNewestHeldDeploymentGoesOn(t *testing.T) {
 		return err == nil
 	}, 10*time.Second, 50*time.Millisecond)
 }
+
+// What names a commit or an image is never replaced by the branch's newest.
+func TestAHeldRollbackOrPinnedBuildIsNotReplacedByTheNewestCode(t *testing.T) {
+	e, _, hostDir := newMigrationEnv(t, true)
+	ctx := context.Background()
+	project := meshdb.Project{OrganizationID: e.first, Name: "shop", Slug: "shop"}
+	require.NoError(t, e.db.Create(&project).Error)
+	run := runningK3s()
+	run.StartedAt = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, run)
+	for name, d := range map[string]meshdb.Deployment{
+		"pinned":        {Status: meshdb.DeploymentPending, BuildJobName: "build-gone", Source: meshdb.DeploySourceBuild, SourceCommit: "abc1234"},
+		"rollback":      {Status: meshdb.DeploymentDeploying, Image: "registry/web:old", Source: meshdb.DeploySourceBuild},
+		"another-image": {Status: meshdb.DeploymentDeploying, Image: "nginx:0", Source: meshdb.DeploySourceImage},
+	} {
+		svc := meshdb.Service{ProjectID: project.ID, Name: name, Slug: name, Type: meshdb.ServiceTypeApplication, Image: "nginx:1"}
+		require.NoError(t, e.db.Create(&svc).Error)
+		d.ServiceID = svc.ID
+		require.NoError(t, e.db.Create(&d).Error)
+	}
+	restarted := service.New(e.db, &config.Config{HostDir: hostDir})
+	service.UseK8sForTest(restarted, fake.NewSimpleClientset())
+	restarted.Deployments.ResumeInFlight(ctx)
+	count := func(where string) (n int64) {
+		require.NoError(t, e.db.Model(&meshdb.Deployment{}).Where(where).Count(&n).Error)
+		return n
+	}
+	require.Eventually(t, func() bool { return count("status = 'failed'") == 3 }, 10*time.Second, 50*time.Millisecond)
+	assert.EqualValues(t, 3, count("true"), "none is deployed in another's place")
+	assert.EqualValues(t, 3, count("log LIKE '%Deploy it again%'"))
+}

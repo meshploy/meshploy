@@ -52,7 +52,8 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 	case d.BuildJobName != "" && (d.Status == db.DeploymentPending || d.Status == db.DeploymentBuilding):
 		// The job goes on in the cluster whatever the API does: follow it again.
 		if _, err := s.k8s.BatchV1().Jobs(namespace).Get(ctx, d.BuildJobName, metav1.GetOptions{}); err != nil {
-			if s.startHeld(ctx, d) {
+			// One pinned to a commit would build the branch's newest instead.
+			if d.SourceCommit == "" && s.startHeld(ctx, d) {
 				return
 			}
 			s.failDeployment(d.ID, d.Log+restartNote+"its build job is gone. Deploy it again.")
@@ -90,7 +91,8 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 		}
 		applied, err := s.appliedImage(ctx, &svc, namespace)
 		if err != nil || applied != d.Image {
-			if d.BuildJobName == "" && s.startHeld(ctx, d) {
+			// Only the service's own image: a rollback or a promotion names another.
+			if d.Source == db.DeploySourceImage && d.Image == svc.Image && s.startHeld(ctx, d) {
 				return
 			}
 			s.failDeployment(d.ID, d.Log+restartNote+"it had not reached the cluster yet. Deploy it again.")
