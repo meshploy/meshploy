@@ -241,9 +241,12 @@ func (h *Host) Probe() error {
 }
 
 // placeK3s puts $new in place as k3s. SELinux only starts a program that
-// carries the label the installed one has, and a moved file keeps its own.
+// carries the label the installed one has, and a moved file keeps its own. The
+// sync is for a power cut: without it k3s, or the copy to go back to, can come
+// back empty.
 const placeK3s = `mv "$new" "$bin.new"
 if [ -e /sys/fs/selinux/enforce ]; then chcon --reference="$bin" "$bin.new"; fi
+sync
 mv "$bin.new" "$bin"`
 
 // releaseOf prints the release of the k3s program at $1.

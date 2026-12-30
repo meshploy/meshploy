@@ -656,8 +656,9 @@ func readUpgradeStatus(stateDir string) (*upgradeStatus, error) {
 }
 
 // writeFileAtomic replaces path in one rename, so a reader never sees half a
-// file. The temporary file is created exclusively and the rename replaces a
-// symlink rather than following it.
+// file, and puts it on disk before returning: after a power cut, a renamed file
+// can otherwise come back empty. The temporary file is created exclusively and
+// the rename replaces a symlink rather than following it.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
@@ -672,10 +673,22 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 		tmp.Close()
 		return err
 	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
 
 // waitForHealthyAPI polls /health until it reports ok or timeout passes. The
