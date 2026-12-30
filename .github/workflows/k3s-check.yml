@@ -23,6 +23,10 @@ permissions:
 concurrency:
   group: k3s-check
 
+env:
+  # An open issue of this title keeps a release from being tried again.
+  FAILED: k3s %s does not work with Meshploy
+
 # Named, bash also stops when a command in a pipe fails.
 defaults:
   run:
@@ -55,7 +59,7 @@ jobs:
               git ls-remote --exit-code --heads origin "k3s-${to/+/-}" >/dev/null && continue
               # Only this workflow's own issues hold a release back.
               issues=$(gh issue list --state open --app github-actions --limit 200 --json title)
-              if jq -e --arg title "k3s ${to} does not work with Meshploy" 'any(.title == $title)' <<<"$issues" >/dev/null; then
+              if jq -e --arg title "${FAILED/\%s/$to}" 'any(.title == $title)' <<<"$issues" >/dev/null; then
                 echo "::warning::k3s ${to} is not tried: it failed before, and its issue is still open"
                 continue
               fi
@@ -164,7 +168,7 @@ jobs:
               | (.[] | select(.conclusion != "success") | "- " + .name),
                 (if length != $systems then "- \(length) systems tried out of \($systems)" else empty end)' <<<"$jobs")
             if [ -n "$failed" ]; then
-              gh issue create --title "k3s ${to} does not work with Meshploy" --body "$(printf 'The daily check failed on:\n\n%s\n\nLogs: %s\n\nServers are not offered this release. Close this issue to have it tried again.' "$failed" "$RUN")"
+              gh issue create --title "${FAILED/\%s/$to}" --body "$(printf 'The daily check failed on:\n\n%s\n\nLogs: %s\n\nServers are not offered this release. Close this issue to have it tried again.' "$failed" "$RUN")"
               continue
             fi
             branch="k3s-${to/+/-}"

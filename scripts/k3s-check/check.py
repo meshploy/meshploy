@@ -18,6 +18,8 @@ Run it on a machine to throw away.
 import argparse, base64, http.client, io, json, os, secrets, signal, socket, ssl, subprocess, sys, tarfile, threading, time
 from pathlib import Path
 
+from next import number
+
 HERE = Path(__file__).resolve().parent
 OPT = Path("/opt/meshploy")
 RUN = Path("/var/lib/meshploy/host/state/k3s-run.json")
@@ -362,7 +364,7 @@ def main():
     a.add_argument("--git", default="", help="an app to build from Git, as <https url>#<branch>#<folder>")
     a.add_argument("--join-env", default="", help="variables for the second machine's install")
     args = a.parse_args()
-    releases = json.loads(Path(args.releases).read_text())
+    releases = sorted(json.loads(Path(args.releases).read_text()), key=lambda r: number(r["k3s"]))
     to = releases[-1]["k3s"]
 
     c = Check(args)
