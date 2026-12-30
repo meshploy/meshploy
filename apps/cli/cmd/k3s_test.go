@@ -484,3 +484,81 @@ func TestAServerUpgradeWithoutRootTakesNoLock(t *testing.T) {
 	require.NoError(t, runServerUpgrade(serverUpgradeCmd, nil))
 	assert.NotEmpty(t, fx.compose, "it went on")
 }
+
+func TestACheckNeverBringsAMachineBack(t *testing.T) {
+	t.Cleanup(func() {
+		for flag, unset := range map[string]string{"check": "false", "catch-up": ""} {
+			_ = k3sUpgradeCmd.Flags().Set(flag, unset)
+			k3sUpgradeCmd.Flags().Lookup(flag).Changed = false
+		}
+	})
+	require.NoError(t, k3sUpgradeCmd.ParseFlags([]string{"--check", "--catch-up", "late"}))
+	assert.Error(t, k3sUpgradeCmd.ValidateFlagGroups())
+}
+
+// The server is still on the newer release and may go back: a machine brought
+// to it would end up newer than its server.
+func TestNoMachineCatchesUpWithAServerThatMayGoBack(t *testing.T) {
+	st := &k3s.State{State: k3s.Failed, From: "v1.37.3+k3s1", To: "v1.37.4+k3s1", ServerMoved: true, Skipped: []string{"late"}}
+	started := keeperFixture(t, st)
+	updaterOn(t)
+	c := &lateMachine{oneServer: oneServer{version: "v1.37.4+k3s1"}, late: k3s.Node{Name: "late", Ready: true, Version: "v1.37.3+k3s1"}}
+	k3sCluster = func() k3s.Cluster { return c }
+	assert.ErrorIs(t, k3sUpgrade(io.Discard, k3sOptions{catchUp: "late"}), errNotBack)
+	require.NoError(t, new(k3sKeeper).check(time.Now()))
+	assert.Empty(t, *started)
+	assert.Empty(t, c.did)
+	require.NoError(t, k3sRollback(io.Discard))
+	assert.Equal(t, "v1.37.3+k3s1", c.version)
+	assert.Equal(t, "v1.37.3+k3s1", c.late.Version)
+
+	// One newer than its server is sent back all the same.
+	st.Moved = []string{"late"}
+	require.NoError(t, writeHostJSON(k3sRunPath(), st))
+	c.late.Version = "v1.37.4+k3s1"
+	require.NoError(t, new(k3sKeeper).check(time.Now()))
+	assert.Equal(t, []string{"--catch-up late"}, *started)
+	require.NoError(t, k3sUpgrade(io.Discard, k3sOptions{catchUp: "late"}))
+	assert.Equal(t, []string{"late back to v1.37.3+k3s1"}, c.did)
+}
+
+func TestAMachineThatIsOffIsNotWaitedFor(t *testing.T) {
+	keeperFixture(t, &k3s.State{State: k3s.Succeeded, Skipped: []string{"late"}})
+	c := &lateMachine{oneServer: oneServer{version: "v1.37.4+k3s1"}, late: k3s.Node{Name: "late", Version: "v1.37.3+k3s1"}}
+	k3sCluster = func() k3s.Cluster { return c }
+	assert.ErrorContains(t, k3sUpgrade(io.Discard, k3sOptions{catchUp: "late"}), "late is off")
+	assert.Empty(t, c.did)
+}
+
+func TestAServerTooOldForTheListIsSaidSo(t *testing.T) {
+	keeperFixture(t, &k3s.State{State: k3s.Succeeded})
+	k3sRelease = func() string { return "v1.35.2+k3s1" }
+	assert.ErrorContains(t, k3sUpgrade(io.Discard, k3sOptions{}), "the validated releases start at v1.37.3+k3s1")
+	k3sCluster = func() k3s.Cluster { return &oneServer{version: "v1.35.2+k3s1"} }
+	require.NoError(t, new(k3sKeeper).check(time.Now()))
+	assert.Equal(t, "v1.37.3+k3s1", readK3sReport(t).TooOldFor)
+}
+
+func TestTheSandboxAndAnUpgradeOfK3sNeverOverlap(t *testing.T) {
+	k3sFixture(t, &k3s.State{State: k3s.Succeeded})
+	unlock, err := takeK3s()
+	require.NoError(t, err)
+	assert.ErrorIs(t, installSandbox(), errAnotherUpgrade)
+	unlock()
+	require.NoError(t, writeHostJSON(k3sRunPath(), k3s.State{State: k3s.Running}))
+	assert.ErrorContains(t, installSandbox(), "k3s upgrade is running")
+}
+
+func TestAnEdgeWhoseAgentHoldsNothingBackIsUpgradedFirst(t *testing.T) {
+	origDir, origAgent := meshployInstDir, clusterAgentPath
+	t.Cleanup(func() { meshployInstDir, clusterAgentPath = origDir, origAgent })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"holds_for_k3s":true}`) }))
+	defer srv.Close()
+	meshployInstDir = t.TempDir()
+	clusterAgentPath = filepath.Join(meshployInstDir, "agent")
+	require.NoError(t, os.WriteFile(filepath.Join(meshployInstDir, ".env"), []byte("MESHPLOY_INSTALL=edge\nMESHPLOY_API_URL="+srv.URL+"\n"), 0o600))
+	require.NoError(t, os.WriteFile(clusterAgentPath, []byte("#!/bin/sh\nexit 2\n"), 0o755))
+	assert.Contains(t, k3sAPI(), "cluster agent is too old")
+	require.NoError(t, os.WriteFile(clusterAgentPath, []byte("#!/bin/sh\n[ \"$1\" = holds-for-k3s ]\n"), 0o755))
+	assert.Empty(t, k3sAPI())
+}

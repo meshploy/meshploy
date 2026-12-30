@@ -56,3 +56,12 @@ func TestThePublishedListIsUsable(t *testing.T) {
 	_, err = ParseReleases([]byte(`[{"k3s":"v1.37.4; rm -rf /"}]`))
 	assert.Error(t, err)
 }
+
+func TestOutOfReach(t *testing.T) {
+	list := []Release{{K3s: "v1.38.1+k3s1"}, {K3s: "v1.37.4+k3s1"}, {K3s: "v1.37.3+k3s1"}}
+	for current, want := range map[string]string{
+		"v1.35.2+k3s1": "v1.37.3+k3s1", "v1.36.8+k3s1": "", "v1.37.4+k3s1": "", "v1.38.1+k3s1": "", "v1.40.0+k3s1": "", "unknown": "",
+	} {
+		assert.Equal(t, want, OutOfReach(list, current), current)
+	}
+}

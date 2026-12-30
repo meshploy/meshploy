@@ -71,6 +71,9 @@ type K3sReport struct {
 	Next string `json:"next,omitempty"`
 	// NeedsMeshploy is the Meshploy that Next asks for, when this one is older.
 	NeedsMeshploy string `json:"needs_meshploy,omitempty"`
+	// TooOldFor is the oldest validated release, when Current is too old to
+	// move to any: k3s moves one minor at a time.
+	TooOldFor string `json:"too_old_for,omitempty"`
 	// Machines are the cluster's, its server first.
 	Machines []K3sMachine `json:"machines,omitempty"`
 	// UpdaterOff says the server starts no upgrade by itself or from the

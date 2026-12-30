@@ -257,3 +257,35 @@ func TestAKeeperThatCannotWriteSaysItOnce(t *testing.T) {
 	}
 	assert.Equal(t, 1, strings.Count(out.String(), "k3s: "), out.String())
 }
+
+// The upgrade can be refused before the host agent has written that it started it.
+func TestARefusalIsNotWrittenOver(t *testing.T) {
+	keeperFixture(t, &k3s.State{State: k3s.Succeeded})
+	updaterOn(t)
+	const id = "7b0c5c1e-8d55-4d0f-9d5e-0a4f4f7f3c11"
+	hostSystemdRun = func(...string) (string, error) {
+		k3sBlockers = func(k3s.Release) []string { return []string{"Under way: a backup."} }
+		assert.Error(t, k3sUpgradeAsked(io.Discard, k3sOptions{request: id}))
+		return "", nil
+	}
+	runHostRequest(hostagent.Request{ID: id, Type: hostagent.RequestClusterUpgrade, Args: map[string]string{"release": "v1.37.4+k3s1"}})
+	st, err := hostagent.ReadRequestStatus(hostagent.Local(hostDir), id)
+	require.NoError(t, err)
+	assert.Equal(t, hostagent.RequestFailed, st.State)
+	assert.Contains(t, st.Error, "a backup")
+	assert.NotNil(t, st.FinishedAt)
+}
+
+func TestNoPatchAtNightWhileAnUpgradeIsNotAllBack(t *testing.T) {
+	night := time.Date(2026, 12, 29, 3, 0, 0, 0, time.Local)
+	st := &k3s.State{State: k3s.Failed, To: "v1.36.8+k3s1"}
+	started := keeperFixture(t, st)
+	updaterOn(t)
+	require.NoError(t, setK3sSettings(t, map[string]string{"auto": "true", "hour": "3"}))
+	require.NoError(t, new(k3sKeeper).check(night))
+	assert.Empty(t, *started)
+	st.RolledBack = true
+	require.NoError(t, writeHostJSON(k3sRunPath(), st))
+	require.NoError(t, new(k3sKeeper).check(night))
+	assert.Len(t, *started, 1, "another release than the one that failed")
+}

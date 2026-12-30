@@ -80,3 +80,18 @@ func Next(list []Release, current string, patchOnly bool, meshploy string) *Rele
 	}
 	return best
 }
+
+// OutOfReach is the oldest validated release newer than current when current is
+// too old to move to any, a minor being skipped, and empty otherwise.
+func OutOfReach(list []Release, current string) string {
+	oldest := ""
+	if _, ok := parse(current); !ok || Next(list, current, false, "") != nil {
+		return ""
+	}
+	for _, r := range list {
+		if Compare(r.K3s, current) > 0 && (oldest == "" || Compare(r.K3s, oldest) < 0) {
+			oldest = r.K3s
+		}
+	}
+	return oldest
+}

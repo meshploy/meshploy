@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -218,4 +219,86 @@ func TestAMachineThatFailsTheCommandSaysWhy(t *testing.T) {
 	apparmor, err := h.SwapNode("box", Release{K3s: newer})
 	require.NoError(t, err)
 	assert.True(t, apparmor)
+}
+
+func TestWhatCouldNotBeRestoredBlocksAnUpgrade(t *testing.T) {
+	orig := serverData
+	t.Cleanup(func() { serverData = orig })
+	why := func() string {
+		return strings.Join(kubectlSays(nil).Blockers(Release{K3s: newer}, "0.33.0", ""), "\n")
+	}
+	serverData = filepath.Join(t.TempDir(), "absent")
+	assert.Contains(t, why(), "own database (SQLite)")
+	assert.Contains(t, why(), "Not enough disk")
+
+	serverData = t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(serverData, "db"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(serverData, "db", "state.db"), nil, 0o600))
+	assert.NotContains(t, why(), "SQLite")
+	assert.NotContains(t, why(), "Not enough disk")
+}
+
+func TestTheServersDatabaseGoesBackWholeOrStays(t *testing.T) {
+	kept := []string{"db/state.db", "cred/passwd", "tls/ca.crt", "token"}
+	revert := func(dir string) (string, string, error) {
+		return inDir(t, dir, serverRevert, newer, older, "FROM="+older, "DATABASE=true")
+	}
+	previous := func(dir, f, body string) {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, "previous", f)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "previous", f), []byte(body), 0o600))
+	}
+	dir := t.TempDir()
+	for _, f := range kept {
+		previous(dir, f, "before")
+	}
+	did, now, err := revert(dir)
+	require.NoError(t, err)
+	assert.Equal(t, older, now)
+	assert.Equal(t, "systemctl stop k3s\nsystemctl start k3s\n", did)
+	for _, f := range kept {
+		b, err := os.ReadFile(filepath.Join(dir, "data", f))
+		require.NoError(t, err)
+		assert.Equal(t, "before", string(b), f)
+	}
+	assert.NoDirExists(t, filepath.Join(dir, "data", "meshploy-back"))
+
+	// The last of the four cannot be copied, as on a full disk.
+	dir = t.TempDir()
+	for _, f := range kept[:3] {
+		previous(dir, f, "before")
+	}
+	did, now, err = revert(dir)
+	require.Error(t, err)
+	assert.Equal(t, newer, now)
+	assert.True(t, strings.HasSuffix(did, "systemctl start k3s\n"), did)
+	for _, f := range kept {
+		b, err := os.ReadFile(filepath.Join(dir, "data", f))
+		require.NoError(t, err)
+		assert.Empty(t, b, "%s is as it was", f)
+	}
+	assert.NoDirExists(t, filepath.Join(dir, "data", "meshploy-back"))
+}
+
+func TestASwapThatCannotKeepTheDatabaseChangesNothing(t *testing.T) {
+	did, now, err := onMachine(t, serverSwap, older, "", "DATA=/absent")
+	require.Error(t, err)
+	assert.Equal(t, older, now)
+	assert.Equal(t, "systemctl stop k3s\nsystemctl start k3s\n", did)
+}
+
+func TestAMachineIsWaitedForByTheClock(t *testing.T) {
+	orig := nodeCommandWait
+	t.Cleanup(func() { nodeCommandWait = orig })
+	nodeCommandWait = 50 * time.Millisecond
+	asked := 0
+	h := &Host{Run: func(_, _ string, args ...string) (string, error) {
+		if strings.Contains(strings.Join(args, " "), "jsonpath={.status.phase}") {
+			asked++
+			time.Sleep(60 * time.Millisecond)
+		}
+		return "Running", nil
+	}}
+	_, err := h.onNode("box", "true")
+	assert.ErrorContains(t, err, "within 5 minutes")
+	assert.Equal(t, 1, asked, "however slow the cluster is to answer")
 }

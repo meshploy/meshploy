@@ -34,7 +34,12 @@ Restarting k3s keeps pods running; on the gateway the cluster API is away for
 a few seconds. Run it again to upgrade gVisor.
 
 Must be run as root (sudo meshploy install sandbox).`,
-	RunE: runInstallSandbox,
+	RunE: func(*cobra.Command, []string) error {
+		if os.Getuid() != 0 {
+			return errors.New("must be run as root - try: sudo meshploy install sandbox")
+		}
+		return installSandbox()
+	},
 }
 
 const (
@@ -46,16 +51,16 @@ const (
 	sandboxNodeLabel = "meshploy.com/sandbox"
 )
 
-func runInstallSandbox(_ *cobra.Command, _ []string) error {
-	if os.Getuid() != 0 {
-		return fmt.Errorf("must be run as root - try: sudo meshploy install sandbox")
+func installSandbox() error {
+	// It restarts k3s at the end: no upgrade starts until then.
+	unlock, err := takeK3s()
+	if err != nil {
+		return err
 	}
+	defer unlock()
 	unit := k3sUnit()
 	if unit == "" {
 		return fmt.Errorf("k3s is not running here: only a node in the cluster can run sandboxed projects")
-	}
-	if err := noK3sUpgrade(); err != nil {
-		return err
 	}
 
 	arch, ok := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]

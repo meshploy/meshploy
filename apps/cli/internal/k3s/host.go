@@ -17,10 +17,16 @@ const (
 	// Dir holds the program and the database an upgrade can go back to, on
 	// each machine. Root only: the database holds the cluster's secrets.
 	Dir        = "/var/lib/meshploy/k3s"
-	serverData = "/var/lib/rancher/k3s/server"
 	nodeRevert = "meshploy-k3s-revert"
 	// spareDisk is room for the new program and what k3s unpacks from it.
 	spareDisk = 1 << 30
+)
+
+// Seams replaced by tests.
+var (
+	serverData = "/var/lib/rancher/k3s/server"
+	// nodeCommandWait is how long a machine has to run a command.
+	nodeCommandWait = 5 * time.Minute
 )
 
 // Host is the cluster seen from its server, as root.
@@ -164,7 +170,8 @@ func (h *Host) Blockers(r Release, meshploy, outside string) []string {
 	if _, err := os.Stat(filepath.Join(serverData, "db", "state.db")); err != nil {
 		why = append(why, "The cluster does not keep its data in k3s's own database (SQLite), which Meshploy could not restore.")
 	}
-	if free, need := freeBytes(serverData), dirSize(filepath.Join(serverData, "db"))+spareDisk; free < need {
+	// The database twice: kept beside, and put back whole before the other goes.
+	if free, need := freeBytes(serverData), 2*dirSize(filepath.Join(serverData, "db"))+spareDisk; free < need {
 		why = append(why, fmt.Sprintf("Not enough disk: %d MB free, %d MB needed.", free>>20, need>>20))
 	}
 	nodes, err := h.Nodes()
@@ -288,20 +295,29 @@ func (h *Host) SwapServer(r Release) (bool, error) {
 }
 
 // serverRevert leaves k3s running whatever it finds, even with nothing to go
-// back to: the swap stops it before anything else.
+// back to: the swap stops it before anything else. What goes back is copied
+// whole first, so a full disk leaves the database that is there.
 const serverRevert = `set -eu
+back="$DATA/meshploy-back"
+trap 'rm -rf "$back"; systemctl start k3s' EXIT
 bin=$(readlink -f "$(command -v k3s)")
 ` + releaseOf + `
-if [ "$(release "$bin")" = "$FROM" ]; then systemctl start k3s; exit 0; fi
+if [ "$(release "$bin")" = "$FROM" ]; then exit 0; fi
 if [ "$(release "$DIR/previous/k3s")" != "$FROM" ]; then
-  systemctl start k3s; echo "no copy of $FROM to go back to"; exit 1
+  echo "no copy of $FROM to go back to"; exit 1
 fi
-systemctl stop k3s
 if [ "$DATABASE" = true ]; then
-  for f in db cred tls token; do rm -rf "$DATA/$f"; cp -a "$DIR/previous/$f" "$DATA/"; done
+  rm -rf "$back"; install -d -m 700 "$back"
+  for f in db cred tls token; do cp -a "$DIR/previous/$f" "$back/"; done
 fi
 cp -p "$DIR/previous/k3s" "$DIR/k3s.new"; new="$DIR/k3s.new"
+systemctl stop k3s
+if [ "$DATABASE" = true ]; then
+  for f in db cred tls token; do rm -rf "$DATA/$f"; mv "$back/$f" "$DATA/"; done
+  rm -rf "$back"
+fi
 ` + placeK3s + `
+trap - EXIT
 systemctl start k3s`
 
 // RevertServer starts the release the server had, with the database it had
@@ -408,7 +424,7 @@ func (h *Host) onNode(node, script string, env ...string) (string, error) {
 		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(out))
 	}
 	defer h.kubectl("delete", "pod", pod, "-n", "kube-system", "--now", "--wait=false")
-	for range 150 {
+	for start := time.Now(); time.Since(start) < nodeCommandWait; time.Sleep(2 * time.Second) {
 		phase, _ := h.kubectl("get", "pod", pod, "-n", "kube-system", "-o", "jsonpath={.status.phase}")
 		if phase == "Succeeded" || phase == "Failed" {
 			out, _ := h.kubectl("logs", pod, "-n", "kube-system")
@@ -417,7 +433,6 @@ func (h *Host) onNode(node, script string, env ...string) (string, error) {
 			}
 			return out, nil
 		}
-		time.Sleep(2 * time.Second)
 	}
 	return "", errors.New("it did not run the command within 5 minutes")
 }

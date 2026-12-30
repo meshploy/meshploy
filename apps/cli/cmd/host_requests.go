@@ -190,7 +190,10 @@ func runHostRequest(req hostagent.Request) hostagent.Task {
 	if err != nil {
 		status.State, status.Error = hostagent.RequestFailed, clipLine(err.Error())
 	}
-	_ = writeHostJSON(statusPath, status)
+	// An upgrade of k3s this started may have been refused already, and said why.
+	if said, _ := hostagent.ReadRequestStatus(hostagent.Local(hostDir), req.ID); said == nil || said.State != hostagent.RequestFailed {
+		_ = writeHostJSON(statusPath, status)
+	}
 	return hostagent.Task{OK: err == nil, Error: status.Error, At: finished}
 }
 

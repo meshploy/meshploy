@@ -40,13 +40,14 @@ var k3sInstalled = func() bool { return fileExists("/var/lib/rancher/k3s/server/
 // patch at night when that is on, and brings back in line the machines that
 // missed an upgrade.
 type k3sKeeper struct {
-	reported time.Time
+	lookedAt time.Time
 	list     []k3s.Release
 	listErr  error
 	listAt   time.Time
 	night    string // the last night an upgrade was started by itself
 	blocked  string // what kept the patch from starting the last time
-	reason   string // the same, reported once that night's hour is over
+	// toldBlocked is the same, reported once that night's hour is over.
+	toldBlocked string
 	// tried is the last attempt to bring each machine to a release, by
 	// "<machine> <release>".
 	tried map[string]catchUpTry
@@ -62,7 +63,7 @@ type catchUpTry struct {
 
 // check looks once a minute, and answers what it last found until then.
 func (k *k3sKeeper) check(now time.Time) error {
-	if !k3sInstalled() || now.Sub(k.reported) < k3sReportEvery && !k3sListChanged.Load() {
+	if !k3sInstalled() || now.Sub(k.lookedAt) < k3sReportEvery && !k3sListChanged.Load() {
 		return k.err
 	}
 	k.err = k.look(now)
@@ -74,7 +75,7 @@ func (k *k3sKeeper) look(now time.Time) error {
 	if err != nil || run != nil && run.State == k3s.Running {
 		return err
 	}
-	k.reported = now
+	k.lookedAt = now
 	every := k3sReleasesEvery
 	if k.listErr != nil {
 		every = k3sReleasesRetry
@@ -116,6 +117,7 @@ func (k *k3sKeeper) look(now time.Time) error {
 			report.NeedsMeshploy = next.MinMeshploy
 		}
 	}
+	report.TooOldFor = k3s.OutOfReach(k.list, current)
 	var stray string
 	if run != nil {
 		report.Reboot = k3s.NeedsReboot(*run, nodes)
@@ -129,7 +131,8 @@ func (k *k3sKeeper) look(now time.Time) error {
 			if last.ended == run.FinishedAt {
 				wait = k3sRefusedRetry
 			}
-			if (missed || ahead) && n.Ready && now.Sub(last.at) >= wait {
+			// Not towards a server that may still go back.
+			if (missed && !notAllBack(run) || ahead) && n.Ready && now.Sub(last.at) >= wait {
 				stray = n.Name
 			}
 		}
@@ -140,9 +143,9 @@ func (k *k3sKeeper) look(now time.Time) error {
 		k.blocked = ""
 	}
 	if local.Hour() != report.Settings.Hour || k.blocked == "" {
-		k.reason = k.blocked
+		k.toldBlocked = k.blocked
 	}
-	report.NightBlocked = k.reason
+	report.NightBlocked = k.toldBlocked
 	if err := writeHostJSON(filepath.Join(hostagent.StateDir(hostDir), hostagent.K3sFile), report); err != nil {
 		return err
 	}
@@ -167,7 +170,7 @@ func (k *k3sKeeper) look(now time.Time) error {
 		return nil
 	}
 	// One that failed here waits for a person.
-	if run != nil && run.State == k3s.Failed && (run.To == patch.K3s || !run.RolledBack) {
+	if run != nil && run.State == k3s.Failed && run.To == patch.K3s || notAllBack(run) {
 		return nil
 	}
 	// Asked again until the hour ends: what blocks it may be over by then.
@@ -212,7 +215,7 @@ func launchRequestedK3s(req hostagent.Request) ([]byte, error) {
 	} else if running {
 		return nil, errAnotherUpgrade
 	}
-	if err := k3sWentBack(); err != nil {
+	if err := noK3sLeftBehind(); err != nil {
 		return nil, err
 	}
 	list, err := k3sReleases("")
