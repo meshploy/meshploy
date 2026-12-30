@@ -8,13 +8,14 @@ On a server `install.sh --local --auto` just installed with the release before
   2. upgrades for real, watching that the app keeps answering;
   3. starts every container again, as a restart of the server does.
 
-Everything is checked after each. The next release is read from --releases.
+Everything is checked after each. The releases to try are read from --releases,
+and taken one after the other, oldest first.
 
     sudo scripts/k3s-check/check.py --from v1.37.3+k3s1 --releases next.json
 
 Run it on a machine to throw away.
 """
-import argparse, base64, http.client, io, json, os, secrets, signal, ssl, subprocess, sys, tarfile, threading, time
+import argparse, base64, http.client, io, json, os, secrets, signal, socket, ssl, subprocess, sys, tarfile, threading, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -79,7 +80,7 @@ class Meshploy:
     def terminal(self, project, path, command, answer):
         """Types command in a terminal and reads until answer."""
         ticket = self.call("POST", "/terminal/ticket", {"project_id": project})["ticket"]
-        s = TLS.wrap_socket(__import__("socket").create_connection((self.ip, 443), 60), server_hostname=self.ip)
+        s = TLS.wrap_socket(socket.create_connection((self.ip, 443), 60), server_hostname=self.ip)
         key = base64.b64encode(secrets.token_bytes(16)).decode()
         s.sendall((f"GET /api/v1{path}?ticket={ticket} HTTP/1.1\r\nHost: {self.ip}\r\nOrigin: https://{self.ip}\r\nUpgrade: websocket\r\n"
                    f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
@@ -248,7 +249,7 @@ class Check:
     def get(self, host):
         c = http.client.HTTPSConnection(host, context=TLS, timeout=10)
         # The name resolves nowhere: Caddy is on this machine.
-        c.sock = TLS.wrap_socket(__import__("socket").create_connection((self.m.ip, 443), 10), server_hostname=host)
+        c.sock = TLS.wrap_socket(socket.create_connection((self.m.ip, 443), 10), server_hostname=host)
         c.request("GET", "/", headers={"Host": host})
         r = c.getresponse()
         if r.status != 200:
@@ -295,12 +296,14 @@ class Check:
     def all_on(self, version):
         wait(f"every machine runs {version}", lambda: all(n["version"] == version and n["ready"] for n in self.nodes()))
 
-    def upgrade(self):
-        return subprocess.Popen(["meshploy", "k3s", "upgrade", "--releases", self.args.releases])
+    def upgrade(self, release):
+        only = Path("/tmp/k3s-check-next.json")
+        only.write_text(json.dumps([release]))
+        return subprocess.Popen(["meshploy", "k3s", "upgrade", "--releases", str(only)])
 
-    def killed_half_way(self):
+    def killed_half_way(self, release):
         say("An upgrade killed half way")
-        p = self.upgrade()
+        p = self.upgrade(release)
         wait("the server moved", lambda: p.poll() is not None or json.loads(RUN.read_text()).get("server_moved"))
         time.sleep(5)
         if p.poll() is not None:
@@ -311,7 +314,8 @@ class Check:
         self.all_on(self.args.start)
         self.answers("app", "one kept")
 
-    def for_real(self, to):
+    def for_real(self, release):
+        to = release["k3s"]
         say(f"The upgrade to {to}")
         host, asked, refused, over = f"app.{env('DOMAIN')}", 0, 0, threading.Event()
 
@@ -325,7 +329,7 @@ class Check:
                     refused += 1
         watcher = threading.Thread(target=ask)
         watcher.start()
-        code = self.upgrade().wait()
+        code = self.upgrade(release).wait()
         over.set()
         watcher.join()
         if code:
@@ -351,17 +355,19 @@ class Check:
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--from", dest="start", required=True, help="the release the server was installed with")
-    a.add_argument("--releases", required=True, help="a versions.json holding the release to try")
+    a.add_argument("--releases", required=True, help="a versions.json holding the releases to try")
     a.add_argument("--git", default="", help="an app to build from Git, as <https url>#<branch>#<folder>")
     a.add_argument("--join-env", default="", help="variables for the second machine's install")
     args = a.parse_args()
-    to = json.loads(Path(args.releases).read_text())[0]["k3s"]
+    releases = json.loads(Path(args.releases).read_text())
+    to = releases[-1]["k3s"]
 
     c = Check(args)
     c.set_up()
     c.everything("one")
-    c.killed_half_way()
-    c.for_real(to)
+    c.killed_half_way(releases[0])
+    for release in releases:
+        c.for_real(release)
     c.everything("one")
     c.start_again()
     c.all_on(to)

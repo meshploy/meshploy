@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Tries a k3s release on another system than Ubuntu: two virtual machines, a
-# k3s server and a worker, without the rest of Meshploy. An upgrade is killed
-# while the worker moves, and the host agent must take everything back; then the
-# upgrade runs for real.
+# k3s server and a worker, without the rest of Meshploy. The server
+# loses its power while the worker moves, and the host agent must take
+# everything back; then the upgrade runs for real.
 #
 # Usage: system.sh <lima template, as rocky-9> <meshploy CLI> <k3s release> <versions.json to try>
 set -euo pipefail
@@ -58,11 +58,13 @@ until_true "k3s is up" 180 "$SERVER" "[ \$(k3s kubectl -n kube-system get deploy
 on "$SERVER" "k3s kubectl create deploy web --image=nginx:1.29-alpine --replicas=2"
 both_on "$FROM"
 
-echo "▸ An upgrade killed while the worker moves"
+echo "▸ The server loses its power while the worker moves"
 on "$SERVER" "systemd-run --quiet --unit=k3s-try meshploy k3s upgrade --releases /tmp/next.json"
 until_true "the worker moves" 300 "$SERVER" "grep -q '\"step\": *\"Updating .*$WORKER' /var/lib/meshploy/host/state/k3s-run.json"
 sleep 5
-on "$SERVER" "systemctl kill -s KILL k3s-try; systemd-run --quiet --unit=host-agent meshploy host serve"
+limactl stop -f "$SERVER" 2>/dev/null
+limactl start --tty=false "$SERVER" 2>&1 | grep -E 'level=(error|fatal)' || true
+on "$SERVER" "systemd-run --quiet --unit=host-agent meshploy host serve"
 until_true "the host agent took it back" 600 "$SERVER" "grep -q '\"rolled_back\": *true' /var/lib/meshploy/host/state/k3s-run.json"
 both_on "$FROM"
 

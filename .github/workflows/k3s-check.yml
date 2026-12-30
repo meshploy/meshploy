@@ -168,5 +168,5 @@ jobs:
             jq -c --arg to "$to" '.[] | select(.to == $to) | .entry' <<<"$RELEASES" | scripts/k3s-check/next.py add
             git commit -sam "chore(k3s): offer k3s ${to} to servers"
             git push origin "$branch"
-            gh pr create --head "$branch" --title "chore(k3s): offer k3s ${to} to servers" --body "$(printf 'k3s %s passed the whole check on Ubuntu 22.04, 24.04, 26.04 and 26.04 ARM, and its upgrade on Debian, Rocky Linux, Fedora and openSUSE: %s\n\nMerging this offers it to every server, and those that take patches at night take it by themselves.\n\n- [ ] Release notes read: https://github.com/k3s-io/k3s/releases/tag/%s' "$to" "$RUN" "${to/+/%2B}")"
+            gh pr create --head "$branch" --title "chore(k3s): offer k3s ${to} to servers" --body "$(printf 'k3s %s passed the whole check on Ubuntu 22.04, 24.04, 26.04 and 26.04 ARM, and its upgrade on Debian, Rocky Linux, Fedora and openSUSE: %s\n\nMerging this offers it to every server, and those that take patches at night take it by themselves.\n\n- [ ] Release notes read: https://github.com/k3s-io/k3s/releases/tag/%s\n- [ ] `min_meshploy` is right: it was copied from the release before, and this one was only tried with this branch of Meshploy. Raise it when it needs something a released Meshploy does not have.' "$to" "$RUN" "${to/+/%2B}")"
           done
