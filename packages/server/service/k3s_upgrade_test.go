@@ -3,13 +3,20 @@ package service_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	meshdb "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/hostagent"
+	"github.com/meshploy/packages/server"
+	"github.com/meshploy/packages/server/config"
 	"github.com/meshploy/packages/server/scaleset"
 	"github.com/meshploy/packages/server/service"
 	"github.com/stretchr/testify/assert"
@@ -32,7 +39,7 @@ func runningK3s() hostagent.K3sRun {
 func TestOnlyTheServersOwnerUpgradesK3s(t *testing.T) {
 	ctx := context.Background()
 	e, svc, hostDir := newMigrationEnv(t, true)
-	reportK3s(t, hostDir, hostagent.K3sFile, hostagent.K3sReport{Current: "v1.37.3+k3s1", Next: "v1.37.4+k3s1", Machines: []hostagent.K3sMachine{{Name: "box"}}})
+	reportK3s(t, hostDir, hostagent.K3sFile, hostagent.K3sReport{Current: "v1.37.3+k3s1", Next: "v1.37.4+k3s1", Machines: []hostagent.K3sMachine{{Name: "box"}}, Error: "dial box"})
 	admin := upgradeUser(t, e.db, "admin", meshdb.UserHuman)
 	upgradeMember(t, e.db, e.first, admin, meshdb.RoleAdmin)
 
@@ -44,6 +51,8 @@ func TestOnlyTheServersOwnerUpgradesK3s(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "v1.37.4+k3s1", st.Report.Next)
 	assert.Empty(t, st.Report.Machines, "the machines are the owner's to see")
+	assert.NotEmpty(t, st.Report.Error, "a list that cannot be read is not one without a newer release")
+	assert.NotContains(t, st.Report.Error, "box")
 
 	id, err := svc.System.RequestK3sUpgrade(ctx, e.owner, "v1.37.4+k3s1")
 	require.NoError(t, err)
@@ -136,4 +145,175 @@ func TestTheEndOfAnUpgradeOfK3sIsToldOnce(t *testing.T) {
 	require.Eventually(t, func() bool { return len(told()) == 2 }, 5*time.Second, 20*time.Millisecond)
 	time.Sleep(100 * time.Millisecond)
 	assert.Equal(t, []string{"cluster.upgrade_failed", "cluster.upgraded"}, told())
+
+	// A machine catching up is not another upgrade.
+	again := done
+	again.State, again.CatchUp = "running", &hostagent.K3sCatchUp{Machine: "late", State: "succeeded"}
+	reportK3s(t, hostDir, hostagent.K3sRunFile, again)
+	time.Sleep(100 * time.Millisecond)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, done)
+	time.Sleep(100 * time.Millisecond)
+	assert.Len(t, told(), 2)
+
+	// Nor is a patch that did not start, told once however long it lasts.
+	for _, why := range []string{"Not enough disk on box.", "The server is not ready."} {
+		reportK3s(t, hostDir, hostagent.K3sFile, hostagent.K3sReport{Current: "v1.37.4+k3s1", NightBlocked: why})
+		time.Sleep(100 * time.Millisecond)
+	}
+	require.Len(t, told(), 3)
+
+	var sent []meshdb.NotificationDelivery
+	require.NoError(t, e.db.Find(&sent).Error)
+	for _, d := range sent {
+		assert.NotContains(t, fmt.Sprint(d.Data), "box", "what failed is the owner's to read")
+	}
+}
+
+// The server lost its power during an upgrade: it went back before the API was
+// there to see it.
+func TestAnUpgradeThatEndedWhileTheAPIWasDownIsTold(t *testing.T) {
+	e, svc, hostDir := newMigrationEnv(t, true)
+	ctx := context.Background()
+	_, err := svc.Notifications.Create(ctx, e.first, service.CreateNotificationInput{
+		Name: "hook", Type: meshdb.NotificationWebhook,
+		Config: map[string]string{"url": "http://127.0.0.1:1"}, Events: []string{"cluster.upgrade_failed"},
+	})
+	require.NoError(t, err)
+	told := func() (n int64) {
+		require.NoError(t, e.db.Model(&meshdb.NotificationDelivery{}).Count(&n).Error)
+		return n
+	}
+	at := func(ago time.Duration) string { return time.Now().Add(-ago).UTC().Format(time.RFC3339) }
+	failed := runningK3s()
+	failed.State, failed.Error, failed.RolledBack = "failed", "the upgrade was interrupted", true
+	restart := func() {
+		service.New(e.db, &config.Config{UpgradeDir: e.dir, HostDir: hostDir})
+		time.Sleep(300 * time.Millisecond)
+	}
+	failed.StartedAt, failed.FinishedAt = at(30*time.Hour), at(29*time.Hour)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, failed)
+	restart()
+	assert.Zero(t, told(), "too old to be news")
+
+	failed.StartedAt, failed.FinishedAt = at(10*time.Minute), at(5*time.Minute)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, failed)
+	restart()
+	assert.EqualValues(t, 1, told())
+	restart()
+	assert.EqualValues(t, 1, told(), "once")
+}
+
+func TestABackupAndAnUpgradeOfK3sKeepOutOfEachOthersWay(t *testing.T) {
+	e, svc, hostDir := newMigrationEnv(t, true)
+	host, ctx := hostagent.Local(hostDir), context.Background()
+	flag := filepath.Join(hostDir, hostagent.BackupFile)
+	for name, work := range service.BackupWorkForTest(svc) {
+		_ = os.Remove(flag)
+		work(ctx)
+		assert.FileExists(t, flag, "a %s tells the host agent", name)
+		assert.False(t, hostagent.BackupRunning(host, time.Now()), "a %s says it is over", name)
+	}
+
+	storage := meshdb.StorageIntegration{OrganizationID: e.first, Name: "s", Endpoint: "127.0.0.1:1", Bucket: "b"}
+	require.NoError(t, e.db.Create(&storage).Error)
+	require.NoError(t, e.db.Create(&meshdb.SystemBackupConfig{Base: meshdb.Base{CreatedAt: time.Now().Add(-time.Hour)},
+		OrganizationID: e.first, StorageIntegrationID: storage.ID, Enabled: true, Schedule: "* * * * *"}).Error)
+	_ = os.Remove(flag)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, runningK3s())
+	time.Sleep(2100 * time.Millisecond) // the last look at the upgrade stands for two seconds
+	service.BackupTickForTest(ctx, svc)
+	time.Sleep(200 * time.Millisecond)
+	assert.NoFileExists(t, flag, "nothing starts during an upgrade")
+	over := runningK3s()
+	over.State = "succeeded"
+	reportK3s(t, hostDir, hostagent.K3sRunFile, over)
+	require.Eventually(t, func() bool {
+		service.BackupTickForTest(ctx, svc)
+		_, err := os.Stat(flag)
+		return err == nil
+	}, 10*time.Second, 100*time.Millisecond, "still due")
+}
+
+// The whole API, as it is served: a machine joining is a change that needs no
+// session.
+func TestTheAPIRefusesChangesDuringAnUpgradeOfK3s(t *testing.T) {
+	e, _, hostDir := newMigrationEnv(t, true)
+	api := server.New(&config.Config{UpgradeDir: e.dir, HostDir: hostDir, JWTSecret: "s"}, e.db).Handler
+	join := func() int {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "/api/v1/nodes/self-register", strings.NewReader("{}"))
+		r.Header.Set("Content-Type", "application/json")
+		api.ServeHTTP(w, r)
+		return w.Code
+	}
+	assert.NotEqual(t, http.StatusServiceUnavailable, join())
+	reportK3s(t, hostDir, hostagent.K3sRunFile, runningK3s())
+	assert.Eventually(t, func() bool { return join() == http.StatusServiceUnavailable }, 10*time.Second, 100*time.Millisecond)
+}
+
+func TestPreviewsWaitForTheUpgradeOfK3s(t *testing.T) {
+	_, _, hostDir := newMigrationEnv(t, true)
+	w := newPreviewWorld(t)
+	w.enable(t, service.PreviewSettingsInput{BaseLevelID: w.prod})
+	svcs := service.New(w.db, &config.Config{HostDir: hostDir})
+	service.UseK8sForTest(svcs, fake.NewSimpleClientset())
+	var asked atomic.Int32
+	service.UsePullsForTest(svcs, func(string) ([]service.PullRequest, error) { asked.Add(1); return nil, nil })
+	reportK3s(t, hostDir, hostagent.K3sRunFile, runningK3s())
+	svcs.Previews.SyncSoon(w.prod)
+	time.Sleep(300 * time.Millisecond)
+	assert.Zero(t, asked.Load())
+	over := runningK3s()
+	over.State = "succeeded"
+	reportK3s(t, hostDir, hostagent.K3sRunFile, over)
+	assert.Eventually(t, func() bool { return asked.Load() > 0 }, 10*time.Second, 50*time.Millisecond)
+}
+
+// Two deployments of a service asked for during an upgrade: only the newest
+// goes on, and an API that restarted meanwhile still deploys it.
+func TestOnlyTheNewestHeldDeploymentGoesOn(t *testing.T) {
+	e, svc, hostDir := newMigrationEnv(t, true)
+	ctx := context.Background()
+	project := meshdb.Project{OrganizationID: e.first, Name: "shop", Slug: "shop"}
+	require.NoError(t, e.db.Create(&project).Error)
+	web := meshdb.Service{ProjectID: project.ID, Name: "web", Slug: "web", Type: meshdb.ServiceTypeApplication, Image: "nginx:1"}
+	require.NoError(t, e.db.Create(&web).Error)
+	read := func(d *meshdb.Deployment) meshdb.Deployment {
+		var got meshdb.Deployment
+		require.NoError(t, e.db.First(&got, "id = ?", d.ID).Error)
+		return got
+	}
+	failed := func(d *meshdb.Deployment) func() bool {
+		return func() bool { return read(d).Status == meshdb.DeploymentFailed }
+	}
+
+	run := runningK3s()
+	run.StartedAt = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, run)
+	client := fake.NewSimpleClientset()
+	service.UseK8sForTest(svc, client)
+	older, err := svc.Deployments.Trigger(ctx, service.TriggerInput{ServiceID: web.ID})
+	require.NoError(t, err)
+	newer, err := svc.Deployments.Trigger(ctx, service.TriggerInput{ServiceID: web.ID})
+	require.NoError(t, err)
+	time.Sleep(300 * time.Millisecond)
+	assert.Empty(t, client.Actions(), "nothing reached the cluster")
+
+	restarted := service.New(e.db, &config.Config{HostDir: hostDir})
+	service.UseK8sForTest(restarted, client)
+	restarted.Deployments.ResumeInFlight(ctx)
+	require.Eventually(t, failed(newer), 10*time.Second, 50*time.Millisecond)
+	assert.Contains(t, read(newer).Log, "another deployment takes its place")
+	require.Eventually(t, failed(older), 10*time.Second, 50*time.Millisecond)
+	assert.Contains(t, read(older).Log, "a newer deployment waited")
+	var last []meshdb.Deployment
+	require.NoError(t, e.db.Where("status <> ?", meshdb.DeploymentFailed).Find(&last).Error)
+	require.Len(t, last, 1)
+
+	run.State, run.FinishedAt = "succeeded", time.Now().UTC().Format(time.RFC3339)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, run)
+	require.Eventually(t, func() bool {
+		_, err := client.AppsV1().Deployments("shop").Get(ctx, "web", metav1.GetOptions{})
+		return err == nil
+	}, 10*time.Second, 50*time.Millisecond)
 }

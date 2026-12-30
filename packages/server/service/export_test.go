@@ -370,6 +370,23 @@ func HoldRunnersForTest(s *Services, run hostagent.K3sRun) {
 	s.Runners.k3s = &K3sHold{host: hostagent.Local("/nonexistent"), run: &run, readAt: time.Now().Add(time.Hour)}
 }
 
+// BackupWorkForTest is everything that reads or writes a database's data, each
+// on something that does not exist: only what surrounds it runs.
+func BackupWorkForTest(s *Services) map[string]func(context.Context) {
+	return map[string]func(context.Context){
+		"backup":         func(ctx context.Context) { s.Backups.execBackup(ctx, uuid.New()) },
+		"system backup":  func(ctx context.Context) { s.Backups.execSystemBackup(ctx, uuid.New()) },
+		"system restore": func(ctx context.Context) { _ = s.Backups.execSystemRestore(ctx, uuid.New(), "k") },
+		"restore": func(ctx context.Context) {
+			_ = s.Backups.restoreObject(ctx, meshdb.StorageIntegration{}, "k", meshdb.Service{})
+		},
+		"restore check": func(ctx context.Context) { s.Backups.runRestoreCheck(ctx, &meshdb.RestoreCheck{}) },
+	}
+}
+
+// BackupTickForTest is one look of the scheduler at what is due.
+func BackupTickForTest(ctx context.Context, s *Services) { s.Backups.schedulerTick(ctx) }
+
 // FollowK3sForTest follows the upgrades of k3s, looking that often.
 func FollowK3sForTest(ctx context.Context, s *Services, every time.Duration) {
 	go s.System.followK3s(ctx, every)

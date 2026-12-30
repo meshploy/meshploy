@@ -11,12 +11,17 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	meshdb "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/hostagent"
 )
 
 // The cluster's k3s is upgraded by its server's own CLI (`meshploy k3s
 // upgrade`): the API asks for it through the host agent, shows how it goes,
 // and holds back changes to the cluster meanwhile.
+
+// k3sOwnerSees stands for an upgrade's error wherever others than the owner
+// read it: it can name machines and what runs on them.
+const k3sOwnerSees = "The owner of this server can see why."
 
 var ErrK3sUpgradeRunning = errors.New("a k3s upgrade is already queued or running")
 
@@ -76,12 +81,15 @@ func (s *SystemService) GetK3s(ctx context.Context, userID uuid.UUID, requestID 
 func (st K3sStatus) forMembers() K3sStatus {
 	if r := st.Report; r != nil {
 		st.Report = &hostagent.K3sReport{CheckedAt: r.CheckedAt, Current: r.Current, Next: r.Next, NeedsMeshploy: r.NeedsMeshploy}
+		if r.Error != "" {
+			st.Report.Error = k3sOwnerSees
+		}
 	}
 	if r := st.Run; r != nil {
 		st.Run = &hostagent.K3sRun{ID: r.ID, State: r.State, From: r.From, To: r.To,
 			StartedAt: r.StartedAt, HeartbeatAt: r.HeartbeatAt, FinishedAt: r.FinishedAt, RolledBack: r.RolledBack}
 		if r.Error != "" {
-			st.Run.Error = "The owner of this server can see why."
+			st.Run.Error = k3sOwnerSees
 		}
 	}
 	return st
@@ -243,32 +251,64 @@ func (h *K3sHold) tell(running bool) {
 	h.untold = err != nil
 }
 
-// Wait returns once no upgrade is running.
-func (h *K3sHold) Wait(ctx context.Context) {
+// Wait returns once no upgrade is running, and whether one was.
+func (h *K3sHold) Wait(ctx context.Context) (waited bool) {
 	for h.Held() {
+		waited = true
 		select {
 		case <-ctx.Done():
-			return
+			return waited
 		case <-time.After(k3sHoldEvery):
 		}
 	}
+	return waited
 }
 
-// followK3s tells the server's own organization how each upgrade ended.
+// heldAt is whether the last upgrade was running at that time.
+func (h *K3sHold) heldAt(at time.Time) bool {
+	if h == nil || h.host == nil {
+		return false
+	}
+	run, err := hostagent.ReadK3sRun(h.host)
+	if err != nil || run == nil {
+		return false
+	}
+	started, err := time.Parse(time.RFC3339, run.StartedAt)
+	if err != nil || at.Before(started) {
+		return false
+	}
+	finished, err := time.Parse(time.RFC3339, run.FinishedAt)
+	return run.State == hostagent.RequestRunning || err == nil && at.Before(finished)
+}
+
+// followK3s tells the server's own organization how each upgrade ended, and
+// when a patch did not start at night.
 func (s *SystemService) followK3s(ctx context.Context, every time.Duration) {
 	if s.host() == nil {
 		return
 	}
 	t := time.NewTicker(every)
 	defer t.Stop()
-	var last *hostagent.K3sRun
-	// What the first look finds was told before the API started.
-	for known := false; ; {
-		if run, err := hostagent.ReadK3sRun(s.host()); err == nil {
-			if known && k3sOver(last, run) {
-				s.tellK3s(ctx, run)
+	var ended *hostagent.K3sRun // the last one that is over and told
+	blocked := ""
+	for first := true; ; {
+		if report, run, err := hostagent.ReadK3s(s.host()); err == nil {
+			if first {
+				ended = s.toldK3s(ctx, run)
 			}
-			last, known = run, true
+			if k3sOver(ended, run) {
+				s.tellK3s(ctx, run)
+				ended = run
+			}
+			now := ""
+			if report != nil {
+				now = report.NightBlocked
+			}
+			if !first && blocked == "" && now != "" {
+				s.tellK3sEvent(ctx, "cluster.upgrade_failed", NotificationData{
+					Detail: "The patch after " + report.Current + " did not start that night. The server tries again each night", Error: k3sOwnerSees})
+			}
+			blocked, first = now, false
 		}
 		select {
 		case <-ctx.Done():
@@ -278,20 +318,56 @@ func (s *SystemService) followK3s(ctx context.Context, every time.Duration) {
 	}
 }
 
+// toldK3s is what the API that ran before this one told of run: all of it,
+// unless it ended lately and nothing was sent since it started, as when the
+// server lost its power during the upgrade.
+func (s *SystemService) toldK3s(ctx context.Context, run *hostagent.K3sRun) *hostagent.K3sRun {
+	if run == nil {
+		return nil
+	}
+	if run.State == hostagent.RequestRunning {
+		if run.CatchUp == nil {
+			return nil
+		}
+		// The upgrade it follows was told.
+		before := *run
+		before.State = run.CatchUp.State
+		return &before
+	}
+	started, err := time.Parse(time.RFC3339, run.StartedAt)
+	finished, errEnd := time.Parse(time.RFC3339, run.FinishedAt)
+	if err != nil || errEnd != nil || time.Since(finished) > time.Hour {
+		return run
+	}
+	var sent int64
+	if err := s.db.WithContext(ctx).Model(&meshdb.NotificationDelivery{}).
+		Where("event IN ? AND created_at >= ?", []string{"cluster.upgraded", "cluster.upgrade_failed"}, started).
+		Count(&sent).Error; err != nil || sent > 0 {
+		return run
+	}
+	return nil
+}
+
 func (s *SystemService) tellK3s(ctx context.Context, run *hostagent.K3sRun) {
+	data := NotificationData{Detail: run.From + " → " + run.To}
+	if run.Error == "" {
+		s.tellK3sEvent(ctx, "cluster.upgraded", data)
+		return
+	}
+	data.Error = k3sOwnerSees
+	if run.RolledBack {
+		data.Detail += ". The cluster is back on " + run.From
+	}
+	s.tellK3sEvent(ctx, "cluster.upgrade_failed", data)
+}
+
+func (s *SystemService) tellK3sEvent(ctx context.Context, event string, data NotificationData) {
 	org, err := firstOrganization(ctx, s.db)
 	if err != nil {
 		return
 	}
-	data := NotificationData{Detail: run.From + " → " + run.To, Link: "/settings", Error: run.Error}
-	if run.Error == "" {
-		s.notif.Dispatch(ctx, org.ID, "cluster.upgraded", data)
-		return
-	}
-	if run.RolledBack {
-		data.Detail += ". The cluster is back on " + run.From
-	}
-	s.notif.Dispatch(ctx, org.ID, "cluster.upgrade_failed", data)
+	data.Link = "/settings"
+	s.notif.Dispatch(ctx, org.ID, event, data)
 }
 
 // k3sOver is whether run ended, or failed on one more machine, since last.

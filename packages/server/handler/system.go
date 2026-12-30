@@ -477,7 +477,7 @@ func edgeUpgradeError(err error) error {
 }
 
 type GetK3sInput struct {
-	Request string `query:"request" doc:"A request id an upgrade or a settings change returned, to read how it went"`
+	Request string `query:"request" format:"uuid" doc:"A request id an upgrade or a settings change returned, to read how it went"`
 }
 
 type K3sRequestOutput struct {
@@ -554,5 +554,5 @@ func k3sError(err error) error {
 	case errors.Is(err, service.ErrK3sUpgradeRunning), errors.Is(err, service.ErrHostAgentNotReporting):
 		return huma.Error409Conflict(err.Error())
 	}
-	return huma.Error500InternalServerError("failed to reach the host agent", err)
+	return huma.Error500InternalServerError("could not read or change this server's k3s", err)
 }

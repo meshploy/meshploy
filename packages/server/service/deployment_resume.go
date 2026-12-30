@@ -52,6 +52,9 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 	case d.BuildJobName != "" && (d.Status == db.DeploymentPending || d.Status == db.DeploymentBuilding):
 		// The job goes on in the cluster whatever the API does: follow it again.
 		if _, err := s.k8s.BatchV1().Jobs(namespace).Get(ctx, d.BuildJobName, metav1.GetOptions{}); err != nil {
+			if s.startHeld(ctx, d) {
+				return
+			}
 			s.failDeployment(d.ID, d.Log+restartNote+"its build job is gone. Deploy it again.")
 			return
 		}
@@ -87,6 +90,9 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 		}
 		applied, err := s.appliedImage(ctx, &svc, namespace)
 		if err != nil || applied != d.Image {
+			if d.BuildJobName == "" && s.startHeld(ctx, d) {
+				return
+			}
 			s.failDeployment(d.ID, d.Log+restartNote+"it had not reached the cluster yet. Deploy it again.")
 			s.db.WithContext(ctx).Model(&db.Service{}).Where("id = ? AND status = ?", svc.ID, db.ServiceDeploying).
 				Update("status", db.ServiceFailed)
@@ -112,6 +118,23 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 		// far as a job: nothing in the cluster to follow.
 		s.failDeployment(d.ID, d.Log+restartNote+"there is nothing in the cluster to follow. Deploy it again.")
 	}
+}
+
+// startHeld deploys anew what was asked for during an upgrade of k3s, and
+// waited for its end when the API stopped: nothing of it had started.
+func (s *DeploymentService) startHeld(ctx context.Context, d db.Deployment) bool {
+	if !s.k3s.heldAt(d.CreatedAt) {
+		return false
+	}
+	if s.replaced(ctx, d) {
+		return true
+	}
+	if _, err := s.Trigger(ctx, TriggerInput{ServiceID: d.ServiceID}); err != nil {
+		s.failDeployment(d.ID, d.Log+restartNote+"it waited for the upgrade of k3s, and could not be started again: "+err.Error())
+		return true
+	}
+	s.setStatus(d.ID, db.DeploymentFailed, d.Log+restartNote+"it waited for the upgrade of k3s, and another deployment takes its place.")
+	return true
 }
 
 // appliedImage is the image the service's workload in the cluster runs.

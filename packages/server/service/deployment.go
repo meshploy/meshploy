@@ -289,7 +289,9 @@ func (s *DeploymentService) triggerDirectDeploy(ctx context.Context, svc *db.Ser
 
 	go func() {
 		bgCtx := context.Background()
-		s.k3s.Wait(bgCtx)
+		if s.k3s.Wait(bgCtx) && s.replaced(bgCtx, deployment) {
+			return
+		}
 		namespace := svc.Project.Slug
 
 		if err := appk8s.EnsureNamespace(bgCtx, s.k8s, namespace); err != nil {
@@ -439,8 +441,23 @@ func (a runPipelineArgs) uploadedSource() *appk8s.UploadedSource {
 	}
 }
 
+// replaced ends d when a newer deployment of its service waited for the upgrade
+// of k3s with it: started together, the older one could end last and win.
+func (s *DeploymentService) replaced(ctx context.Context, d db.Deployment) bool {
+	var newer int64
+	if err := s.db.WithContext(ctx).Model(&db.Deployment{}).
+		Where("service_id = ? AND id <> ? AND created_at >= ? AND status <> ?", d.ServiceID, d.ID, d.CreatedAt, db.DeploymentFailed).
+		Count(&newer).Error; err != nil || newer == 0 {
+		return false
+	}
+	s.setStatus(d.ID, db.DeploymentFailed, d.Log+"Not deployed: a newer deployment waited for the upgrade of k3s too, and replaces it.\n")
+	return true
+}
+
 func (s *DeploymentService) runPipeline(ctx context.Context, a runPipelineArgs) {
-	s.k3s.Wait(ctx)
+	if s.k3s.Wait(ctx) && s.replaced(ctx, a.deployment) {
+		return
+	}
 	// BUILDER_IMAGE overrides; otherwise the builder matching this API's
 	// channel. It is passed to the job below.
 	builderImage := s.cfg.BuilderImage
