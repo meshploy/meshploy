@@ -313,6 +313,13 @@ func serverUpgrade(ctx context.Context, o serverUpgradeOptions) error {
 		}
 	}
 
+	// What an earlier change to the edge replaced is not this upgrade's to put
+	// back: an install's change created the whole configuration, and undoing it
+	// would delete it.
+	if err := edgeconfig.ForgetPrevious(meshployInstDir); err != nil {
+		return putBackBeforeRestart(snap, fmt.Errorf("prepare the edge configuration's rollback: %w", err))
+	}
+
 	fail := func(err error) error {
 		// The generator keeps its own record of what it replaced, including the
 		// zone files this snapshot never knew about - it owns those files now,

@@ -408,6 +408,33 @@ func TestServerUpgradeNoSyncRollsBackRenderedFiles(t *testing.T) {
 	fx.assertProtectedUntouched(t)
 }
 
+// The files an earlier change to the edge replaced are not this upgrade's to put
+// back: after an install that change created the edge's configuration, and
+// undoing it would delete it.
+func TestServerUpgradeRollbackLeavesAnEarlierEdgeChangeAlone(t *testing.T) {
+	fx := newUpgradeFixture(t)
+	if err := serverUpgrade(context.Background(), serverUpgradeOptions{noSync: true}); err != nil {
+		t.Fatal(err)
+	}
+	caddyfile := fx.file(t, "caddy/Caddyfile")
+	previous := filepath.Join(fx.live, edgeconfig.BackupDirName)
+	writeTestFile(t, filepath.Join(previous, "created"), "caddy/Caddyfile\n")
+	writeTestFile(t, filepath.Join(previous, "coredns", "Corefile"), "an older Corefile\n")
+	corefile := fx.file(t, "coredns/Corefile")
+
+	fx.verify = []error{errors.New("API: status degraded")}
+	fx.verified = 0
+	if err := serverUpgrade(context.Background(), serverUpgradeOptions{noSync: true}); err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("got %v", err)
+	}
+	if got := fx.file(t, "caddy/Caddyfile"); got != caddyfile {
+		t.Errorf("Caddyfile = %q, want it as it was", got)
+	}
+	if got := fx.file(t, "coredns/Corefile"); got != corefile {
+		t.Errorf("Corefile = %q, want it as it was", got)
+	}
+}
+
 // withEnterpriseImages makes the fixture an Enterprise install whose pulled
 // images were built from builtFrom, and counts the label lookups.
 func (fx *upgradeFixture) withEnterpriseImages(t *testing.T, builtFrom string) (env string, inspected *int) {

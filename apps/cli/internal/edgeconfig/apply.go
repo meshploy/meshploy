@@ -187,6 +187,12 @@ func Install(changes []Change, dir string) error {
 	return nil
 }
 
+// ForgetPrevious drops what the last Install replaced, so that a later Restore
+// undoes only an Install made since.
+func ForgetPrevious(dir string) error {
+	return os.RemoveAll(filepath.Join(dir, BackupDirName))
+}
+
 // Restore puts back what the last Install replaced. Used when the configuration
 // it wrote does not come up: a gateway that cannot serve is one nobody can
 // reach to fix, including whoever ran the apply.
