@@ -45,8 +45,9 @@ done
 wait
 limactl copy "$CLI" "$SERVER:/tmp/meshploy"
 limactl copy "$NEXT" "$SERVER:/tmp/next.json"
+# The list goes to /root: the restart below may empty /tmp.
 # shellcheck disable=SC2016 # expanded on the machine
-on "$SERVER" '. /etc/os-release; echo "$PRETTY_NAME, kernel $(uname -r), SELinux $(getenforce 2>/dev/null || echo none)"; install -m 755 /tmp/meshploy /usr/local/bin/meshploy'
+on "$SERVER" '. /etc/os-release; echo "$PRETTY_NAME, kernel $(uname -r), SELinux $(getenforce 2>/dev/null || echo none)"; install -m 755 /tmp/meshploy /usr/local/bin/meshploy; cp /tmp/next.json /root/'
 
 ip_of() { on "$1" "ip -4 -o addr" | grep -o '192\.168\.104\.[0-9]*' | head -1; }
 server_ip=$(ip_of "$SERVER") worker_ip=$(ip_of "$WORKER")
@@ -59,7 +60,7 @@ on "$SERVER" "k3s kubectl create deploy web --image=nginx:1.29-alpine --replicas
 both_on "$FROM"
 
 echo "▸ The server loses its power while the worker moves"
-on "$SERVER" "systemd-run --quiet --unit=k3s-try meshploy k3s upgrade --releases /tmp/next.json"
+on "$SERVER" "systemd-run --quiet --unit=k3s-try meshploy k3s upgrade --releases /root/next.json"
 until_true "the worker moves" 300 "$SERVER" "grep -q '\"step\": *\"Updating .*$WORKER' /var/lib/meshploy/host/state/k3s-run.json"
 sleep 5
 limactl stop -f "$SERVER" 2>/dev/null
@@ -69,5 +70,7 @@ until_true "the host agent took it back" 600 "$SERVER" "grep -q '\"rolled_back\"
 both_on "$FROM"
 
 echo "▸ The upgrade to $TO"
-on "$SERVER" "meshploy k3s upgrade --releases /tmp/next.json"
+# k3s redeploys its own components after it moved, which is waited for.
+until_true "nothing stands in the way" 300 "$SERVER" "meshploy k3s upgrade --check --releases /root/next.json"
+on "$SERVER" "meshploy k3s upgrade --releases /root/next.json"
 both_on "$TO"

@@ -299,7 +299,10 @@ class Check:
     def upgrade(self, release):
         only = Path("/tmp/k3s-check-next.json")
         only.write_text(json.dumps([release]))
-        return subprocess.Popen(["meshploy", "k3s", "upgrade", "--releases", str(only)])
+        upgrade = ["meshploy", "k3s", "upgrade", "--releases", str(only)]
+        # k3s redeploys its own components after it moved, which is waited for.
+        wait("nothing stands in the way", lambda: subprocess.run([*upgrade, "--check"], capture_output=True).returncode == 0)
+        return subprocess.Popen(upgrade)
 
     def killed_half_way(self, release):
         say("An upgrade killed half way")
