@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertCircle, ArrowRight, Check, Loader2, Power, RotateCcw, Server, type LucideIcon } from "lucide-react"
 import { system as systemApi, type K3sMachine, type K3sSettings, type K3sStatus } from "@/lib/api/system"
@@ -23,9 +23,9 @@ const hourLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`
 export function K3sSection() {
   const token = useAuthStore((s) => s.token)!
   const qc = useQueryClient()
-  const [asked, setAsked] = useState<Asked>()
+  const [asked, setAsked] = useState<Asked | undefined>(() => JSON.parse(sessionStorage.getItem(STARTING) ?? "null") ?? undefined)
 
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey: ["system-k3s", asked?.id],
     queryFn: () => systemApi.k3s(token, asked?.id),
     placeholderData: (previous) => previous,
@@ -34,15 +34,31 @@ export function K3sSection() {
   const onSuccess = () => qc.invalidateQueries({ queryKey: ["system-k3s"] })
   const upgrade = useMutation({
     mutationFn: ({ release }: { release: string; after?: string }) => systemApi.upgradeK3s(release, token),
-    onSuccess: ({ request }, { after }) => { setAsked({ id: request, after }); return onSuccess() },
+    onSuccess: ({ request }, { after }) => {
+      const upgrade: Asked = { id: request, after }
+      sessionStorage.setItem(STARTING, JSON.stringify(upgrade))
+      setAsked(upgrade)
+      return onSuccess()
+    },
   })
   const save = useMutation({
     mutationFn: (settings: K3sSettings) => systemApi.setK3sSettings(settings, token),
     onSuccess: ({ request }, settings) => { setAsked({ id: request, settings }); return onSuccess() },
   })
 
+  const soon = !!data && starting(data, asked)
+  useEffect(() => {
+    if (data && !soon) sessionStorage.removeItem(STARTING)
+  }, [data, soon])
+
   const report = data?.report
-  if (!data) return null
+  if (!data) {
+    return isError ? (
+      <Section title="Kubernetes (k3s)" subtitle="Which k3s the gateway runs could not be read.">
+        <ErrorLine text="Could not reach the gateway. This page tries again every minute." />
+      </Section>
+    ) : null
+  }
   if (!report) {
     return (
       <Section title="Kubernetes (k3s)" subtitle="The gateway has not said yet which k3s it runs.">
@@ -51,7 +67,6 @@ export function K3sSection() {
     )
   }
 
-  const soon = starting(data, asked)
   const busy = underWay(data) || soon || upgrade.isPending
   const failed = failedHere(data)
   const refused = data.request?.state === "failed" ? data.request.error : undefined
@@ -59,8 +74,11 @@ export function K3sSection() {
   const cannotSend = [upgrade.error, save.error].find((e) => e && !(e instanceof ReauthCancelled))
   const error = refused ?? (lost ? "The upgrade did not start. On the gateway, see: sudo journalctl -u meshploy-k3s-upgrade" : undefined) ?? (cannotSend && (cannotSend instanceof ApiError ? cannotSend.detail : "Could not reach the server."))
   // The gateway reports its settings once a minute: until then, what was asked.
-  const settings = (save.isPending ? save.variables : refused ? undefined : asked?.settings) ?? report.settings
+  const reported = !!data.request?.finished_at && Date.parse(report.checked_at) > Date.parse(data.request.finished_at)
+  const settings = (save.isPending ? save.variables : refused || reported ? undefined : asked?.settings) ?? report.settings
   const locked = !data.enabled || !!report.updater_off
+  // One request is followed at a time: the upgrade's, until it starts.
+  const fixed = locked || save.isPending || soon
   const unexplained = !(report.machines ?? []).some((m) => failureOf(m, data))
 
   return (
@@ -107,7 +125,7 @@ export function K3sSection() {
           <Switch
             aria-label="Take patches at night"
             checked={settings.auto}
-            disabled={locked || save.isPending}
+            disabled={fixed}
             onCheckedChange={(auto) => save.mutate({ ...settings, auto })}
           />
           <div className="min-w-0 flex-1 basis-52">
@@ -116,7 +134,7 @@ export function K3sSection() {
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">starts at</span>
-            <Select value={String(settings.hour)} disabled={locked || save.isPending} onValueChange={(v) => v && save.mutate({ ...settings, hour: Number(v) })}>
+            <Select value={String(settings.hour)} disabled={fixed} onValueChange={(v) => v && save.mutate({ ...settings, hour: Number(v) })}>
               <SelectTrigger size="sm" aria-label="Hour, on the server's clock" title="On the server's clock">
                 <SelectValue>{hourLabel(settings.hour)}</SelectValue>
               </SelectTrigger>
@@ -171,6 +189,9 @@ function MachineRow({ machine, status }: { machine: K3sMachine; status: K3sStatu
 /** The last thing asked of the server, which the host agent answers later: settings, or an upgrade after that run. */
 type Asked = { id: string; settings?: K3sSettings; after?: string }
 
+/** Where an upgrade that has not started yet is kept, for a page loaded again meanwhile. */
+const STARTING = "k3s-upgrade-asked"
+
 const ABOUT_TO_START = "The gateway is about to start the upgrade."
 
 /** An upgrade was asked for and shows nowhere yet. It checks the cluster first; past three minutes it did not start. */
@@ -214,6 +235,7 @@ function summary(s: K3sStatus) {
   const report = s.report!
   const current = short(report.current)
   if (s.pending) return ABOUT_TO_START
+  if (s.live && run!.catch_up?.machine) return `Bringing ${run!.catch_up.machine} to ${current}. Changes are refused for a few minutes; a push deploys after.`
   if (s.live) return `Upgrading to ${short(run!.to)}. Changes are refused for a few minutes; a push deploys after.`
   if (underWay(s)) return "Checking every machine after the upgrade."
   if (failedHere(s)) {
@@ -235,10 +257,12 @@ function stateOf(m: K3sMachine, s: K3sStatus): MachineState {
   const report = s.report!
   const done = { icon: Check, tone: "text-ok" }
   const waits = { icon: ArrowRight, tone: "text-muted-foreground" }
-  const off = { icon: Power, tone: "text-muted-foreground", text: "Off: updated when it is back" }
+  const off = { icon: Power, tone: "text-muted-foreground", text: report.updater_off ? "Off: stays on this release, the updater is off" : "Off: updated when it is back" }
 
-  if (s.live && run) {
-    const working = { icon: Loader2, tone: "text-next" }
+  const working = { icon: Loader2, tone: "text-next" }
+  if (s.live && run?.catch_up) {
+    if (run.catch_up.machine === m.name) return { ...working, text: "Updating" }
+  } else if (s.live && run) {
     const moved = run.moved ?? []
     const touched = m.server ? run.server_moved : moved.includes(m.name)
     if (!touched) return m.online ? { ...waits, text: "Waiting" } : off

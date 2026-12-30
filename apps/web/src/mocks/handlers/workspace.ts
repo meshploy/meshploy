@@ -767,7 +767,7 @@ export const workspaceHandlers = [
       { event: "node.offline", group: "Node", title: "Node went offline", description: "A node stopped answering on the mesh. Its workloads reschedule only if another node can take them.", tone: "warning", recommended: true },
       { event: "node.online", group: "Node", title: "Node came back", description: "A node that was reported offline is answering again.", tone: "good", recommended: false },
       { event: "cluster.upgraded", group: "Cluster", title: "k3s upgraded", description: "The cluster moved to another k3s release. Sent to the organization that owns the server.", tone: "good", recommended: false },
-      { event: "cluster.upgrade_failed", group: "Cluster", title: "k3s upgrade failed", description: "The cluster, or one of its machines, could not move to another k3s release. The message says whether it went back to the one it had. Sent to the organization that owns the server.", tone: "bad", recommended: true },
+      { event: "cluster.upgrade_failed", group: "Cluster", title: "k3s upgrade failed", description: "The cluster, or one of its machines, could not move to another k3s release. The message says whether it went back to the one it had. A patch that did not start at night is told once. Sent to the organization that owns the server.", tone: "bad", recommended: true },
     ])
   ),
   http.get(`${O}/routes`, () => json(db["routes"])),

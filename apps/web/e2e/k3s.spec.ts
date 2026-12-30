@@ -60,6 +60,41 @@ test.describe("k3s upgrades", () => {
     await expect(page.getByText("Could not reach the server.")).toHaveCount(0)
   })
 
+  test("an upgrade about to start is still so once the page is loaded again", async ({ page }) => {
+    await goto(page, "/settings?k3s=starting")
+    await page.getByRole("button", { name: "Upgrade to v1.37.4" }).click({ timeout: 10_000 })
+    const starting = page.getByText("The gateway is about to start the upgrade.")
+    await expect(starting).toBeVisible()
+    await expect(page.getByRole("switch", { name: "Take patches at night" })).toBeDisabled()
+    await page.reload()
+    await expect(starting).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole("button", { name: "Upgrade to v1.37.4" })).toHaveCount(0)
+  })
+
+  test("an upgrade that never started says where to look", async ({ page }) => {
+    await goto(page, "/settings?k3s=lost")
+    await page.getByRole("button", { name: "Upgrade to v1.37.4" }).click({ timeout: 10_000 })
+    await expect(page.getByRole("alert").filter({ hasText: "The upgrade did not start." })).toBeVisible({ timeout: 10_000 })
+  })
+
+  test("an upgrade that could not go back says so", async ({ page }) => {
+    await goto(page, "/settings?k3s=stuck")
+    await expect(page.getByText("not every machine went back to v1.37.3")).toBeVisible({ timeout: 10_000 })
+    await expect(machine(page, "gateway")).toContainText("not ready on v1.37.4")
+  })
+
+  test("a machine brought to the release alone leaves the others as they are", async ({ page }) => {
+    await goto(page, "/settings?k3s=catchup")
+    await expect(page.getByText("Bringing worker-1 to v1.37.3")).toBeVisible({ timeout: 10_000 })
+    await expect(machine(page, "worker-1")).toContainText("Updating")
+    await expect(machine(page, "gateway")).not.toContainText("Updating")
+  })
+
+  test("a status that cannot be read says so", async ({ page }) => {
+    await goto(page, "/settings?k3s=unread")
+    await expect(page.getByText("Which k3s the gateway runs could not be read.")).toBeVisible({ timeout: 20_000 })
+  })
+
   test("a gateway that has not reported says so", async ({ page }) => {
     await goto(page, "/settings?k3s=silent")
     await expect(page.getByText("The gateway has not said yet which k3s it runs.")).toBeVisible({ timeout: 10_000 })
@@ -82,6 +117,7 @@ test.describe("k3s upgrades", () => {
   test("with the updater off nothing can be asked, and it says how to turn it on", async ({ page }) => {
     await goto(page, "/settings?k3s=off")
     await expect(page.getByText("sudo meshploy updater start")).toBeVisible({ timeout: 10_000 })
+    await expect(machine(page, "worker-2")).toContainText("the updater is off")
     await expect(page.getByRole("button", { name: "Upgrade to v1.37.4" })).toBeDisabled()
     await expect(page.getByRole("switch", { name: "Take patches at night" })).toBeDisabled()
   })

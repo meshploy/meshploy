@@ -7,7 +7,10 @@ import { demoAt } from "../data"
 // ?k3s= starts it elsewhere: reboot, failed, refused (what blocks it is the
 // request's own answer), late (a machine that did not catch up), blocked (the
 // patch did not start that night), confirm (it's you), silent (no report), off
-// (the updater is off) or member.
+// (the updater is off), member, starting (the gateway took the request and has
+// not started), lost (it never did), stuck (not every machine went back),
+// catchup (one machine is being brought to the release) or unread (the status
+// cannot be read).
 const [FROM, TO] = ["v1.37.3+k3s1", "v1.37.4+k3s1"]
 const start = new URLSearchParams(window.location.search).get("k3s") ?? "ready"
 const MIN = 60_000
@@ -21,12 +24,12 @@ const run = (over: Partial<NonNullable<K3sStatus["run"]>>) => ({
   server_moved: true, moved: ["worker-1"], log: ["03:00:04 Updating the server", "03:00:47 Updating worker-1"], ...over,
 })
 
-function status(): K3sStatus {
+function status(asked: string | null): K3sStatus {
   if (scene === "silent") return { owner: true, enabled: true, pending: false, live: false }
   // Each poll of a running upgrade is one step of it. At the first, the host
   // agent started it and it has written nothing down yet.
   if (scene === "running" && ++polls > 4) scene = "reboot"
-  const live = scene === "running" && polls > 1
+  const live = scene === "running" && polls > 1 || scene === "catchup"
   const moved = scene === "reboot"
   const release = moved ? TO : FROM
   const report = { checked_at: demoAt(-MIN), current: release, next: moved ? undefined : TO }
@@ -37,6 +40,8 @@ function status(): K3sStatus {
     pending: false,
     live,
     request: scene === "refused" && polls ? { state: "failed", error: "A build is running." }
+      : scene === "starting" && asked ? { state: "succeeded", finished_at: demoAt(0) }
+      : scene === "lost" && asked ? { state: "succeeded", finished_at: demoAt(-5 * MIN) }
       : scene === "running" ? { state: "succeeded", finished_at: demoAt(0) } : undefined,
     report: {
       ...report,
@@ -51,7 +56,9 @@ function status(): K3sStatus {
       reboot: moved ? ["gateway"] : [],
       behind: moved ? ["worker-2"] : scene === "late" ? ["worker-1"] : [],
     },
-    run: live ? run({ state: "running", finished_at: "", moved: polls > 2 ? ["worker-1"] : [] })
+    run: scene === "catchup" ? run({ state: "running", catch_up: { machine: "worker-1" } })
+      : scene === "stuck" ? run({ state: "failed", error: "the server: not ready on v1.37.4+k3s1\nworker-1 did not go back: no space left on device", failed_on: "gateway" })
+      : live ? run({ state: "running", finished_at: "", moved: polls > 2 ? ["worker-1"] : [] })
       : scene === "late" ? run({ error: "worker-1 stays on v1.36.8+k3s1: no space left on device", failed_on: "worker-1" })
       : moved ? run({})
       : scene === "failed" ? run({ state: "failed", rolled_back: true, error: "worker-1: not ready on v1.37.4+k3s1", failed_on: "worker-1" })
@@ -60,11 +67,12 @@ function status(): K3sStatus {
 }
 
 export const k3sHandlers = [
-  http.get("/api/v1/system/k3s", () => HttpResponse.json(status())),
+  http.get("/api/v1/system/k3s", ({ request }) =>
+    scene === "unread" ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(status(new URL(request.url).searchParams.get("request")))),
   http.post("/api/v1/system/k3s/upgrade", () => {
     if (scene === "confirm") return HttpResponse.json({ title: REAUTH_REQUIRED, status: 403, detail: "confirm it's you" }, { status: 403 })
     if (scene === "refused") polls = 1
-    else [scene, polls] = ["running", 0]
+    else if (scene !== "starting" && scene !== "lost") [scene, polls] = ["running", 0]
     return HttpResponse.json({ request: "upgrade" }, { status: 202 })
   }),
   http.put("/api/v1/system/k3s/settings", async ({ request }) => {
