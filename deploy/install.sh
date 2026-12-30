@@ -416,16 +416,16 @@ read_env() {
 # The published list is read first, so a fix needs no Meshploy release, then the
 # copy shipped here.
 validated_k3s() {
-  local list newest
-  [[ -n "${K3S_VERSION:-}" ]] && { echo "$K3S_VERSION"; return; }
+  local list release="${K3S_VERSION:-${INSTALL_K3S_VERSION:-}}"
+  [[ -n "$release" ]] && { echo "$release"; return; }
   if command -v k3s &>/dev/null; then
-    newest="$(k3s --version 2>/dev/null | awk 'NR==1{print $3}' || true)"
-    [[ "$newest" == v*+k3s* ]] && { echo "$newest"; return; }
+    release="$(k3s --version 2>/dev/null | awk 'NR==1{print $3}' || true)"
+    [[ "$release" == v*+k3s* ]] && { echo "$release"; return; }
   fi
   for list in "$(curl -fsSL --max-time 15 https://raw.githubusercontent.com/meshploy/meshploy/main/deploy/k3s/versions.json 2>/dev/null || true)" \
               "$(cat k3s/versions.json 2>/dev/null || true)"; do
-    newest="$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+' <<<"$list" | sort -V | tail -1 || true)"
-    [[ -n "$newest" ]] && { echo "$newest"; return; }
+    release="$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+' <<<"$list" | sort -V | tail -1 || true)"
+    [[ -n "$release" ]] && { echo "$release"; return; }
   done
   die "No validated k3s release found. Set K3S_VERSION to choose one."
 }

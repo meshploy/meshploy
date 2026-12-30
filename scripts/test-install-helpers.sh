@@ -200,6 +200,7 @@ check "an answer that is not the list"    "$(validated_k3s)" "v1.37.10+k3s1"
 k3s() { echo "k3s version v1.36.2+k3s1 (0123abcd)"; echo "go version go1.26"; }
 check "a server that has k3s keeps its own" "$(validated_k3s)" "v1.36.2+k3s1"
 check "the operator's own choice wins"    "$(K3S_VERSION=v1.36.8+k3s1 validated_k3s)" "v1.36.8+k3s1"
+check "so does the k3s installer's own"   "$(INSTALL_K3S_VERSION=v1.36.8+k3s1 validated_k3s)" "v1.36.8+k3s1"
 unset -f curl k3s
 
 # The CoreDNS and Headscale configs used to be rendered here, from templates
