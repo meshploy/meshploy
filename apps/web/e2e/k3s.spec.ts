@@ -83,6 +83,18 @@ test.describe("k3s upgrades", () => {
     await expect(machine(page, "gateway")).toContainText("not ready on v1.37.4")
     await expect(page.getByText("sudo meshploy k3s rollback")).toBeVisible()
     await expect(page.getByRole("button", { name: /Try again|Upgrade to/ })).toHaveCount(0)
+    await expect(page.getByText("restores the cluster's database")).toHaveCount(0)
+  })
+
+  test("going back a minor late loses changes, and it is said", async ({ page }) => {
+    await goto(page, "/settings?k3s=stuck-minor")
+    await expect(page.getByText("restores the cluster's database")).toBeVisible({ timeout: 10_000 })
+  })
+
+  test("a release too old for the validated ones is not up to date", async ({ page }) => {
+    await goto(page, "/settings?k3s=old")
+    await expect(page.getByText("v1.37.3 is too old to be upgraded: the validated releases start at v1.39.1")).toBeVisible({ timeout: 10_000 })
+    await expect(machine(page, "gateway")).toContainText("Too old for the validated releases")
   })
 
   test("the steps of the last upgrade unfold", async ({ page }) => {

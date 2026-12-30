@@ -184,6 +184,8 @@ export interface K3sStatus {
     next?: string
     /** The Meshploy `next` asks for, when this one is older. */
     needs_meshploy?: string
+    /** The oldest validated release, when `current` is too old to move to any. */
+    too_old_for?: string
     machines?: K3sMachine[]
     updater_off?: boolean
     /** Machines to restart for the last upgrade to be complete. */

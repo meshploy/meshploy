@@ -14,6 +14,7 @@ import { TermInfo } from "@/help/term"
 import { cn, formatRelativeTime } from "@/lib/utils"
 
 const short = (release: string) => release.replace(/\+k3s1$/, "")
+const minorOf = (release: string) => release.split(".")[1]
 const hourLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`
 
 /**
@@ -88,7 +89,7 @@ export function K3sSection() {
       title="Kubernetes (k3s)"
       subtitle={soon ? ABOUT_TO_START : summary(data)}
       action={
-        data.owner && report.next && !report.needs_meshploy && !busy && !leftBehind(data) && (
+        data.owner && report.next && !report.needs_meshploy && !busy && !notAllBack(data) && (
           <Button size="sm" variant={failed ? "outline" : "default"} disabled={locked} onClick={() => upgrade.mutate({ release: report.next!, after: data.run?.id })}>
             {failed ? "Try again" : `Upgrade to ${short(report.next)}`}
           </Button>
@@ -98,10 +99,11 @@ export function K3sSection() {
       {error && <ErrorLine text={error} />}
       {data.owner && unexplained && stillWrong(data) && <ErrorLine text={data.run!.error} />}
 
-      {data.owner && (leftBehind(data) || catchUpLeft(data)) && (
+      {data.owner && (notAllBack(data) || catchUpLeft(data)) && (
         <p className="text-xs text-muted-foreground">
           Once the cause is fixed, finish going back on the gateway with{" "}
           <code className="font-mono">sudo meshploy k3s rollback</code>
+          {notAllBack(data) && minorOf(data.run!.from) !== minorOf(data.run!.to) && ". It restores the cluster's database: what you change until then is lost, so go back first."}
         </p>
       )}
 
@@ -122,10 +124,10 @@ export function K3sSection() {
 
       {data.owner && !!data.run?.log?.length && (
         <div className="text-xs text-muted-foreground">
-          <button type="button" onClick={() => setShowLog(!showLog)} aria-expanded={showLog} className="flex cursor-pointer items-center gap-1 hover:text-foreground">
-            {showLog ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+          <Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => setShowLog(!showLog)} aria-expanded={showLog}>
+            {showLog ? <ChevronDown /> : <ChevronRight />}
             {data.live ? "Steps so far" : `Last upgrade, ${formatRelativeTime(new Date(data.run.finished_at))}`}
-          </button>
+          </Button>
           {showLog && <pre className="mt-2 overflow-x-auto rounded-md bg-muted/50 p-3 font-mono">{data.run.log.join("\n")}</pre>}
         </div>
       )}
@@ -218,11 +220,11 @@ const answered = (s: K3sStatus) => s.request?.state === "succeeded" || s.request
  * One that could not take everything back is over: the gateway may not look again.
  */
 function underWay({ pending, live, run, report }: K3sStatus) {
-  return pending || live || (!leftBehind({ run }) && !!run?.finished_at && !!report && new Date(run.finished_at) > new Date(report.checked_at))
+  return pending || live || (!notAllBack({ run }) && !!run?.finished_at && !!report && new Date(run.finished_at) > new Date(report.checked_at))
 }
 
 /** The last upgrade failed and not everything went back: another try would forget what is left. */
-function leftBehind({ run }: Pick<K3sStatus, "run">) {
+function notAllBack({ run }: Pick<K3sStatus, "run">) {
   return run?.state === "failed" && !run.rolled_back
 }
 
@@ -257,7 +259,7 @@ function summary(s: K3sStatus) {
   if (s.live && run!.catch_up) return `Bringing ${run!.catch_up.machine || "a machine"} to ${current}. Changes are refused for a few minutes; a push deploys after.`
   if (s.live) return `Upgrading to ${short(run!.to)}. Changes are refused for a few minutes; a push deploys after.`
   if (underWay(s)) return "Checking every machine after the upgrade."
-  if (failedHere(s) || leftBehind(s)) {
+  if (failedHere(s) || notAllBack(s)) {
     return run!.rolled_back
       ? `${short(run!.to)} did not work here: everything is back on ${short(run!.from)}`
       : `${short(run!.to)} did not work here, and not every machine went back to ${short(run!.from)}`
@@ -265,6 +267,7 @@ function summary(s: K3sStatus) {
   if (report.next && report.needs_meshploy) return `${current}. ${short(report.next)} needs Meshploy ${report.needs_meshploy}: upgrade Meshploy first.`
   if (report.next) return `${short(report.next)} is ready, you run ${current}. Apps keep running; changes are refused for a few minutes, and a push deploys after.`
   if (report.error) return `${current}. The validated releases could not be read, so none is offered.`
+  if (report.too_old_for) return `${current} is too old to be upgraded: the validated releases start at ${short(report.too_old_for)}, and k3s moves one minor at a time.`
   if (run?.state === "succeeded" && run.to === report.current) return `${current}, upgraded ${formatRelativeTime(new Date(run.finished_at))}`
   return `${current}, no newer validated release`
 }
@@ -299,5 +302,6 @@ function stateOf(m: K3sMachine, s: K3sStatus): MachineState {
   if (!m.online) return report.next || report.behind?.includes(m.name) ? off : { ...off, text: "Off" }
   if (report.next && !report.needs_meshploy) return m.server ? { icon: ArrowRight, tone: "text-next", text: "Goes first" } : { ...waits, text: "Then this one" }
   if (m.version !== report.current) return { ...waits, text: "On another release than the server" }
+  if (report.too_old_for) return { icon: AlertCircle, tone: "text-next", text: "Too old for the validated releases" }
   return { ...done, text: "Up to date" }
 }

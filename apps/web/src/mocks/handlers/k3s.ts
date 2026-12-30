@@ -8,7 +8,8 @@ import { demoAt } from "../data"
 // request's own answer), late (a machine that did not catch up), blocked (the
 // patch did not start that night), confirm (it's you), silent (no report), off
 // (the updater is off), member, member-catchup, starting (the gateway took the request and has
-// not started), lost (it never did), stuck (not every machine went back),
+// not started), lost (it never did), stuck (not every machine went back), stuck-minor (from another minor), old (no
+// validated release can be reached),
 // catchup (one machine is being brought to the release) or unread (the status
 // cannot be read).
 const [FROM, TO] = ["v1.37.3+k3s1", "v1.37.4+k3s1"]
@@ -32,7 +33,7 @@ function status(asked: string | null): K3sStatus {
   const live = scene === "running" && polls > 1 || scene === "catchup"
   const moved = scene === "reboot"
   const release = moved ? TO : FROM
-  const report = { checked_at: demoAt(-MIN), current: release, next: moved ? undefined : TO }
+  const report = { checked_at: demoAt(-MIN), current: release, next: moved || scene === "old" ? undefined : TO, too_old_for: scene === "old" ? "v1.39.1+k3s1" : undefined }
   if (scene.startsWith("member")) {
     const catchup = scene === "member-catchup"
     return { owner: false, enabled: true, pending: false, live: catchup, report: { ...report, settings: { auto: false, hour: 0 } },
@@ -61,7 +62,7 @@ function status(asked: string | null): K3sStatus {
       behind: moved ? ["worker-2"] : scene === "late" ? ["worker-1"] : [],
     },
     run: scene === "catchup" ? run({ state: "running", catch_up: { machine: "worker-1" } })
-      : scene === "stuck" ? run({ state: "failed", error: "the server: not ready on v1.37.4+k3s1\nworker-1 did not go back: no space left on device", failed_on: "gateway" })
+      : scene.startsWith("stuck") ? run({ state: "failed", from: scene === "stuck" ? FROM : "v1.36.8+k3s1", error: "the server: not ready on v1.37.4+k3s1\nworker-1 did not go back: no space left on device", failed_on: "gateway" })
       : live ? run({ state: "running", finished_at: "", moved: polls > 2 ? ["worker-1"] : [] })
       : scene === "late" ? run({ error: "worker-1 stays on v1.36.8+k3s1: no space left on device", failed_on: "worker-1" })
       : moved ? run({})
