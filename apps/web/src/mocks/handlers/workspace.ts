@@ -440,6 +440,18 @@ function deploymentsOf(serviceId: string) {
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
 }
 /** What the service last deployed successfully says about where it came from. */
+const demoPasswords: Record<string, string> = {}
+const demoPasswordUses = {
+  updated: [
+    { kind: "service", name: "api", level: "production" },
+    { kind: "service", name: "api", level: "staging" },
+    { kind: "job", name: "nightly-report", level: "production" },
+  ],
+  by_hand: [
+    { kind: "stack", name: "metrics", level: "production", note: "the password is written in its file in Git, and its next sync brings the old one back: change it there" },
+  ],
+}
+
 function originOf(serviceId: string) {
   const d = deploymentsOf(serviceId).find((d) => d.status === "success")
   if (!d) return {}
@@ -1215,7 +1227,7 @@ export const workspaceHandlers = [
       slug: "demo-db-4f21ac",
       db_name: s?.db_name || "demo",
       db_user: s?.db_user || "demo",
-      db_password: "demo-password",
+      db_password: demoPasswords[String(params.serviceId)] ?? "demo-password",
       mesh_exposed: true,
       node_port: 30003,
       nodeport_mesh_only: true,
@@ -1234,7 +1246,7 @@ export const workspaceHandlers = [
       slug: "demo-db-4f21ac",
       db_name: s?.db_name || "demo",
       db_user: s?.db_user || "demo",
-      db_password: "demo-password",
+      db_password: demoPasswords[String(params.serviceId)] ?? "demo-password",
       mesh_exposed: exposed,
       node_port: exposed ? b.node_port || 30003 : 0,
       nodeport_mesh_only: true,
@@ -1762,6 +1774,7 @@ export const workspaceHandlers = [
     json([
       { label: "Erase or overwrite data", needs: "delete", agent: true, app: true, confirm: "in_production", holds: ["Delete a database, a volume or a project", "Wipe a database, or restore a backup over it"] },
       { label: "Write to a database", needs: "update", agent: true, app: false, confirm: "in_production", holds: ["Run a query that may write, from the Explorer"] },
+      { label: "Change a database's password", needs: "update", agent: true, app: true, confirm: "in_production", holds: ["Give a database a new password, and restart it and what connects to it"] },
       { label: "Cut back backups", needs: "update", agent: true, app: true, confirm: "in_production", holds: ["Delete or pause the backups of a database or a volume, or keep them for fewer days"] },
       { label: "Open a terminal in a service", needs: "update", agent: true, app: false, confirm: "in_production", holds: ["A shell in one of its containers"] },
       { label: "Add or remove a machine", needs: "admin", agent: true, app: false, confirm: "never", holds: ["Make a token a machine joins with", "Remove a machine"] },
@@ -2196,6 +2209,14 @@ function environmentHandlers() {
             own_variables: up ? 0 : String(src.env_vars ?? "").split("\n").filter((l) => l.includes("=")).length,
           }))
       )
+    }),
+    http.get(`${S}/database-password/uses`, () => json(demoPasswordUses)),
+    http.post(`${S}/database-password`, async ({ params, request }) => {
+      const b = await body(request)
+      demoPasswords[String(params.serviceId)] = String(b.password || crypto.randomUUID().replace(/-/g, ""))
+      const d = record({ service_id: params.serviceId, status: "success", source: "password", image: "", deployed_at: now(), log: "[demo] Changing the password…" })
+      db.deployments.unshift(d)
+      return json({ deployment: d, uses: demoPasswordUses })
     }),
     // Who reads a service's published group: services attached to it, named
     // with their level.

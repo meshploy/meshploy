@@ -370,6 +370,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		VariableGroups:  varGroups,
 		Jobs: func() *JobService {
 			j := &JobService{db: db, k8s: k8sClient, notif: notif, varGroups: varGroups, sandbox: sandbox}
+			deployments.jobs = j
 			if k8sClient != nil {
 				go j.StartReconciler(context.Background())
 			}

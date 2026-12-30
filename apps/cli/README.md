@@ -411,6 +411,7 @@ All service commands accept `-p <project>` or use the linked project from `.mesh
 | Command | Description |
 |---|---|
 | `service deployments <name\|id>` | List deployment history |
+| `service password <name\|id>` | Give a database a new password, and give it to what connects to it. `--stdin` reads one instead of generating it, `--yes` skips the question |
 | `service rollback <name\|id>` | Roll back to the previous successful deployment |
 | `service rollback <name\|id> --to <deploy-id>` | Roll back to a specific deployment |
 | `service cancel <name\|id>` | Cancel the active deployment |

@@ -88,7 +88,7 @@ export interface BoardCell {
   /** Public addresses at this level, live ones first. */
   routes?: { hostname: string; live: boolean }[]
   /** Where the image came from: built here, or moved here from another level. */
-  source?: "build" | "promotion" | "bring_down" | "rollback" | "image" | "redeploy" | ""
+  source?: "build" | "promotion" | "bring_down" | "rollback" | "image" | "redeploy" | "password" | ""
   source_branch?: string
   source_commit?: string
   source_commit_message?: string

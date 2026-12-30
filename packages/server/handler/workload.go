@@ -10,6 +10,7 @@ import (
 	db "github.com/meshploy/packages/db"
 	appk8s "github.com/meshploy/packages/server/k8s"
 	svc "github.com/meshploy/packages/server/service"
+	"gorm.io/gorm"
 )
 
 type WorkloadPathInput struct {
@@ -287,6 +288,24 @@ func (h *Handler) registerWorkloadRoutes(api huma.API) {
 		Tags:        []string{"Services"},
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, h.UpdateDatabaseConfig)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-database-password-uses",
+		Method:      "GET",
+		Path:        "/api/v1/orgs/{orgId}/projects/{projectId}/services/{serviceId}/database-password/uses",
+		Summary:     "What a new password for the database would reach",
+		Tags:        []string{"Services"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.GetDatabasePasswordUses)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "change-database-password",
+		Method:      "POST",
+		Path:        "/api/v1/orgs/{orgId}/projects/{projectId}/services/{serviceId}/database-password",
+		Summary:     "Change a database's password, and give it to what connects to it",
+		Tags:        []string{"Services"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.ChangeDatabasePassword)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "reset-database",
@@ -830,6 +849,75 @@ func (h *Handler) UpdateDatabaseConfig(ctx context.Context, input *UpdateDatabas
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
 	return &GetDatabaseConfigOutput{Body: dc}, nil
+}
+
+// mayEdit asks what a password change writes in the same questions as editing
+// each of those by itself does.
+func (h *Handler) mayEdit(ctx context.Context, orgID, userID uuid.UUID) svc.MayEdit {
+	types := map[string]db.ResourceType{"service": db.ResourceService, "job": db.ResourceJob, "stack": db.ResourceStack}
+	return func(kind string, id, projectID uuid.UUID) bool {
+		if t, ok := types[kind]; ok {
+			return h.svc.Permissions.CheckAccess(ctx, orgID, userID, id, t, db.ActionUpdate, &projectID) == nil
+		}
+		_, _, _, _, err := h.checkInside(ctx, orgID.String(), projectID.String(), db.ActionUpdate)
+		return err == nil
+	}
+}
+
+type DatabasePasswordUsesOutput struct {
+	Body *svc.PasswordUses
+}
+
+func (h *Handler) GetDatabasePasswordUses(ctx context.Context, input *WorkloadPathInput) (*DatabasePasswordUsesOutput, error) {
+	userID, orgID, serviceID, _, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionUpdate, input.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	uses, err := h.svc.Deployments.PasswordUses(ctx, serviceID, h.mayEdit(ctx, orgID, userID))
+	if err != nil {
+		return nil, passwordError(err)
+	}
+	return &DatabasePasswordUsesOutput{Body: uses}, nil
+}
+
+type ChangeDatabasePasswordInput struct {
+	OrgID     string `path:"orgId"`
+	ProjectID string `path:"projectId"`
+	ServiceID string `path:"serviceId"`
+	Body      struct {
+		Password string `json:"password,omitempty" doc:"The new password: 12 to 128 letters, digits and - _ . ~. Left out, one is generated"`
+	}
+}
+
+// ChangeDatabasePasswordOutput never carries the password: whoever may see it
+// reads it with the database's configuration.
+type ChangeDatabasePasswordOutput struct {
+	Body *svc.DatabasePasswordChange
+}
+
+func (h *Handler) ChangeDatabasePassword(ctx context.Context, input *ChangeDatabasePasswordInput) (*ChangeDatabasePasswordOutput, error) {
+	userID, orgID, serviceID, projectID, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionUpdate, input.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, changeDatabasePassword, *projectID); err != nil {
+		return nil, err
+	}
+	change, err := h.svc.Deployments.ChangeDatabasePassword(ctx, serviceID, input.Body.Password, h.mayEdit(ctx, orgID, userID))
+	if err != nil {
+		return nil, passwordError(err)
+	}
+	return &ChangeDatabasePasswordOutput{Body: change}, nil
+}
+
+func passwordError(err error) error {
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return notFound(err)
+	case errors.Is(err, svc.ErrDatabaseBusy), errors.Is(err, svc.ErrDatabaseNotRunning):
+		return huma.Error409Conflict(err.Error())
+	}
+	return huma.Error422UnprocessableEntity(err.Error())
 }
 
 type ResetDatabaseOutput struct {

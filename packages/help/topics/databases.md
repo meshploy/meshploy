@@ -21,6 +21,18 @@ There are three ways to reach a database:
 
 The **Explorer** runs queries against it from the console, and shows its tables. It is read-only until you turn that off, which takes **update** on the database; in production, writing then asks you to [confirm it's you](/concepts/users#confirm).
 
+## Changing its password {#password}
+
+**Change password** on a database's Overview gives it a new one: generated, or one you choose. Do it when the old one may have leaked, after a break-in, or when someone who knew it leaves.
+
+Meshploy changes it inside the database, then wherever the project uses it: the published variables, and the services, jobs, variable groups, config files and stacks the old password is written in, at the database's own level and the levels below it that use it. The database **restarts**, which closes every connection opened with the old password, an intruder's too, and the services that connect to it are redeployed. Expect a short interruption. A job uses the new password from its next run.
+
+Before you confirm, the dialog lists what is updated and what is **left to you**: a stack whose file is in Git, a password built into an image, something you may not edit, or an old password too common to replace safely, such as `postgres`. Anything outside the project, such as a tool on your laptop, needs the new password too.
+
+A Postgres, MySQL or MongoDB database must be running, because its password is kept with its data. It takes **update** on the database; in production it asks you to [confirm it's you](/concepts/users#confirm).
+
+A new password keeps an intruder out from now on. It does not undo what they read or changed, so check the data too, and change the other secrets they could have seen.
+
 ## Backups {#backups}
 
 A database is backed up on a schedule to a **storage integration** (S3 or compatible), kept for as many days as you choose. Any backup can be **restored**, over the database it came from. A ClickHouse restore replaces the whole database, and only once the backup has been proved to restore. Redis and Dragonfly are backed up as snapshots; restoring one replaces all their data and restarts them, so they are away for a few seconds while it loads. Dragonfly backups taken before Meshploy 0.27.1 hold no data and cannot be restored.
@@ -40,6 +52,7 @@ Databases are never promoted. A level either uses the database of the level abov
 ## Terms {#terms}
 
 - **Published variables** {#published -> connecting}: The connection details a database publishes as a variable group, for services to attach and refer to.
+- **Change password** {#change-password -> password}: Gives the database a new password, and gives it to everything in the project that connects with the old one.
 - **Mesh address** {#mesh -> connecting}: Where machines on your mesh reach the database, through a port published on the mesh.
 - **Storage integration** {#storage -> backups}: The S3-compatible bucket backups are written to.
 - **Restore check** {#restore-check -> restore-checks}: A backup restored into a scratch copy of its database and counted, which proves it brings the data back without touching the database.

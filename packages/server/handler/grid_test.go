@@ -114,6 +114,7 @@ func TestTheGrid(t *testing.T) {
 
 		{"delete a volume below production", "DELETE", func() string { return volume(staging) }, nil, all(yes)},
 		{"wipe a database below production", "POST", func() string { return service(staging, db.ServiceTypeDatabase) + "/reset" }, nil, all(yes)},
+		{"change a database's password below production", "POST", func() string { return service(staging, db.ServiceTypeDatabase) + "/database-password" }, func() map[string]any { return map[string]any{} }, all(yes)},
 		{"cut back a volume's backups below production", "DELETE", func() string { return volume(staging) + "/backup" }, nil, all(yes)},
 		{"write to a database below production", "POST", func() string { return service(staging, db.ServiceTypeDatabase) + "/db/query" }, func() map[string]any { return write }, notApps},
 		{"open a terminal below production", "POST", func() string { return "/api/v1/terminal/ticket" }, func() map[string]any { return map[string]any{"project_id": staging.ID} }, notApps},
@@ -123,6 +124,7 @@ func TestTheGrid(t *testing.T) {
 		{"wipe a database", "POST", func() string { return service(prod, db.ServiceTypeDatabase) + "/reset" }, nil, withRight},
 		{"destroy a stack with its volumes", "POST", func() string { return stack(prod) + "/destroy" }, func() map[string]any { return map[string]any{"delete_volumes": true, "delete_routes": false} }, withRight},
 		{"write to a database", "POST", func() string { return service(prod, db.ServiceTypeDatabase) + "/db/query" }, func() map[string]any { return write }, withRight},
+		{"change a database's password", "POST", func() string { return service(prod, db.ServiceTypeDatabase) + "/database-password" }, func() map[string]any { return map[string]any{} }, withRight},
 		{"stop a volume's backups", "DELETE", func() string { return volume(prod) + "/backup" }, nil, withRight},
 		{"keep a volume's backups for fewer days", "PUT", func() string { return volume(prod) + "/backup" }, volumeBackup(1, true), withRight},
 		{"pause a volume's backups", "PUT", func() string { return volume(prod) + "/backup" }, volumeBackup(30, false), withRight},
@@ -202,7 +204,7 @@ func TestTheGrid(t *testing.T) {
 				if problemTitle(t, resp) == ReauthRequiredTitle {
 					got = ask
 				}
-			} else if resp.StatusCode == http.StatusUnprocessableEntity && row.name != "wipe a database below production" && row.name != "write to a database below production" {
+			} else if resp.StatusCode == http.StatusUnprocessableEntity && row.name != "wipe a database below production" && row.name != "write to a database below production" && row.name != "change a database's password below production" {
 				t.Errorf("%s, as %s: 422, the test's own request is wrong", row.name, who)
 			}
 			if got != row.want[i] {
@@ -298,8 +300,9 @@ func TestSensitiveActionsTakeTheirRight(t *testing.T) {
 		at + "/stacks/" + stack.ID.String() + "/destroy":         {"delete_volumes": false, "delete_routes": false},
 	}
 	change := map[string]map[string]any{
-		service + "/db/query": {"query": "DROP TABLE t", "read_only": false},
-		service + "/backups":  {"storage_integration_id": storage.ID, "schedule": "0 2 * * *", "retention_days": 1},
+		service + "/db/query":          {"query": "DROP TABLE t", "read_only": false},
+		service + "/database-password": {},
+		service + "/backups":           {"storage_integration_id": storage.ID, "schedule": "0 2 * * *", "retention_days": 1},
 	}
 	check := func(with string, calls map[string]map[string]any, refused bool) {
 		t.Helper()

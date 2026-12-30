@@ -16,6 +16,7 @@ import {
   type ApiPodInfo,
 } from "@/lib/api"
 import { TermInfo } from "@/help/term"
+import { ChangePassword } from "@/components/services/change-password"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { useTabStore } from "@/store/tab-store"
@@ -295,6 +296,11 @@ function ServiceOverviewTab() {
                     </div>
                   )
                   : <CopyRow label="Password" value={dc.db_password} secret />}
+                {!dc.password_hidden && dc.db_password && orgId && (
+                  <div className="flex justify-end py-2 border-b border-border/30">
+                    <ChangePassword service={service} dc={dc} orgId={orgId} projectId={projectId} token={token} />
+                  </div>
+                )}
                 <CopyRow label="Slug" value={dc.slug} />
                 {internalConnStr && <CopyRow label="Internal" value={internalConnStr} mask={dc.db_password} />}
                 {publicConnStr && <CopyRow label="Public" value={publicConnStr} mask={dc.db_password} />}

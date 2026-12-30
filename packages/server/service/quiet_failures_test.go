@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
 	meshdb "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/service"
 	"github.com/stretchr/testify/assert"
@@ -17,7 +18,6 @@ import (
 // and staging's web, which uses production's because staging has none. Once
 // staging has its own, staging's web is no longer one of them.
 func TestADatabasesDependentsAreEveryLevelThatReadsIt(t *testing.T) {
-	ctx := context.Background()
 	svcs, gdb, prod, s1, _, web, pg := newChain(t)
 	published := meshdb.VariableGroup{ProjectID: prod, ServiceID: &pg.ID, Name: "pg", SystemManaged: true}
 	require.NoError(t, gdb.Create(&published).Error)
@@ -29,7 +29,7 @@ func TestADatabasesDependentsAreEveryLevelThatReadsIt(t *testing.T) {
 	require.NoError(t, gdb.Create(&job).Error)
 	require.NoError(t, gdb.Create(&meshdb.JobVariableGroup{JobID: job.ID, GroupID: published.ID}).Error)
 
-	deps, err := svcs.VariableGroups.Dependents(ctx, pg.ID)
+	deps, err := dependents(t, svcs, pg.ID)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []service.Dependent{
 		{Kind: "service", Name: "web", Level: "production"},
@@ -41,11 +41,11 @@ func TestADatabasesDependentsAreEveryLevelThatReadsIt(t *testing.T) {
 	pgS1 := meshdb.Service{ProjectID: s1, Name: "pg", Slug: "pg", Type: meshdb.ServiceTypeDatabase, LineageID: &pg.ID}
 	require.NoError(t, gdb.Create(&pgS1).Error)
 	require.NoError(t, gdb.Create(&meshdb.VariableGroup{ProjectID: s1, ServiceID: &pgS1.ID, Name: "pg-s1", SystemManaged: true}).Error)
-	deps, err = svcs.VariableGroups.Dependents(ctx, pg.ID)
+	deps, err = dependents(t, svcs, pg.ID)
 	require.NoError(t, err)
 	assert.NotContains(t, deps, service.Dependent{Kind: "service", Name: "web", Level: "staging1"})
 
-	deps, err = svcs.VariableGroups.Dependents(ctx, web.ID)
+	deps, err = dependents(t, svcs, web.ID)
 	require.NoError(t, err)
 	assert.Empty(t, deps, "web publishes nothing anyone reads")
 }
@@ -93,4 +93,16 @@ func TestAJobThatCannotReadItsVariablesDoesNotRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, meshdb.JobStatusFailed, run.Status)
 	assert.Contains(t, run.Log, "the flags variable group belongs to staging1")
+}
+
+// dependents lists them by name alone, once each is known to carry the ID of
+// what it names.
+func dependents(t *testing.T, svcs *service.Services, id uuid.UUID) ([]service.Dependent, error) {
+	t.Helper()
+	deps, err := svcs.VariableGroups.Dependents(t.Context(), id)
+	for i := range deps {
+		assert.NotEqual(t, uuid.Nil, deps[i].ID, deps[i].Name)
+		deps[i].ID = uuid.Nil
+	}
+	return deps, err
 }

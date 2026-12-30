@@ -139,6 +139,7 @@ On top of the role or right each takes, the actions with a lasting impact follow
 |---|---|---|---|---|
 | Erase or overwrite data: delete a database, a volume or a project, reset or restore a database, destroy a stack holding one or with `delete_volumes`, remove an orphan workload with `delete_data` (admin) | delete | below production | below production | in production |
 | Write to a database: `db/query` without `read_only` | update | below production | no | in production |
+| Change a database's password: `database-password` | update | below production | below production | in production |
 | Cut back the backups of a database or a volume: delete a config, lower its `retention_days`, pause one that has run, or add or move one that keeps for less long than another of the same database | update | below production | below production | in production |
 | Open a terminal in a service | update | below production | no | in production |
 | Add or remove a machine: its tokens, a phone, a cluster agent | admin | yes | no | never |
@@ -391,6 +392,8 @@ A project is its own production level; each level below it is a project of its o
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/pods` | ✓ | List running pods for a service; `runtime_class` is `gvisor` for a sandboxed pod |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/pods/metrics` | ✓ | Live CPU and memory usage per pod (requires metrics-server) |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/metrics/history` | ✓ | `?range=` as for a node: the service's stored CPU (millicores), memory, running pods and restarts, summed over its pods |
+| GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/database-password/uses` | ✓ | What a new password for the database would reach: `updated` (services that are redeployed, jobs) and `by_hand` (where the password is written and cannot be changed for you, with why). Takes **update** |
+| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/database-password` | ✓ | Change a database's password (`password`, or generated when left out) inside it and wherever the project writes the old one, restart it and redeploy what connects to it. Answers the deployment that follows it and what it reached, never the password. 409 while it is being deployed, or stopped when its engine keeps the password with the data. Takes **update**. In production, [asks to confirm](#actions-that-ask-to-confirm) |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/reset` | ✓ | Wipe and re-provision a database (destructive). Takes **delete**. In production, [asks to confirm](#actions-that-ask-to-confirm) |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/start` | ✓ | Start a service |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/stop` | ✓ | Stop a service |

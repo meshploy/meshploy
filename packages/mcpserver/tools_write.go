@@ -157,6 +157,15 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 	)
 
 	ms.AddTool(
+		mcp.NewTool("change_database_password",
+			mcp.WithDescription("Give a database a new generated password, and give it to the services, jobs, variables and stacks that connect with the old one. Restarts the database and redeploys those services, so expect a short interruption. The answer lists what was updated and what is left to change by hand; it never holds the password."),
+			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
+			mcp.WithString("service_id", mcp.Required(), mcp.Description("Database service ID or name")),
+		),
+		s.handleChangeDatabasePassword,
+	)
+
+	ms.AddTool(
 		mcp.NewTool("start_service",
 			mcp.WithDescription("Start a stopped service."),
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project ID")),
@@ -551,6 +560,19 @@ func (s *srv) handleDeployService(_ context.Context, req mcp.CallToolRequest) (*
 		return mcp.NewToolResultError(err.Error()), nil
 	}
 	return jsonResult(map[string]string{"deployment_id": d.ID, "status": d.Status})
+}
+
+func (s *srv) handleChangeDatabasePassword(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	projectID := mcp.ParseString(req, "project_id", "")
+	svc, err := s.c.GetServiceByName(s.orgID, projectID, mcp.ParseString(req, "service_id", ""))
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	change, err := s.c.ChangeDatabasePassword(s.orgID, projectID, svc.ID, "")
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	return jsonResult(change)
 }
 
 func (s *srv) handleStartService(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

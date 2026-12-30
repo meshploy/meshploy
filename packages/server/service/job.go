@@ -314,6 +314,19 @@ func (s *JobService) ReapplySchedules(ctx context.Context, projectID uuid.UUID) 
 	return nil
 }
 
+// ReapplySchedule brings one job's schedule in the cluster up to date with its
+// variables. A job without one reads them when it runs.
+func (s *JobService) ReapplySchedule(ctx context.Context, jobID uuid.UUID) error {
+	var job db.Job
+	if err := s.db.WithContext(ctx).First(&job, "id = ?", jobID).Error; err != nil {
+		return err
+	}
+	if s.k8s != nil && job.IsCron && job.Schedule != "" {
+		s.applyCronJob(ctx, &job)
+	}
+	return nil
+}
+
 // applyCronJob ensures the K8s CronJob matches the current job config.
 func (s *JobService) applyCronJob(ctx context.Context, job *db.Job) {
 	var project db.Project

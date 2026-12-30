@@ -70,6 +70,12 @@ type DeploymentService struct {
 	// pulls is each build job's image download under way (*pullWatch), by
 	// job name.
 	pulls sync.Map
+	// jobs rewrites a job's schedule in the cluster, whose variables are read
+	// when it is written. Assigned in service.New.
+	jobs *JobService
+	// execInDatabase stands in for running a script in a database's
+	// container, in tests. Nil runs it there.
+	execInDatabase func(ctx context.Context, namespace, container, script string) error
 }
 
 // ─── Read ─────────────────────────────────────────────────────────────────────

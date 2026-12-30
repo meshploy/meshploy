@@ -94,6 +94,10 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 		s.markDeployed(ctx, &svc, d.Image)
 		s.succeedDeployment(ctx, d.ID, svc.ID, logText, d.Image)
 
+	case d.Source == db.DeploySourcePassword:
+		d.Log += restartNote + "restarting the database again.\n"
+		s.followPasswordChange(ctx, d)
+
 	default:
 		// A database being provisioned, or a deployment that never got as
 		// far as a job: nothing in the cluster to follow.

@@ -65,7 +65,7 @@ var toolKinds = map[string]toolKind{
 	"update_stack": change, "update_variable_group": change, "update_config_file": change, "update_member_role": change,
 	"set_env_vars": change, "set_env_var": change, "set_build_env_vars": change, "set_secret": change, "set_variable": change, "set_sandbox": change,
 	"upsert_system_backup": change, "apply_stack": change, "apply_manifest": change, "sync_stack": change,
-	"generate_node_registration_token": change, "db_query": change,
+	"generate_node_registration_token": change, "db_query": change, "change_database_password": change,
 	"restore_backup": change, "restore_system_backup": change,
 	"revoke_permission": change, "remove_org_member": change, "unpublish_tcp_port": change,
 	"delete_project": change, "delete_service": change, "delete_job": change, "delete_volume": change,

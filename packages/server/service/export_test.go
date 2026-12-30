@@ -313,3 +313,9 @@ func UseProjectQuotaCheckersForTest(cs ...ProjectQuotaChecker) (restore func()) 
 	projectQuotaCheckers = cs
 	return func() { projectQuotaCheckers = prev }
 }
+
+// UseDatabaseShellForTest has scripts meant for a database's container run by
+// run instead.
+func UseDatabaseShellForTest(s *Services, run func(script string) error) {
+	s.Deployments.execInDatabase = func(_ context.Context, _, _, script string) error { return run(script) }
+}

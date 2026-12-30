@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -578,6 +579,81 @@ func printBuildConfig(bc *client.BuildConfig) {
 	w.Flush()
 }
 
+var servicePasswordCmd = &cobra.Command{
+	Use:   "password <name|id>",
+	Short: "Give a database a new password, and give it to what connects to it",
+	Long: `Give a database a new password.
+
+It is changed inside the database and in the services, jobs, variables and
+stacks of the project that connect with the old one. The database restarts and
+those services are redeployed. What is left to change by hand is listed.
+
+A password is generated unless --stdin reads one: 12 to 128 letters, digits
+and - _ . ~`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		c := apiClient()
+		pid := resolveProjectID(serviceProject)
+		svc, err := c.GetServiceByName(orgID(), pid, args[0])
+		if err != nil {
+			return err
+		}
+		uses, err := c.GetDatabasePasswordUses(orgID(), pid, svc.ID)
+		if err != nil {
+			return err
+		}
+		password := ""
+		if fromStdin, _ := cmd.Flags().GetBool("stdin"); fromStdin {
+			raw, err := io.ReadAll(io.LimitReader(os.Stdin, 4096))
+			if err != nil {
+				return err
+			}
+			if password = strings.TrimSpace(string(raw)); password == "" {
+				return fmt.Errorf("--stdin was given, but there is no password on stdin")
+			}
+		}
+		if yes, _ := cmd.Flags().GetBool("yes"); !yes {
+			if password != "" {
+				return fmt.Errorf("--stdin needs --yes: there is no one left to ask")
+			}
+			fmt.Printf("%q restarts with a new password.\n", svc.Name)
+			printPasswordUses(uses)
+			fmt.Print("Go on? [y/N] ")
+			var answer string
+			fmt.Scanln(&answer)
+			if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") {
+				return fmt.Errorf("cancelled")
+			}
+		}
+		change, err := c.ChangeDatabasePassword(orgID(), pid, svc.ID, password)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("✔  %q has a new password.\n", svc.Name)
+		if yes, _ := cmd.Flags().GetBool("yes"); yes {
+			printPasswordUses(&change.Uses)
+		}
+		if change.Deployment == nil {
+			fmt.Println("It is stopped, and uses it when it next starts.")
+			return nil
+		}
+		return followDeployment(c, pid, svc.ID, change.Deployment.ID)
+	},
+}
+
+func printPasswordUses(u *client.PasswordUses) {
+	for _, h := range u.Updated {
+		what := "gets it"
+		if h.Kind == "service" {
+			what = "gets it and is redeployed"
+		}
+		fmt.Printf("  %s %s (%s) %s\n", strings.ReplaceAll(h.Kind, "_", " "), h.Name, h.Level, what)
+	}
+	for _, h := range u.ByHand {
+		fmt.Printf("  ! %s %s (%s): %s\n", strings.ReplaceAll(h.Kind, "_", " "), h.Name, h.Level, h.Note)
+	}
+}
+
 func init() {
 	serviceCmd.PersistentFlags().StringVarP(&serviceProject, "project", "p", "", "Project or level, by ID or slug")
 
@@ -602,12 +678,14 @@ func init() {
 	serviceBuildEnvSetCmd.Flags().StringP("file", "f", "", "Replace the entire build .env block from a file")
 	serviceBuildEnvCmd.AddCommand(serviceBuildEnvGetCmd, serviceBuildEnvSetCmd)
 
+	servicePasswordCmd.Flags().BoolP("yes", "y", false, "Skip confirmation")
+	servicePasswordCmd.Flags().Bool("stdin", false, "Read the new password from stdin")
 	serviceDeployCmd.Flags().Bool("wait", false, "Follow the deployment to its end, and fail if it does")
 	serviceCmd.AddCommand(
 		serviceListCmd, serviceDeployCmd, serviceStartCmd, serviceStopCmd,
 		serviceLogsCmd, serviceDeleteCmd,
 		serviceDeploymentsCmd, serviceRollbackCmd, serviceCancelCmd, serviceRetryCmd,
-		serviceEnvCmd, serviceBuildConfigCmd, serviceBuildEnvCmd,
+		servicePasswordCmd, serviceEnvCmd, serviceBuildConfigCmd, serviceBuildEnvCmd,
 	)
 	rootCmd.AddCommand(serviceCmd)
 }

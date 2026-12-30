@@ -37,6 +37,7 @@ export function originTitle(o: DeploymentOrigin): string {
     case "rollback": return "Rolled back"
     case "image": return "Deployed from an image"
     case "redeploy": return o.source_branch ? `Redeployed, built from ${o.source_branch}` : "Redeployed"
+    case "password": return "Restarted with a new password"
     default: return ""
   }
 }

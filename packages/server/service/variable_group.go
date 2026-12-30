@@ -625,9 +625,10 @@ func flattenGroups(groups []db.VariableGroup) map[string]string {
 // Dependent is a service or job whose variables come, today, from the group
 // another service publishes: what stops working when that service goes.
 type Dependent struct {
-	Kind  string `json:"kind"` // "service" or "job"
-	Name  string `json:"name"`
-	Level string `json:"level"` // the environment level it is in; "production" for a project's own
+	ID    uuid.UUID `json:"-"`
+	Kind  string    `json:"kind"` // "service" or "job"
+	Name  string    `json:"name"`
+	Level string    `json:"level"` // the environment level it is in; "production" for a project's own
 }
 
 // Dependents lists who reads serviceID's published variables now, at any
@@ -690,7 +691,7 @@ func (s *VariableGroupService) Dependents(ctx context.Context, serviceID uuid.UU
 			return nil, err
 		}
 		if resolvesHere(c.ProjectID, groups) {
-			out = append(out, Dependent{Kind: "service", Name: c.Name, Level: levelName(c.ProjectID)})
+			out = append(out, Dependent{ID: c.ID, Kind: "service", Name: c.Name, Level: levelName(c.ProjectID)})
 		}
 	}
 	var jobs []db.Job
@@ -705,7 +706,7 @@ func (s *VariableGroupService) Dependents(ctx context.Context, serviceID uuid.UU
 			return nil, err
 		}
 		if resolvesHere(j.ProjectID, groups) {
-			out = append(out, Dependent{Kind: "job", Name: j.Name, Level: levelName(j.ProjectID)})
+			out = append(out, Dependent{ID: j.ID, Kind: "job", Name: j.Name, Level: levelName(j.ProjectID)})
 		}
 	}
 	return out, nil

@@ -60,7 +60,7 @@ export interface ApiDeployment {
   build_job_name: string
   log: string
   /** Where the image came from: built here, or moved here from another level. */
-  source?: "build" | "promotion" | "bring_down" | "rollback" | "image" | "redeploy" | ""
+  source?: "build" | "promotion" | "bring_down" | "rollback" | "image" | "redeploy" | "password" | ""
   source_branch?: string
   source_commit?: string
   source_commit_message?: string
@@ -143,6 +143,20 @@ export interface ApiDatabaseConfig {
   nodeport_mesh_only: boolean
   /** True when db_password was left out: the caller may see this database but not change it. */
   password_hidden?: boolean
+}
+
+/** Something that connects with a database's password, or a place it is written. */
+export interface ApiPasswordHolder {
+  kind: "service" | "job" | "variable_group" | "config_file" | "stack"
+  name: string
+  level: string
+  /** Why it is left to a person. */
+  note?: string
+}
+
+export interface ApiPasswordUses {
+  updated: ApiPasswordHolder[]
+  by_hand: ApiPasswordHolder[]
 }
 
 export interface ApiSchemaColumn {
@@ -421,6 +435,22 @@ export const services = {
     apiFetch<ApiDatabaseConfig>(
       `/api/v1/orgs/${orgId}/projects/${projectId}/services/${serviceId}/database-config`,
       { method: "PATCH", body: JSON.stringify(body) },
+      token
+    ),
+
+  /** What a new password for the database would reach. */
+  databasePasswordUses: (orgId: string, projectId: string, serviceId: string, token: string) =>
+    apiFetch<ApiPasswordUses>(
+      `/api/v1/orgs/${orgId}/projects/${projectId}/services/${serviceId}/database-password/uses`,
+      {},
+      token
+    ),
+
+  /** Changes a database's password; an empty one is generated. The answer never holds it. */
+  changeDatabasePassword: (orgId: string, projectId: string, serviceId: string, password: string, token: string) =>
+    apiFetch<{ deployment?: ApiDeployment; uses: ApiPasswordUses }>(
+      `/api/v1/orgs/${orgId}/projects/${projectId}/services/${serviceId}/database-password`,
+      { method: "POST", body: JSON.stringify(password ? { password } : {}) },
       token
     ),
 

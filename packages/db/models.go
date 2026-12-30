@@ -1976,6 +1976,8 @@ const (
 	// DeploySourceRedeploy runs the image a service already runs again, for
 	// changed variables, without building.
 	DeploySourceRedeploy = "redeploy"
+	// DeploySourcePassword restarts a database whose password was changed.
+	DeploySourcePassword = "password"
 )
 
 // ---------------------------------------------------------------------------
