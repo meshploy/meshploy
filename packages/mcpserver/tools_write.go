@@ -13,6 +13,7 @@ import (
 
 // What the API asks a person to confirm, said before the call is made.
 const (
+	personOnly           = " Refused to an agent and to an app connected through OAuth: a person does it, in the console or the CLI."
 	confirms             = " Refused until the person has confirmed it's them (meshploy auth confirm), and always for an agent."
 	confirmsInProduction = " In production, refused until the person has confirmed it's them (meshploy auth confirm), and always for an agent."
 )
@@ -528,7 +529,7 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 
 	ms.AddTool(
 		mcp.NewTool("delete_node",
-			mcp.WithDescription("DESTRUCTIVE — remove a node from Headscale, K3s, and the database. Confirm with the user before calling."),
+			mcp.WithDescription("DESTRUCTIVE — remove a node from Headscale, K3s, and the database. Confirm with the user before calling. Refused to an app connected through OAuth."),
 			mcp.WithString("node_id", mcp.Required(), mcp.Description("Node ID or name")),
 		),
 		s.handleDeleteNode,

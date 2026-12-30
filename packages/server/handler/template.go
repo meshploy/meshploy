@@ -162,7 +162,7 @@ func (h *Handler) ServeTemplateIcon(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeployTemplate(ctx context.Context, input *DeployTemplateInput) (*GetStackOutput, error) {
-	userID, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	userID, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}

@@ -664,7 +664,7 @@ The environment takes the place of the file. `MESHPLOY_TOKEN` alone replaces the
 | `MESHPLOY_TOKEN` | An agent's key (`magt-`) or a CLI token (`mcli-`). Set, it is used even empty, so a missing secret fails rather than act as the saved login. A node's registration token (`mreg-`, `mprov-`), which its install keeps under the same name, is ignored |
 | `MESHPLOY_ORG` | The organisation to act on, by id or slug. Needed only with a `MESHPLOY_TOKEN` that belongs to several: the CLI then lists them and stops rather than pick one. An agent belongs to one |
 
-An agent is a service account, no AI needed: make one on the console's **Connectors** page, under **Keys**, and grant it **view** and **deploy** on the project, which covers all its levels, production included.
+An agent is a service account, no AI needed: make one on the console's **Connectors** page, under **Keys**, and grant it **view** and **deploy** on the project, which covers all its levels, production included, or on one level alone, production or another, or on the service alone from its **Access** tab. It cannot confirm it's you, so it is refused the actions that ask to. A CLI token (`mcli-`) is refused them too, until someone runs `meshploy auth confirm` with it.
 
 ```yaml
 # .github/workflows/deploy.yml

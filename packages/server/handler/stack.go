@@ -336,7 +336,7 @@ func (h *Handler) ListStacks(ctx context.Context, input *StackProjectPathInput) 
 }
 
 func (h *Handler) CreateStack(ctx context.Context, input *CreateStackInput) (*GetStackOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}
@@ -368,7 +368,7 @@ func (h *Handler) CreateStack(ctx context.Context, input *CreateStackInput) (*Ge
 }
 
 func (h *Handler) AddMeshployConfig(ctx context.Context, input *MeshployConfigInput) (*MeshployConfigOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView); err != nil {
 		return nil, err
 	}
 	spec, err := service.FillMeshployDefaults(input.Body.Spec)
@@ -525,7 +525,7 @@ type ApplyManifestInput struct {
 }
 
 func (h *Handler) ApplyManifest(ctx context.Context, input *ApplyManifestInput) (*ApplyResultOutput, error) {
-	userID, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	userID, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}
@@ -554,7 +554,7 @@ func (h *Handler) ApplyManifest(ctx context.Context, input *ApplyManifestInput) 
 }
 
 func (h *Handler) DestroyStack(ctx context.Context, input *DestroyStackInput) (*DestroyResultOutput, error) {
-	_, _, stackID, projectID, err := h.checkAccess(ctx, input.OrgID, input.StackID, db.ResourceStack, db.ActionDeploy, input.ProjectID)
+	_, _, stackID, projectID, err := h.checkAccess(ctx, input.OrgID, input.StackID, db.ResourceStack, db.ActionDelete, input.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -565,7 +565,7 @@ func (h *Handler) DestroyStack(ctx context.Context, input *DestroyStackInput) (*
 	// Its databases go with it, which DeleteWorkload asks to confirm too.
 	hasDatabase := slices.ContainsFunc(services, func(s db.Service) bool { return s.Type == db.ServiceTypeDatabase })
 	if input.Body.DeleteVolumes || hasDatabase {
-		if err := h.requireReauthInProduction(ctx, *projectID); err != nil {
+		if err := h.allow(ctx, eraseData, *projectID); err != nil {
 			return nil, err
 		}
 	}

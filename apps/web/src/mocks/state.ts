@@ -491,6 +491,11 @@ export const db: Record<string, DemoRecord[]> = {
   }),
   permissions: [
     record({ user_id: seed.DEMO_MEMBER_ID, resource_type: "service", resource_id: seed.DEMO_SVC_DB, action: "view" }),
+    // The deployment assistant sees the project, deploys its api alone and
+    // sees staging: its page shows a project, a service in it and a level.
+    record({ user_id: "00000000-0000-0000-0000-000000000044", resource_type: "project", resource_id: seed.DEMO_PROJECT_ID, action: "view" }),
+    record({ user_id: "00000000-0000-0000-0000-000000000044", resource_type: "service", resource_id: seed.DEMO_SVC_API, action: "deploy" }),
+    record({ user_id: "00000000-0000-0000-0000-000000000044", resource_type: "project", resource_id: stagingLevelId, action: "view" }),
   ],
 }
 export const org = { ...seed.demoOrg }

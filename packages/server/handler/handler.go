@@ -24,6 +24,7 @@ func (h *Handler) Register(api huma.API) {
 	h.registerHealthRoute(api)
 	h.registerAuthRoutes(api)
 	h.registerReauthRoutes(api)
+	h.registerGridRoutes(api)
 	h.registerOrgRoutes(api)
 	h.registerProjectRoutes(api)
 	h.registerEnvironmentRoutes(api)

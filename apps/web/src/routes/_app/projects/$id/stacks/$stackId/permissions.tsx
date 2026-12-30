@@ -1,3 +1,4 @@
+import { ConfigSaveBar } from "@/components/layout/config-save-bar"
 import { ResourceIntro } from "@/components/layout/resource-workbench"
 import { createFileRoute, useParams } from "@tanstack/react-router"
 import { useAuthStore } from "@/store/auth-store"
@@ -18,7 +19,7 @@ function StackPermissionsTab() {
   const orgId = useOrgStore((s) => s.currentOrg?.id)!
 
   return (
-    <div className="console-page space-y-6">
+    <ConfigSaveBar key={stackId}><div className="console-page space-y-6">
       <ResourceIntro title="Access" description="Override project-level access for specific members on this stack" />
       <ResourcePermissionsSection
         orgId={orgId}
@@ -27,6 +28,6 @@ function StackPermissionsTab() {
         resourceId={stackId}
         token={token}
       />
-    </div>
+    </div></ConfigSaveBar>
   )
 }

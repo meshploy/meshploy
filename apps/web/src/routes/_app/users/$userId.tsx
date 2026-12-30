@@ -15,7 +15,8 @@ import { MemberRole, RoleBadge } from "@/components/users/member-role"
 import { MemberTwoFactor } from "@/components/users/member-two-factor"
 import { RemoveMember } from "@/components/users/remove-member"
 import type { OrgRole } from "@/types"
-import { PrincipalPermissions } from "@/components/permissions/principal-permissions"
+import { MemberAccess } from "@/components/agents/agent-access"
+import { ConfigSaveBar } from "@/components/layout/config-save-bar"
 import { MemberSessions } from "@/components/auth/connected-sessions"
 import { EeMemberPanel } from "@/ee"
 import { nodeLabel } from "@/lib/api/nodes"
@@ -50,7 +51,7 @@ function UserDetailPage() {
   }
 
   return (
-    <div className="console-page space-y-6">
+    <ConfigSaveBar key={userId}><div className="console-page space-y-6">
       {/* Header */}
       <div className="space-y-4">
         <Link
@@ -65,8 +66,8 @@ function UserDetailPage() {
       </div>
 
       <ResourceIntro title="Workspace access" description={member && member.role !== "member" ? "What this member can do, and the machines that act as them." : "Review the resources this member can access and manage explicit permissions."} />
-      <div className="resource-overview-columns"><div className="min-w-0 space-y-6">{member && member.role !== "member" ? <OrganizationWide member={member} /> : <PrincipalPermissions orgId={orgId} principalId={userId} token={token} />}{member && <ResourcePanel title="Connected sessions" description="Where this member is signed in: the console, the CLI, and AI assistants they connected."><MemberSessions orgId={orgId} userId={userId} token={token} /></ResourcePanel>}</div><aside className="space-y-6"><ResourcePanel title="Member details"><ResourceFact label="Name">{member?.user_name || "Loading…"}</ResourceFact><ResourceFact label="Email">{member?.user_email || "-"}</ResourceFact>{member && <ResourceFact label="Role"><MemberRole member={member} orgId={orgId} token={token} /></ResourceFact>}{member && <ResourceFact label="Two-factor"><MemberTwoFactor member={member} orgId={orgId} token={token} /></ResourceFact>}{member?.role === "member" && <p className="mt-5 text-sm text-muted-foreground leading-relaxed">These grants are the same ones on the <Link to="/access" className="text-primary hover:underline">Access page</Link>, where each also shows what it opens on the mesh.</p>}</ResourcePanel>{member && <OnTheMesh orgId={orgId} member={member} token={token} />}{member && <RemoveMember member={member} orgId={orgId} token={token} />}{member && EeMemberPanel && <EeMemberPanel orgId={orgId} userId={userId} />}</aside></div>
-    </div>
+      <div className="resource-overview-columns"><div className="min-w-0 space-y-6">{member && member.role !== "member" ? <OrganizationWide member={member} /> : <MemberAccess orgId={orgId} userId={userId} token={token} />}{member && <ResourcePanel title="Connected sessions" description="Where this member is signed in: the console, the CLI, and AI assistants they connected."><MemberSessions orgId={orgId} userId={userId} token={token} /></ResourcePanel>}</div><aside className="space-y-6"><ResourcePanel title="Member details"><ResourceFact label="Name">{member?.user_name || "Loading…"}</ResourceFact><ResourceFact label="Email">{member?.user_email || "-"}</ResourceFact>{member && <ResourceFact label="Role"><MemberRole member={member} orgId={orgId} token={token} /></ResourceFact>}{member && <ResourceFact label="Two-factor"><MemberTwoFactor member={member} orgId={orgId} token={token} /></ResourceFact>}{member?.role === "member" && <p className="mt-5 text-sm text-muted-foreground leading-relaxed">These grants are the same ones on the <Link to="/access" className="text-primary hover:underline">Access page</Link>, where each also shows what it opens on the mesh.</p>}</ResourcePanel>{member && <OnTheMesh orgId={orgId} member={member} token={token} />}{member && <RemoveMember member={member} orgId={orgId} token={token} />}{member && EeMemberPanel && <EeMemberPanel orgId={orgId} userId={userId} />}</aside></div>
+    </div></ConfigSaveBar>
   )
 }
 

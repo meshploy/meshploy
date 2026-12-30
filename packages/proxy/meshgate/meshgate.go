@@ -234,6 +234,9 @@ func (s *Snapshot) mayUse(key memberKey, t Target) bool {
 	svc, isService := s.services[t.ServiceID]
 	if !isService {
 		// A node or address target belongs to its project alone.
+		if granted[grantKey{db.ResourceProduction, t.ProjectID}] {
+			return true
+		}
 		for _, p := range projects {
 			if granted[grantKey{db.ResourceProject, p}] {
 				return true
@@ -247,6 +250,7 @@ func (s *Snapshot) mayUse(key memberKey, t Target) bool {
 	if svc.stack != nil {
 		keys = append(keys, grantKey{db.ResourceStack, *svc.stack})
 	}
+	keys = append(keys, grantKey{db.ResourceProduction, t.ProjectID})
 	for _, p := range projects {
 		keys = append(keys, grantKey{db.ResourceProject, p})
 	}
@@ -378,7 +382,7 @@ func Load(database *gorm.DB) (*Snapshot, error) {
 
 	var perms []db.ResourcePermission
 	if err := database.Where("resource_type IN ?", []db.ResourceType{db.ResourceService, db.ResourceStack,
-		db.ResourceProject, db.ResourceRoute}).Find(&perms).Error; err != nil {
+		db.ResourceProject, db.ResourceProduction, db.ResourceRoute}).Find(&perms).Error; err != nil {
 		return nil, err
 	}
 	for _, p := range perms {

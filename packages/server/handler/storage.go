@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 	db "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/service"
 )
@@ -100,7 +101,7 @@ func (h *Handler) registerStorageRoutes(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		if err := h.requireReauth(ctx); err != nil {
+		if err := h.allow(ctx, cutSystemBackups, uuid.Nil); err != nil {
 			return nil, err
 		}
 		return nil, h.svc.Storage.Delete(ctx, id, orgID)

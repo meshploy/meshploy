@@ -1,7 +1,9 @@
 package k8s
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -64,4 +66,24 @@ func TestDatabaseClaimFollowsThePinnedNode(t *testing.T) {
 			t.Fatalf("a bound claim was changed: volume %q node %q", c.Spec.VolumeName, c.Annotations[SelectedNodeAnnotation])
 		}
 	})
+}
+
+// A reset deletes the claim and makes the database again at once, while the old
+// pod still holds the claim: the new database must get a claim of its own.
+func TestDatabaseWaitsForItsDeletedClaim(t *testing.T) {
+	now := metav1.Now()
+	client := fake.NewSimpleClientset(&corev1.PersistentVolumeClaim{
+		ObjectMeta: metav1.ObjectMeta{Name: "db-data", Namespace: "shop", DeletionTimestamp: &now, Finalizers: []string{"kubernetes.io/pvc-protection"}},
+	})
+	claims := client.CoreV1().PersistentVolumeClaims("shop")
+	time.AfterFunc(200*time.Millisecond, func() {
+		_ = claims.Delete(context.Background(), "db-data", metav1.DeleteOptions{})
+	})
+	if err := ApplyDatabaseDeployment(t.Context(), client, DatabaseWorkloadParams{Name: "db", Namespace: "shop", Image: "postgres:17", Port: 5432, StorageGB: 1, DataPath: "/data"}); err != nil {
+		t.Fatal(err)
+	}
+	claim, err := claims.Get(t.Context(), "db-data", metav1.GetOptions{})
+	if err != nil || claim.DeletionTimestamp != nil {
+		t.Fatalf("claim = %+v, %v; want a new one", claim, err)
+	}
 }

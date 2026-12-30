@@ -197,6 +197,8 @@ type MCPPermission struct {
 	ResourceID   string `json:"resource_id"`
 	Action       string `json:"action"`
 	ResourceName string `json:"resource_name,omitempty"`
+	// Via is where the grant comes from when it is not a direct one: it is changed there.
+	Via *client.GrantVia `json:"via,omitempty"`
 }
 
 type MCPPermissionsWithUser struct {
@@ -204,6 +206,8 @@ type MCPPermissionsWithUser struct {
 	UserName  string `json:"user_name"`
 	UserEmail string `json:"user_email"`
 	Action    string `json:"action"`
+	// Via is where the grant comes from when it is not a direct one: it is changed there.
+	Via *client.GrantVia `json:"via,omitempty"`
 }
 
 type MCPBackupConfig struct {

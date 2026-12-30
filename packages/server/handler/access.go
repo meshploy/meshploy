@@ -8,7 +8,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
-	"github.com/meshploy/packages/server/middleware"
 	"github.com/meshploy/packages/server/service"
 )
 
@@ -27,7 +26,7 @@ func (r projectReader) limited() bool { return r.inner != nil }
 // other caller is refused as checkAccess refuses them, with the ids still
 // filled in: ListEnvironments reads them after a refusal.
 func (h *Handler) readProject(ctx context.Context, orgIDStr, projectIDStr string) (projectReader, error) {
-	userID, orgID, projectID, _, err := h.checkAccess(ctx, orgIDStr, projectIDStr, db.ResourceProject, db.ActionView, "")
+	userID, orgID, projectID, _, err := h.checkInside(ctx, orgIDStr, projectIDStr, db.ActionView)
 	r := projectReader{userID: userID, orgID: orgID, projectID: projectID}
 	if err == nil {
 		return r, nil
@@ -84,13 +83,20 @@ func (h *Handler) checkAccess(
 		}
 		parentID = &pid
 		projectCheckID = parentID
-	} else if rt == db.ResourceProject {
+	} else if rt == db.ResourceProject || rt == db.ResourceProduction {
 		projectCheckID = &resourceID
 	}
 	if accessErr := h.svc.Permissions.CheckAccess(ctx, orgID, userID, resourceID, rt, action, projectCheckID); accessErr != nil {
 		err = refusal(accessErr, huma.Error403Forbidden, "access denied")
 	}
 	return
+}
+
+// checkInside is checkAccess for what is in one level: its services, volumes
+// or variable groups. A grant on production alone opens it there, where
+// ResourceProject asks for the project itself, all its levels included.
+func (h *Handler) checkInside(ctx context.Context, orgIDStr, projectIDStr string, action db.ResourceAction) (userID, orgID, projectID uuid.UUID, parentID *uuid.UUID, err error) {
+	return h.checkAccess(ctx, orgIDStr, projectIDStr, db.ResourceProduction, action, "")
 }
 
 // checkOrgAdminAccess authenticates the caller and enforces admin/owner role
@@ -144,33 +150,6 @@ func (h *Handler) checkOrgMemberAccess(
 		err = huma.Error403Forbidden("not a member of this organization")
 	}
 	return
-}
-
-// requirePerson refuses an agent what gives lasting power, an admin or an
-// agent's rights: a key in the wrong hands must not make an admin, or an agent
-// with rights, that outlives it. Nor does a person's assistant through MCP: a
-// prompt it reads is not the person asking. what finishes the refusal.
-func (h *Handler) requirePerson(ctx context.Context, what string) error {
-	callerID, err := requireUser(ctx)
-	if err != nil {
-		return err
-	}
-	if middleware.CredentialFromContext(ctx) == middleware.CredentialOAuth {
-		return huma.Error403Forbidden("only a person, not an assistant through MCP, may " + what)
-	}
-	if agent, err := h.isAgent(ctx, callerID); err != nil || !agent {
-		return err
-	}
-	return huma.Error403Forbidden("only a person may " + what)
-}
-
-// requirePersonFor is requirePerson when the call gives power: when it makes
-// someone admin, or when what it acts on is an agent.
-func (h *Handler) requirePersonFor(ctx context.Context, gives bool, what string) error {
-	if !gives {
-		return nil
-	}
-	return h.requirePerson(ctx, what)
 }
 
 // isAgent reports whether id is an agent. One whose organization cannot be

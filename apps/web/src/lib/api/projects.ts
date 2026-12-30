@@ -33,6 +33,8 @@ export interface ApiProject {
   limited?: boolean
   /** On a single project's read: what you may do to the project itself, as the server checks it. */
   can?: ("view" | "deploy" | "create" | "update" | "delete")[] | null
+  /** What you may do to what is in this level: more than can, when given production alone. */
+  can_inside?: ("view" | "deploy" | "create" | "update" | "delete")[] | null
   /** Each count broken down, on a single project's read: services by status, routes by kind, and so on. */
   stats?: Record<string, Record<string, number>>
   /** On the list: the project's levels below production, highest first. */

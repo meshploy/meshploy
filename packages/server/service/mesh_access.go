@@ -257,16 +257,18 @@ func (s *MeshAccessService) grantedServices(ctx context.Context, orgID, userID u
 	q := s.db.WithContext(ctx)
 	var perms []db.ResourcePermission
 	if err := q.Where("organization_id = ? AND user_id = ? AND resource_type IN ?", orgID, userID,
-		[]db.ResourceType{db.ResourceService, db.ResourceProject, db.ResourceStack}).Find(&perms).Error; err != nil {
+		[]db.ResourceType{db.ResourceService, db.ResourceProject, db.ResourceProduction, db.ResourceStack}).Find(&perms).Error; err != nil {
 		return nil, err
 	}
-	var serviceIDs, projectIDs, stackIDs []uuid.UUID
+	var serviceIDs, projectIDs, stackIDs, productionIDs []uuid.UUID
 	for _, p := range perms {
 		switch p.ResourceType {
 		case db.ResourceService:
 			serviceIDs = append(serviceIDs, p.ResourceID)
 		case db.ResourceProject:
 			projectIDs = append(projectIDs, p.ResourceID)
+		case db.ResourceProduction:
+			productionIDs = append(productionIDs, p.ResourceID)
 		case db.ResourceStack:
 			stackIDs = append(stackIDs, p.ResourceID)
 		}
@@ -277,6 +279,7 @@ func (s *MeshAccessService) grantedServices(ctx context.Context, orgID, userID u
 		q.Model(&db.Project{}).Where("parent_project_id IN ?", projectIDs).Pluck("id", &levels)
 		projectIDs = append(projectIDs, levels...)
 	}
+	projectIDs = append(projectIDs, productionIDs...) // and no level of theirs
 	var services []db.Service
 	sq := q.Preload("Project").Where("id IN ?", append(serviceIDs, uuid.Nil))
 	if len(projectIDs) > 0 {

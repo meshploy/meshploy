@@ -6,6 +6,13 @@ type Permission struct {
 	ResourceID   string `json:"resource_id"`
 	Action       string `json:"action"`
 	ResourceName string `json:"resource_name,omitempty"`
+	// Via is where a grant this list does not change comes from.
+	Via *GrantVia `json:"via,omitempty"`
+}
+
+type GrantVia struct {
+	Label string `json:"label"`
+	Name  string `json:"name"`
 }
 
 type PermissionsWithUser struct {
@@ -13,6 +20,8 @@ type PermissionsWithUser struct {
 	UserName  string `json:"user_name"`
 	UserEmail string `json:"user_email"`
 	Action    string `json:"action"`
+	// Via is where a grant this list does not change comes from.
+	Via *GrantVia `json:"via,omitempty"`
 }
 
 type GrantPermissionBody struct {
@@ -30,21 +39,11 @@ func (c *Client) ListMemberPermissions(orgID, userID string) ([]Permission, erro
 }
 
 func (c *Client) GrantPermission(orgID, userID string, body GrantPermissionBody) error {
-	resp, err := c.do("POST", "/api/v1/orgs/"+orgID+"/members/"+userID+"/permissions", body)
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
+	return noContent(c.do("POST", "/api/v1/orgs/"+orgID+"/members/"+userID+"/permissions", body))
 }
 
 func (c *Client) RevokePermission(orgID, userID string, body GrantPermissionBody) error {
-	resp, err := c.do("DELETE", "/api/v1/orgs/"+orgID+"/members/"+userID+"/permissions", body)
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
+	return noContent(c.do("DELETE", "/api/v1/orgs/"+orgID+"/members/"+userID+"/permissions", body))
 }
 
 // resourceTypePath maps the resource type name to its URL segment.

@@ -54,6 +54,7 @@ import { Route as AppIntegrationsTabsRegistriesRouteImport } from './routes/_app
 import { Route as AppIntegrationsTabsRunnersRouteImport } from './routes/_app/integrations/_tabs/runners'
 import { Route as AppIntegrationsTabsStorageRouteImport } from './routes/_app/integrations/_tabs/storage'
 import { Route as AppProjectsIdIndexRouteImport } from './routes/_app/projects/$id/index'
+import { Route as AppProjectsIdAccessRouteImport } from './routes/_app/projects/$id/access'
 import { Route as AppProjectsIdDatabasesRouteImport } from './routes/_app/projects/$id/databases'
 import { Route as AppProjectsIdMapRouteImport } from './routes/_app/projects/$id/map'
 import { Route as AppProjectsIdNewRouteImport } from './routes/_app/projects/$id/new'
@@ -324,6 +325,11 @@ const AppIntegrationsTabsStorageRoute =
 const AppProjectsIdIndexRoute = AppProjectsIdIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppProjectsIdRouteRoute,
+} as any)
+const AppProjectsIdAccessRoute = AppProjectsIdAccessRouteImport.update({
+  id: '/access',
+  path: '/access',
   getParentRoute: () => AppProjectsIdRouteRoute,
 } as any)
 const AppProjectsIdDatabasesRoute = AppProjectsIdDatabasesRouteImport.update({
@@ -621,6 +627,7 @@ export interface FileRoutesByFullPath {
   '/integrations/registries': typeof AppIntegrationsTabsRegistriesRoute
   '/integrations/runners': typeof AppIntegrationsTabsRunnersRoute
   '/integrations/storage': typeof AppIntegrationsTabsStorageRoute
+  '/projects/$id/access': typeof AppProjectsIdAccessRoute
   '/projects/$id/databases': typeof AppProjectsIdDatabasesRoute
   '/projects/$id/map': typeof AppProjectsIdMapRoute
   '/projects/$id/new': typeof AppProjectsIdNewRoute
@@ -707,6 +714,7 @@ export interface FileRoutesByTo {
   '/integrations/registries': typeof AppIntegrationsTabsRegistriesRoute
   '/integrations/runners': typeof AppIntegrationsTabsRunnersRoute
   '/integrations/storage': typeof AppIntegrationsTabsStorageRoute
+  '/projects/$id/access': typeof AppProjectsIdAccessRoute
   '/projects/$id/databases': typeof AppProjectsIdDatabasesRoute
   '/projects/$id/map': typeof AppProjectsIdMapRoute
   '/projects/$id/new': typeof AppProjectsIdNewRoute
@@ -794,6 +802,7 @@ export interface FileRoutesById {
   '/_app/integrations/_tabs/registries': typeof AppIntegrationsTabsRegistriesRoute
   '/_app/integrations/_tabs/runners': typeof AppIntegrationsTabsRunnersRoute
   '/_app/integrations/_tabs/storage': typeof AppIntegrationsTabsStorageRoute
+  '/_app/projects/$id/access': typeof AppProjectsIdAccessRoute
   '/_app/projects/$id/databases': typeof AppProjectsIdDatabasesRoute
   '/_app/projects/$id/map': typeof AppProjectsIdMapRoute
   '/_app/projects/$id/new': typeof AppProjectsIdNewRoute
@@ -884,6 +893,7 @@ export interface FileRouteTypes {
     | '/integrations/registries'
     | '/integrations/runners'
     | '/integrations/storage'
+    | '/projects/$id/access'
     | '/projects/$id/databases'
     | '/projects/$id/map'
     | '/projects/$id/new'
@@ -970,6 +980,7 @@ export interface FileRouteTypes {
     | '/integrations/registries'
     | '/integrations/runners'
     | '/integrations/storage'
+    | '/projects/$id/access'
     | '/projects/$id/databases'
     | '/projects/$id/map'
     | '/projects/$id/new'
@@ -1056,6 +1067,7 @@ export interface FileRouteTypes {
     | '/_app/integrations/_tabs/registries'
     | '/_app/integrations/_tabs/runners'
     | '/_app/integrations/_tabs/storage'
+    | '/_app/projects/$id/access'
     | '/_app/projects/$id/databases'
     | '/_app/projects/$id/map'
     | '/_app/projects/$id/new'
@@ -1423,6 +1435,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/projects/$id/'
       preLoaderRoute: typeof AppProjectsIdIndexRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/access': {
+      id: '/_app/projects/$id/access'
+      path: '/access'
+      fullPath: '/projects/$id/access'
+      preLoaderRoute: typeof AppProjectsIdAccessRouteImport
       parentRoute: typeof AppProjectsIdRouteRoute
     }
     '/_app/projects/$id/databases': {
@@ -1842,6 +1861,7 @@ const AppProjectsIdStacksStackIdRouteRouteWithChildren =
   )
 
 interface AppProjectsIdRouteRouteChildren {
+  AppProjectsIdAccessRoute: typeof AppProjectsIdAccessRoute
   AppProjectsIdDatabasesRoute: typeof AppProjectsIdDatabasesRoute
   AppProjectsIdMapRoute: typeof AppProjectsIdMapRoute
   AppProjectsIdNewRoute: typeof AppProjectsIdNewRoute
@@ -1864,6 +1884,7 @@ interface AppProjectsIdRouteRouteChildren {
 }
 
 const AppProjectsIdRouteRouteChildren: AppProjectsIdRouteRouteChildren = {
+  AppProjectsIdAccessRoute: AppProjectsIdAccessRoute,
   AppProjectsIdDatabasesRoute: AppProjectsIdDatabasesRoute,
   AppProjectsIdMapRoute: AppProjectsIdMapRoute,
   AppProjectsIdNewRoute: AppProjectsIdNewRoute,

@@ -236,12 +236,14 @@ func (s *MeshAccessService) opens(ctx context.Context, t db.ResourceType, id uui
 		q.Preload("Project").Where("id = ?", id).Find(&services)
 	case db.ResourceStack:
 		q.Preload("Project").Where("stack_id = ?", id).Order("name").Find(&services)
-	case db.ResourceProject:
-		// A grant on a project covers its levels.
+	case db.ResourceProject, db.ResourceProduction:
 		projects = []uuid.UUID{id}
-		var levels []uuid.UUID
-		q.Model(&db.Project{}).Where("parent_project_id = ?", id).Pluck("id", &levels)
-		projects = append(projects, levels...)
+		if t == db.ResourceProject {
+			// A grant on a project covers its levels.
+			var levels []uuid.UUID
+			q.Model(&db.Project{}).Where("parent_project_id = ?", id).Pluck("id", &levels)
+			projects = append(projects, levels...)
+		}
 		q.Preload("Project").Where("project_id IN ?", projects).Order("name").Find(&services)
 	case db.ResourceRoute:
 		var r db.Route
@@ -300,12 +302,15 @@ func (s *MeshAccessService) resourceEnd(ctx context.Context, t db.ResourceType, 
 			return end, false
 		}
 		end.Name, end.ProjectID, end.Database = svc.Name+" in "+svc.Project.Name, svc.ProjectID.String(), svc.Type == db.ServiceTypeDatabase
-	case db.ResourceProject:
+	case db.ResourceProject, db.ResourceProduction:
 		var p db.Project
 		if q.First(&p, "id = ?", id).Error != nil {
 			return end, false
 		}
 		end.Name, end.ProjectID = p.Name, p.ID.String()
+		if t == db.ResourceProduction {
+			end.Name = "production of " + p.Name
+		}
 	case db.ResourceStack:
 		var st db.Stack
 		if q.First(&st, "id = ?", id).Error != nil {
@@ -533,7 +538,7 @@ func (s *MeshAccessService) RouteOpeners(ctx context.Context, orgID, routeID uui
 		}
 		choices, _ := s.choices(ctx, orgID, m.UserID)
 		projectKeys := func(p db.Project) []reachKey {
-			keys := []reachKey{{db.ResourceProject, p.ID}}
+			keys := []reachKey{{db.ResourceProject, p.ID}, {db.ResourceProduction, p.ID}}
 			if p.ParentProjectID != nil {
 				keys = append(keys, reachKey{db.ResourceProject, *p.ParentProjectID})
 			}

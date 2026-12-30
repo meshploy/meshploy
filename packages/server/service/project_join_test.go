@@ -88,10 +88,10 @@ func TestAComputerJoinsTheProjectItsTokenWasMintedFor(t *testing.T) {
 	assert.True(t, stored.NeedsReview)
 }
 
-// The machine asks for its role; a project's token decides it. A cluster role
-// is refused before the token is spent, so the same token still joins the
-// computer properly afterwards.
-func TestAProjectTokenNeverPutsAMachineInTheCluster(t *testing.T) {
+// The machine asks for its role; a project's token, or one minted for the
+// network only, decides it. A cluster role is refused before the token is
+// spent, so the same token still joins the computer properly afterwards.
+func TestANetworkOnlyTokenNeverPutsAMachineInTheCluster(t *testing.T) {
 	ctx := context.Background()
 	db := newTestDB(t)
 	svcs := newServices(db)
@@ -102,9 +102,13 @@ func TestAProjectTokenNeverPutsAMachineInTheCluster(t *testing.T) {
 
 	tok, _, err := svcs.Nodes.CreateProjectJoinToken(ctx, space.ID, noor.ID, "laptop", nil)
 	require.NoError(t, err)
+	orgTok, _, err := svcs.Nodes.CreateProvisioningTokenBy(ctx, orgID, &noor.ID, "desk", nil, meshdb.MeshRoleMesh)
+	require.NoError(t, err)
 
 	for _, role := range []meshdb.MeshRole{meshdb.MeshRoleWorkloadBuilder, meshdb.MeshRoleWorkload, meshdb.MeshRoleBuilder} {
 		_, _, err := svcs.Nodes.RegisterWithProvisioningToken(ctx, tok, "noor-pc", "100.64.0.41", role, "")
+		require.ErrorIs(t, err, service.ErrProjectJoinMeshOnly, role)
+		_, _, err = svcs.Nodes.RegisterWithProvisioningToken(ctx, orgTok, "noor-desk", "100.64.0.42", role, "")
 		require.ErrorIs(t, err, service.ErrProjectJoinMeshOnly, role)
 	}
 	_, _, err = svcs.Nodes.RegisterWithProvisioningToken(ctx, tok, "noor-pc", "100.64.0.41", "", "",
@@ -118,6 +122,9 @@ func TestAProjectTokenNeverPutsAMachineInTheCluster(t *testing.T) {
 	node, _, err := svcs.Nodes.RegisterWithProvisioningToken(ctx, tok, "noor-pc", "100.64.0.41", meshdb.MeshRoleMesh, meshdb.NodeOSDarwin)
 	require.NoError(t, err)
 	assert.Equal(t, meshdb.MeshRoleMesh, node.MeshRole)
+	desk, _, err := svcs.Nodes.RegisterWithProvisioningToken(ctx, orgTok, "noor-desk", "100.64.0.42", "", meshdb.NodeOSLinux)
+	require.NoError(t, err)
+	assert.Equal(t, meshdb.MeshRoleMesh, desk.MeshRole, "a machine that asks for nothing")
 }
 
 // A project's limit is asked when the token is minted and again when the

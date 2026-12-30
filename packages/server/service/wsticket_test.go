@@ -13,9 +13,9 @@ import (
 
 func TestTicketRedeemsOnceAndReturnsTheMintingUser(t *testing.T) {
 	s := &TicketService{tickets: map[string]wsTicket{}}
-	userID := uuid.New()
+	userID, target := uuid.New(), uuid.New()
 
-	tok, exp, err := s.Mint(userID)
+	tok, exp, err := s.Mint(userID, target)
 	if err != nil {
 		t.Fatalf("mint: %v", err)
 	}
@@ -26,16 +26,19 @@ func TestTicketRedeemsOnceAndReturnsTheMintingUser(t *testing.T) {
 		t.Fatal("a freshly minted ticket must not already be expired")
 	}
 
-	got, ok := s.Redeem(tok)
+	got, opens, ok := s.Redeem(tok)
 	if !ok {
 		t.Fatal("the first redemption must succeed")
 	}
 	if got != userID {
 		t.Fatalf("redeem returned the wrong user: got %s, want %s", got, userID)
 	}
+	if opens != target {
+		t.Fatalf("redeem returned the wrong target: got %s, want %s", opens, target)
+	}
 
 	// The load-bearing property: a ticket recovered from a log cannot be reused.
-	if _, ok := s.Redeem(tok); ok {
+	if _, _, ok := s.Redeem(tok); ok {
 		t.Fatal("a ticket must not be redeemable twice")
 	}
 }
@@ -47,7 +50,7 @@ func TestExpiredTicketIsRejected(t *testing.T) {
 	// Plant an already-expired ticket rather than sleeping out TicketTTL.
 	s.tickets["stale"] = wsTicket{userID: userID, expires: time.Now().Add(-time.Second)}
 
-	if _, ok := s.Redeem("stale"); ok {
+	if _, _, ok := s.Redeem("stale"); ok {
 		t.Fatal("an expired ticket must be rejected")
 	}
 	// It must also be gone, so a slow clock cannot make it valid again.
@@ -59,10 +62,10 @@ func TestExpiredTicketIsRejected(t *testing.T) {
 func TestUnknownAndEmptyTicketsAreRejected(t *testing.T) {
 	s := &TicketService{tickets: map[string]wsTicket{}}
 
-	if _, ok := s.Redeem(""); ok {
+	if _, _, ok := s.Redeem(""); ok {
 		t.Fatal("an empty ticket must be rejected")
 	}
-	if _, ok := s.Redeem("not-a-real-ticket"); ok {
+	if _, _, ok := s.Redeem("not-a-real-ticket"); ok {
 		t.Fatal("an unknown ticket must be rejected")
 	}
 }
@@ -73,7 +76,7 @@ func TestTicketsAreUnique(t *testing.T) {
 
 	seen := map[string]bool{}
 	for i := 0; i < 100; i++ {
-		tok, _, err := s.Mint(userID)
+		tok, _, err := s.Mint(userID, uuid.New())
 		if err != nil {
 			t.Fatalf("mint: %v", err)
 		}

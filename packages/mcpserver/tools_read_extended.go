@@ -40,8 +40,8 @@ func (s *srv) registerReadToolsExtended(ms *mcpsdk.MCPServer) {
 	ms.AddTool(
 		mcp.NewTool("list_resource_permissions",
 			mcp.WithDescription("List all users who have explicit permissions on a resource."),
-			mcp.WithString("resource_type", mcp.Required(), mcp.Description("Resource type: project, service, stack, or job"),
-				mcp.Enum("project", "service", "stack", "job")),
+			mcp.WithString("resource_type", mcp.Required(), mcp.Description("Resource type: project (all its environments), production (that one alone, by the project's ID), service, stack, or job"),
+				mcp.Enum("project", "production", "service", "stack", "job")),
 			mcp.WithString("resource_id", mcp.Required(), mcp.Description("Resource ID")),
 		),
 		s.handleListResourcePermissions,
@@ -292,6 +292,7 @@ func (s *srv) handleListMemberPermissions(_ context.Context, req mcp.CallToolReq
 			ResourceID:   p.ResourceID,
 			Action:       p.Action,
 			ResourceName: p.ResourceName,
+			Via:          p.Via,
 		})
 	}
 	return jsonResult(out)
@@ -306,7 +307,7 @@ func (s *srv) handleListResourcePermissions(_ context.Context, req mcp.CallToolR
 	}
 	out := make([]MCPPermissionsWithUser, 0, len(perms))
 	for _, p := range perms {
-		out = append(out, MCPPermissionsWithUser{UserID: p.UserID, UserName: p.UserName, UserEmail: p.UserEmail, Action: p.Action})
+		out = append(out, MCPPermissionsWithUser{UserID: p.UserID, UserName: p.UserName, UserEmail: p.UserEmail, Action: p.Action, Via: p.Via})
 	}
 	return jsonResult(out)
 }

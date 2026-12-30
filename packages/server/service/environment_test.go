@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
 	meshdb "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/service"
 	"github.com/stretchr/testify/assert"
@@ -150,4 +151,54 @@ func TestAGrantInsideALevelShowsItsProjectButNotOtherLevels(t *testing.T) {
 	assert.True(t, visible[prod], "the project appears in the list, so the level can be reached")
 	assert.True(t, visible[staging.ID])
 	assert.False(t, visible[dev.ID], "a grant on one level opens no other")
+}
+
+// Production alone is granted apart from the project: it opens what is in
+// production, neither the project itself nor its other levels.
+func TestAGrantOnProductionAloneOpensNoOtherLevel(t *testing.T) {
+	ctx := context.Background()
+	svcs, orgIDs, _, memberIDs, projectIDs := setupPermissionFixture(t)
+	org, member, prod := parseUUID(t, orgIDs), parseUUID(t, memberIDs), parseUUID(t, projectIDs)
+
+	staging, err := svcs.Projects.CreateLevel(ctx, prod, "staging", prod, false)
+	require.NoError(t, err)
+	api, err := svcs.Workloads.Create(ctx, prod, service.CreateWorkloadInput{Name: "api", Image: "nginx", Ports: []service.PortInput{{Name: "http", Port: 80}}})
+	require.NoError(t, err)
+
+	assert.Error(t, svcs.Permissions.Grant(ctx, org, member, staging.ID, meshdb.ResourceProduction, meshdb.ActionView), "a level is granted as a project")
+	require.NoError(t, svcs.Permissions.Grant(ctx, org, member, prod, meshdb.ResourceProduction, meshdb.ActionView))
+
+	check := func(id uuid.UUID, rt meshdb.ResourceType, parent uuid.UUID) error {
+		return svcs.Permissions.CheckAccess(ctx, org, member, id, rt, meshdb.ActionView, &parent)
+	}
+	assert.NoError(t, check(prod, meshdb.ResourceProduction, prod), "what is in production")
+	assert.NoError(t, check(api.ID, meshdb.ResourceService, prod), "a service of production")
+	assert.Error(t, check(prod, meshdb.ResourceProject, prod), "the project itself")
+	assert.Error(t, check(staging.ID, meshdb.ResourceProduction, staging.ID), "what is in staging")
+	assert.Error(t, svcs.Permissions.CheckAccess(ctx, org, member, prod, meshdb.ResourceProduction, meshdb.ActionDeploy, &prod), "an action not granted")
+
+	visible, _, err := svcs.Permissions.VisibleProjectIDs(ctx, org, member)
+	require.NoError(t, err)
+	assert.True(t, visible[prod])
+	assert.False(t, visible[staging.ID])
+
+	require.NoError(t, svcs.Projects.Delete(ctx, staging.ID))
+	require.NoError(t, svcs.Workloads.Delete(ctx, api.ID))
+	require.NoError(t, svcs.Projects.Delete(ctx, prod))
+	left, err := svcs.Permissions.ListForUser(ctx, org, member)
+	require.NoError(t, err)
+	assert.Empty(t, left, "gone with the project")
+}
+
+// The project's grant still covers what is in production and in every level.
+func TestAGrantOnTheProjectStillCoversProduction(t *testing.T) {
+	ctx := context.Background()
+	svcs, orgIDs, _, memberIDs, projectIDs := setupPermissionFixture(t)
+	org, member, prod := parseUUID(t, orgIDs), parseUUID(t, memberIDs), parseUUID(t, projectIDs)
+	staging, err := svcs.Projects.CreateLevel(ctx, prod, "staging", prod, false)
+	require.NoError(t, err)
+	require.NoError(t, svcs.Permissions.Grant(ctx, org, member, prod, meshdb.ResourceProject, meshdb.ActionView))
+	for _, id := range []uuid.UUID{prod, staging.ID} {
+		assert.NoError(t, svcs.Permissions.CheckAccess(ctx, org, member, id, meshdb.ResourceProduction, meshdb.ActionView, &id))
+	}
 }

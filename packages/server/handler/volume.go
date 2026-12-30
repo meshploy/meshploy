@@ -238,7 +238,7 @@ func (h *Handler) ListVolumes(ctx context.Context, input *VolumeProjectPathInput
 }
 
 func (h *Handler) CreateVolume(ctx context.Context, input *CreateVolumeInput) (*GetVolumeOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +267,7 @@ func optionalUUID(v *string) (*uuid.UUID, error) {
 }
 
 func (h *Handler) SetVolumeNode(ctx context.Context, input *SetVolumeNodeInput) (*GetVolumeOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +290,7 @@ func (h *Handler) SetVolumeNode(ctx context.Context, input *SetVolumeNodeInput) 
 }
 
 func (h *Handler) GetVolumePlacement(ctx context.Context, input *VolumePathInput) (*VolumePlacementOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +311,7 @@ func (h *Handler) GetVolumePlacement(ctx context.Context, input *VolumePathInput
 }
 
 func (h *Handler) GetVolume(ctx context.Context, input *VolumePathInput) (*GetVolumeOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +327,7 @@ func (h *Handler) GetVolume(ctx context.Context, input *VolumePathInput) (*GetVo
 }
 
 func (h *Handler) DeleteVolume(ctx context.Context, input *VolumePathInput) (*struct{}, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionDelete, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionDelete)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +338,7 @@ func (h *Handler) DeleteVolume(ctx context.Context, input *VolumePathInput) (*st
 	if err := h.svc.Volumes.CheckDelete(ctx, volumeID); err != nil {
 		return nil, huma.Error400BadRequest(err.Error())
 	}
-	if err := h.requireReauthInProduction(ctx, projectID); err != nil {
+	if err := h.allow(ctx, eraseData, projectID); err != nil {
 		return nil, err
 	}
 	if err := h.svc.Volumes.Delete(ctx, volumeID); err != nil {
@@ -365,7 +365,7 @@ func (h *Handler) AttachVolume(ctx context.Context, input *AttachVolumeInput) (*
 
 func (h *Handler) DetachVolume(ctx context.Context, input *VolumeMountPathInput) (*struct{}, error) {
 	// ServiceID not in path - check project-level update as the target service's parent
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate); err != nil {
 		return nil, err
 	}
 	mountID, err := parseUUID(input.MountID)
@@ -391,7 +391,7 @@ func (h *Handler) ListServiceMounts(ctx context.Context, input *ServiceMountsPat
 }
 
 func (h *Handler) GetVolumeBackup(ctx context.Context, input *VolumePathInput) (*VolumeBackupConfigOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView); err != nil {
 		return nil, err
 	}
 	volumeID, err := parseUUID(input.VolumeID)
@@ -406,7 +406,8 @@ func (h *Handler) GetVolumeBackup(ctx context.Context, input *VolumePathInput) (
 }
 
 func (h *Handler) UpsertVolumeBackup(ctx context.Context, input *UpsertVolumeBackupInput) (*VolumeBackupConfigOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, ""); err != nil {
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
+	if err != nil {
 		return nil, err
 	}
 	volumeID, err := parseUUID(input.VolumeID)
@@ -417,13 +418,21 @@ func (h *Handler) UpsertVolumeBackup(ctx context.Context, input *UpsertVolumeBac
 	if err != nil {
 		return nil, huma.Error400BadRequest("invalid storage_integration_id")
 	}
-	cfg, err := h.svc.Volumes.UpsertBackupConfig(ctx, volumeID, service.VolumeBackupConfigInput{
+	upsert := service.VolumeBackupConfigInput{
 		StorageIntegrationID: storageID,
 		Schedule:             input.Body.Schedule,
 		RetentionDays:        input.Body.RetentionDays,
 		PathPrefix:           input.Body.PathPrefix,
 		Enabled:              input.Body.Enabled == nil || *input.Body.Enabled,
-	})
+	}
+	if loses, err := h.svc.Volumes.UpsertLosesBackups(ctx, volumeID, upsert); err != nil {
+		return nil, err
+	} else if loses {
+		if err := h.allow(ctx, cutBackups, projectID); err != nil {
+			return nil, err
+		}
+	}
+	cfg, err := h.svc.Volumes.UpsertBackupConfig(ctx, volumeID, upsert)
 	if err != nil {
 		return nil, refusal(err, huma.Error400BadRequest, "")
 	}
@@ -431,11 +440,15 @@ func (h *Handler) UpsertVolumeBackup(ctx context.Context, input *UpsertVolumeBac
 }
 
 func (h *Handler) DeleteVolumeBackup(ctx context.Context, input *VolumePathInput) (*struct{}, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, ""); err != nil {
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
+	if err != nil {
 		return nil, err
 	}
 	volumeID, err := parseUUID(input.VolumeID)
 	if err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, cutBackups, projectID); err != nil {
 		return nil, err
 	}
 	return nil, h.svc.Volumes.DeleteBackupConfig(ctx, volumeID)

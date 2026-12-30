@@ -1,3 +1,4 @@
+import { projectMay } from "@/components/projects/use-project-limited"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
 import { Box, Database, Globe, Layers, HardDrive, Variable, FileCog, Clock, ArrowUpRight, Plus } from "lucide-react"
@@ -19,9 +20,7 @@ function ProjectOverview() {
   const orgId = useOrgStore(s => s.currentOrg?.id)
   const features = useFeatures()
   const { data: project } = useQuery({ queryKey: ["project", orgId, id], queryFn: () => projects.get(orgId!, id, token), enabled: !!orgId })
-  // What the caller may do to the project itself; an older API that does not
-  // say leaves everything offered.
-  const may = (a: "create" | "update") => !Array.isArray(project?.can) || project.can.includes(a)
+  const may = (a: "view" | "create" | "update") => projectMay(project, a)
   // The project itself, whichever of its levels this is; a preview is one too.
   const rootId = project?.parent_project_id ?? id
   const isPreview = !!project?.preview_of
@@ -47,7 +46,7 @@ function ProjectOverview() {
       ? <PreviewOverview orgId={orgId} projectId={rootId} levelId={id} token={token} canUpdate={may("update")} />
       : <>
           <EnvironmentBoard orgId={orgId} projectId={id} token={token} />
-          {features.previews && <PreviewsSection orgId={orgId} projectId={rootId} token={token} canUpdate={may("update")} />}
+          {features.previews && may("view") && <PreviewsSection orgId={orgId} projectId={rootId} token={token} canUpdate={may("update")} />}
         </>)}
     <section aria-labelledby="resources-heading" className="space-y-3"><div><h2 id="resources-heading" className="text-sm font-semibold">Resources</h2><p className="mt-1 text-xs text-muted-foreground">What this {isPreview ? "preview" : "level"} holds, and how it is doing.</p></div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{resources.map(({ name, path, stats, icon: Icon, count, description }) => <Link key={path} to={`/projects/$id/${path}`} params={{ id }} className="overview-resource-card interactive-surface group rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-secondary/40"><div className="flex items-center justify-between"><span className="accent-icon-tile"><Icon className="size-5" /></span><ArrowUpRight className="size-4 text-muted-foreground group-hover:text-primary" /></div><div className="mt-7 flex items-center justify-between"><h2 className="text-sm font-semibold">{name}</h2><span className="text-3xl font-semibold tabular-nums">{count ?? 0}</span></div><p className="mt-2 text-xs text-muted-foreground">{description}</p><StatLine kind={stats} stats={project?.stats?.[stats]} /></Link>)}</div></section>

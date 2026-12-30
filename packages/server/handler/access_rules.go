@@ -90,6 +90,9 @@ func (h *Handler) AddAccessRule(ctx context.Context, input *AddAccessRuleInput) 
 	if err != nil {
 		return nil, err
 	}
+	if err := h.allow(ctx, giveAccess, uuid.Nil); err != nil {
+		return nil, err
+	}
 	in, err := ruleInput(input)
 	if err != nil {
 		return nil, err
@@ -110,6 +113,9 @@ type UpdateAccessRuleInput struct {
 func (h *Handler) UpdateAccessRule(ctx context.Context, input *UpdateAccessRuleInput) (*struct{}, error) {
 	_, orgID, _, err := h.checkOrgAdminAccess(ctx, input.OrgID, "")
 	if err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, giveAccess, uuid.Nil); err != nil {
 		return nil, err
 	}
 	id, err := uuid.Parse(input.RuleID)

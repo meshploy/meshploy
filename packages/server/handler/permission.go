@@ -6,6 +6,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
+	"github.com/meshploy/packages/server/service"
 )
 
 // --- Input / Output types ---
@@ -22,6 +23,8 @@ type PermissionContextDTO struct {
 	Action          db.ResourceAction `json:"action"`
 	ResourceName    string            `json:"resource_name,omitempty"`
 	ParentProjectID string            `json:"parent_project_id,omitempty"`
+	// Via is where a derived grant comes from, and is changed.
+	Via *service.GrantVia `json:"via,omitempty"`
 }
 
 type ListPermissionsOutput struct {
@@ -29,7 +32,7 @@ type ListPermissionsOutput struct {
 }
 
 type PermissionBody struct {
-	ResourceType db.ResourceType   `json:"resource_type" enum:"project,service,stack,job,route"`
+	ResourceType db.ResourceType   `json:"resource_type" enum:"project,production,service,stack,job,route"`
 	ResourceID   string            `json:"resource_id"`
 	Action       db.ResourceAction `json:"action" enum:"view,deploy,create,update,delete"`
 }
@@ -60,6 +63,8 @@ type PermissionsWithUserDTO struct {
 	UserName  string            `json:"user_name"`
 	UserEmail string            `json:"user_email"`
 	Action    db.ResourceAction `json:"action"`
+	// Via is where a derived grant comes from, and is changed.
+	Via *service.GrantVia `json:"via,omitempty"`
 }
 
 // --- Route registration ---
@@ -101,6 +106,17 @@ func (h *Handler) registerPermissionRoutes(api huma.API) {
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, func(ctx context.Context, input *ResourcePermissionsPathInput) (*ListResourcePermissionsOutput, error) {
 		return h.listResourcePermissions(ctx, input, db.ResourceProject)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-production-permissions",
+		Method:      "GET",
+		Path:        "/api/v1/orgs/{orgId}/productions/{resourceId}/permissions",
+		Summary:     "List permissions on a project's production alone",
+		Tags:        []string{"Permissions"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, func(ctx context.Context, input *ResourcePermissionsPathInput) (*ListResourcePermissionsOutput, error) {
+		return h.listResourcePermissions(ctx, input, db.ResourceProduction)
 	})
 
 	huma.Register(api, huma.Operation{
@@ -170,6 +186,7 @@ func (h *Handler) ListMemberPermissions(ctx context.Context, input *MemberPermis
 			ResourceID:   p.ResourceID.String(),
 			Action:       p.Action,
 			ResourceName: p.ResourceName,
+			Via:          p.Via,
 		}
 		if p.ParentProjectID != nil {
 			dto.ParentProjectID = p.ParentProjectID.String()
@@ -198,7 +215,11 @@ func (h *Handler) GrantPermission(ctx context.Context, input *GrantPermissionInp
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requirePersonFor(ctx, agent, "give an agent rights"); err != nil {
+	rule := giveAccess
+	if agent {
+		rule = givePower
+	}
+	if err := h.allow(ctx, rule, uuid.Nil); err != nil {
 		return nil, err
 	}
 	return nil, h.svc.Permissions.Grant(ctx, orgID, targetID, resourceID, input.Body.ResourceType, input.Body.Action)
@@ -236,6 +257,7 @@ func (h *Handler) listResourcePermissions(ctx context.Context, input *ResourcePe
 			UserName:  r.UserName,
 			UserEmail: r.UserEmail,
 			Action:    r.Action,
+			Via:       r.Via,
 		}
 	}
 	return &ListResourcePermissionsOutput{Body: dtos}, nil

@@ -15,8 +15,9 @@ export const terminal = {
    * full-privilege bearer token to the API's logs in cleartext. This ticket is
    * single-use and expires in seconds, so a logged copy is inert.
    *
+   * It opens a terminal in that project, or on that machine, alone.
    * Mint immediately before opening the socket; it is not worth caching.
    */
-  createTicket: (token: string) =>
-    apiFetch<TerminalTicket>("/api/v1/terminal/ticket", { method: "POST" }, token),
+  createTicket: (target: { project_id: string } | { node_id: string }, token: string) =>
+    apiFetch<TerminalTicket>("/api/v1/terminal/ticket", { method: "POST", body: JSON.stringify(target) }, token),
 }

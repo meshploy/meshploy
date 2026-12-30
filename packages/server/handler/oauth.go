@@ -351,11 +351,7 @@ func (h *Handler) OAuthDecide(ctx context.Context, in *OAuthDecideInput) (*OAuth
 		if err != nil {
 			return nil, err
 		}
-		agentRole, err := h.svc.Orgs.MemberRole(ctx, orgID, id)
-		if err != nil {
-			return nil, oauthRequestError(service.ErrAgentNotFound)
-		}
-		if err := h.requireConfirmedPersonFor(ctx, agentRole == db.RoleAdmin, "connect an application as an admin agent"); err != nil {
+		if err := h.allowKey(ctx, orgID, id); err != nil {
 			return nil, err
 		}
 		agentID = &id

@@ -113,7 +113,7 @@ type CreateVariableGroupOutput struct {
 }
 
 func (h *Handler) CreateVariableGroup(ctx context.Context, input *CreateVariableGroupInput) (*CreateVariableGroupOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionCreate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ type GetVariableGroupOutput struct {
 }
 
 func (h *Handler) GetVariableGroup(ctx context.Context, input *GetVariableGroupInput) (*GetVariableGroupOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionView, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +183,7 @@ type RevealVariableGroupItemOutput struct {
 // Gated on ActionUpdate rather than ActionView: reading a secret is closer to
 // being able to change it than to being able to see that it exists.
 func (h *Handler) RevealVariableGroupItem(ctx context.Context, input *RevealVariableGroupItemInput) (*RevealVariableGroupItemOutput, error) {
-	_, _, projectID, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, "")
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +222,7 @@ type UpdateVariableGroupInput struct {
 }
 
 func (h *Handler) UpdateVariableGroup(ctx context.Context, input *UpdateVariableGroupInput) (*GetVariableGroupOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate); err != nil {
 		return nil, err
 	}
 	groupID, err := parseUUID(input.GroupID)
@@ -248,7 +248,7 @@ type DeleteVariableGroupInput struct {
 }
 
 func (h *Handler) DeleteVariableGroup(ctx context.Context, input *DeleteVariableGroupInput) (*struct{}, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionDelete, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionDelete); err != nil {
 		return nil, err
 	}
 	groupID, err := parseUUID(input.GroupID)
@@ -275,7 +275,7 @@ type UpsertVariableGroupItemOutput struct {
 }
 
 func (h *Handler) UpsertVariableGroupItem(ctx context.Context, input *UpsertVariableGroupItemInput) (*UpsertVariableGroupItemOutput, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate); err != nil {
 		return nil, err
 	}
 	groupID, err := parseUUID(input.GroupID)
@@ -310,7 +310,7 @@ type DeleteVariableGroupItemInput struct {
 }
 
 func (h *Handler) DeleteVariableGroupItem(ctx context.Context, input *DeleteVariableGroupItemInput) (*struct{}, error) {
-	if _, _, _, _, err := h.checkAccess(ctx, input.OrgID, input.ProjectID, db.ResourceProject, db.ActionUpdate, ""); err != nil {
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate); err != nil {
 		return nil, err
 	}
 	itemID, err := parseUUID(input.ItemID)

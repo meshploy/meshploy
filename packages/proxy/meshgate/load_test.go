@@ -82,6 +82,19 @@ func TestLoadReadsTheDatabase(t *testing.T) {
 		t.Fatalf("before the grant: %+v", got)
 	}
 
+	alone := db.ResourcePermission{OrganizationID: org.ID, UserID: member.ID, ResourceType: db.ResourceProduction,
+		ResourceID: project.ID, Action: db.ActionView}
+	must(d.Create(&alone).Error)
+	s, err = Load(d)
+	must(err)
+	if got := s.Decide("100.64.0.5", target); !got.Allowed {
+		t.Fatalf("granted production alone: %+v", got)
+	}
+	if got := s.Decide("100.64.0.5", Target{RouteID: uuid.New(), ProjectID: level.ID, OrgID: org.ID}); got.Allowed {
+		t.Fatalf("a level, granted production alone: %+v", got)
+	}
+	must(d.Delete(&alone).Error)
+
 	must(d.Create(&db.ResourcePermission{OrganizationID: org.ID, UserID: member.ID, ResourceType: db.ResourceProject,
 		ResourceID: project.ID, Action: db.ActionView}).Error)
 	s, err = Load(d)

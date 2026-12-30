@@ -67,16 +67,13 @@ func (c *Client) UpdateConfigFile(orgID, projectID, fileID, name, path, content 
 }
 
 func (c *Client) DeleteConfigFile(orgID, projectID, fileID string) error {
-	_, err := c.do("DELETE", cfBase(orgID, projectID)+"/"+fileID, nil)
-	return err
+	return c.doNoContent("DELETE", cfBase(orgID, projectID)+"/"+fileID)
 }
 
 func (c *Client) AttachConfigFile(orgID, projectID, fileID, serviceID string) error {
-	_, err := c.do("POST", cfBase(orgID, projectID)+"/"+fileID+"/attach/"+serviceID, nil)
-	return err
+	return c.doNoContent("POST", cfBase(orgID, projectID)+"/"+fileID+"/attach/"+serviceID)
 }
 
 func (c *Client) DetachConfigFile(orgID, projectID, fileID, serviceID string) error {
-	_, err := c.do("DELETE", cfBase(orgID, projectID)+"/"+fileID+"/attach/"+serviceID, nil)
-	return err
+	return c.doNoContent("DELETE", cfBase(orgID, projectID)+"/"+fileID+"/attach/"+serviceID)
 }

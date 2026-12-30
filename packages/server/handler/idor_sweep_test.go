@@ -42,11 +42,18 @@ var sweepExceptions = map[string]string{
 	"POST " + sweepOrg + "/members/{userId}/permissions B:field.resource_id":    "an organization route: a grant on any project of the organization",
 	"PUT " + sweepOrg + "/mesh/reach B:field.resource_id":                       "an organization route: reach on any project of the organization",
 	"GET " + sweepOrg + "/projects/{resourceId}/permissions B:resourceId":       "an organization route: the grants on any project of the organization",
+	"GET " + sweepOrg + "/productions/{resourceId}/permissions B:resourceId":    "an organization route: the grants on any project's production of the organization",
 	"GET " + sweepOrg + "/services/{resourceId}/permissions":                    "an organization route, read within the organization: empty for an id from elsewhere",
 	"GET " + sweepOrg + "/stacks/{resourceId}/permissions":                      "an organization route, read within the organization: empty for an id from elsewhere",
 	"GET " + sweepOrg + "/jobs/{resourceId}/permissions":                        "an organization route, read within the organization: empty for an id from elsewhere",
 	"DELETE " + sweepOrg + "/members/{userId}/permissions B:field.resource_id":  "an organization route: a grant on any project of the organization",
 	"DELETE " + sweepOrg + "/members/{userId}/permissions C:field.resource_id":  "removes the organization's own grant rows only: nothing for an id from elsewhere",
+
+	// A ticket opens nothing by itself: the terminal it is presented to checks
+	// its holder's rights there (TestATerminalTellsAStrangerNothing).
+	"POST /api/v1/terminal/ticket B:field.project_id": "the terminal it opens checks the rights",
+	"POST /api/v1/terminal/ticket C:field.project_id": "the terminal it opens checks the rights",
+	"POST /api/v1/terminal/ticket C:field.node_id":    "the terminal it opens checks the rights",
 
 	// Detaching removes the service's or job's own row only: one not attached,
 	// whoever's group it names, is done already.
@@ -227,7 +234,7 @@ func seedProject(t *testing.T, tx *gorm.DB, org idSet, tag string) idSet {
 	mk(&project)
 	level := db.Project{OrganizationID: orgID, Name: tag, Slug: tag + "-staging", ParentProjectID: &project.ID, EnvLevel: 1, EnvName: "staging"}
 	mk(&level)
-	set.put(project.ID, "projects", "resource_id", "relative_to")
+	set.put(project.ID, "projects", "productions", "resource_id", "relative_to")
 	set.put(level.ID, "level_id")
 
 	stack := db.Stack{ProjectID: project.ID, Name: "stack", Spec: "services: {}", Status: db.StackIdle}

@@ -237,7 +237,7 @@ func (s *ShareService) place(ctx context.Context, orgID uuid.UUID, user *db.User
 		return nil, nil, err
 	}
 	// Joined while they could deploy there; sharing from it asks the same.
-	if err := s.permissions.CheckAccess(ctx, orgID, user.ID, project.ID, db.ResourceProject, db.ActionDeploy, nil); err != nil {
+	if err := s.permissions.CheckAccess(ctx, orgID, user.ID, project.ID, db.ResourceProduction, db.ActionDeploy, &project.ID); err != nil {
 		if errors.Is(err, errForbidden) {
 			return nil, nil, huma.Error403Forbidden("you no longer have access to the project this machine joined")
 		}

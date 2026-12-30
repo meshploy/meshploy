@@ -2,7 +2,7 @@ import { apiFetch } from "./core"
 
 /** A rule's source or destination. */
 export interface AccessEnd {
-  kind: "person" | "machine" | "all" | "service" | "stack" | "project" | "job" | "route"
+  kind: "person" | "machine" | "all" | "service" | "stack" | "project" | "production" | "job" | "route"
   id?: string
   name: string
   /** A person's email, to tell people apart. */

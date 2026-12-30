@@ -1758,6 +1758,21 @@ export const workspaceHandlers = [
       unavailable: "Release information is unavailable in the browser demo.",
     })
   ),
+  http.get("/api/v1/access-grid", () =>
+    json([
+      { label: "Erase or overwrite data", needs: "delete", agent: true, app: true, confirm: "in_production", holds: ["Delete a database, a volume or a project", "Wipe a database, or restore a backup over it"] },
+      { label: "Write to a database", needs: "update", agent: true, app: false, confirm: "in_production", holds: ["Run a query that may write, from the Explorer"] },
+      { label: "Cut back backups", needs: "update", agent: true, app: true, confirm: "in_production", holds: ["Delete or pause the backups of a database or a volume, or keep them for fewer days"] },
+      { label: "Open a terminal in a service", needs: "update", agent: true, app: false, confirm: "in_production", holds: ["A shell in one of its containers"] },
+      { label: "Add or remove a machine", needs: "admin", agent: true, app: false, confirm: "never", holds: ["Make a token a machine joins with", "Remove a machine"] },
+      { label: "Join a computer to the network only", needs: "admin", agent: true, app: true, confirm: "never", holds: ["Make a token that puts a machine on the network, and not in the cluster, as the desktop app does"] },
+      { label: "Open a terminal on a machine", needs: "admin", agent: false, app: false, confirm: "always", holds: ["A root shell on it"] },
+      { label: "Give access", needs: "admin", agent: false, app: false, confirm: "never", holds: ["Invite or add a member", "Grant a member a right", "Make a member agent, or give it a key or a connection"] },
+      { label: "Remove a member", needs: "admin", agent: false, app: false, confirm: "always", holds: ["Remove a member; an admin is removed by the owner alone"] },
+      { label: "Make an admin, or give an agent access", needs: "admin", agent: false, app: false, confirm: "always", holds: ["Make, add or invite an admin", "Grant an agent a right"] },
+      { label: "Delete the workspace", needs: "owner", agent: false, app: false, confirm: "always", holds: ["Delete it and everything in it"] },
+    ])
+  ),
   http.post("/api/v1/terminal/ticket", () =>
     json({
       ticket: "demo-only",
@@ -1863,7 +1878,7 @@ workspaceHandlers.push(
   // and its project, so the member page lists it under that project.
   http.get(`${O}/members/:userId/permissions`, ({ params }) =>
     json(db.permissions.filter((p) => p.user_id === params.userId).map((p) => {
-      if (p.resource_type === "project") return p
+      if (p.resource_type === "project" || p.resource_type === "production") return p
       const r = find(`${p.resource_type}s`, p.resource_id)
       return r ? { ...p, resource_name: r.name, parent_project_id: r.project_id } : p
     }))
@@ -1874,6 +1889,7 @@ workspaceHandlers.push(
       !db.permissions.some(
         (e) =>
           e.user_id === p.user_id &&
+          e.resource_type === p.resource_type &&
           e.resource_id === p.resource_id &&
           e.action === p.action
       )
@@ -1889,6 +1905,7 @@ workspaceHandlers.push(
         (p) =>
           !(
             p.user_id === params.userId &&
+            p.resource_type === b.resource_type &&
             p.resource_id === b.resource_id &&
             p.action === b.action
           )
@@ -1899,12 +1916,13 @@ workspaceHandlers.push(
   http.get(`${O}/:resourceType/:resourceId/permissions`, ({ params }) =>
     json(
       // Members only, as the API: a share's grant is no say in the console.
+      // An agent is a member too.
       db.permissions
-        .filter((p) => p.resource_id === params.resourceId && db.members.some((m) => m.user_id === p.user_id))
-        .map((p) => ({
-          ...p,
-          ...db.members.find((m) => m.user_id === p.user_id),
-        }))
+        .filter((p) => `${p.resource_type}s` === params.resourceType && p.resource_id === params.resourceId && (db.members.some((m) => m.user_id === p.user_id) || db.agents.some((a) => a.id === p.user_id)))
+        .map((p) => {
+          const agent = db.agents.find((a) => a.id === p.user_id)
+          return agent ? { ...p, user_name: agent.name, user_email: "" } : { ...p, ...db.members.find((m) => m.user_id === p.user_id) }
+        })
     )
   )
 )

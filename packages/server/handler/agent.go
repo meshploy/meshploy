@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/service"
+	"gorm.io/gorm"
 )
 
 // --- DTOs ---
@@ -188,7 +190,7 @@ func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*Cr
 	if err != nil {
 		return nil, err
 	}
-	if err := h.requireConfirmedPersonFor(ctx, input.Body.Role == db.RoleAdmin, "make an agent admin"); err != nil {
+	if err := h.allow(ctx, accessAs(input.Body.Role), uuid.Nil); err != nil {
 		return nil, err
 	}
 	agent, token, err := h.svc.Agents.CreateAgent(
@@ -203,16 +205,24 @@ func (h *Handler) CreateAgent(ctx context.Context, input *CreateAgentInput) (*Cr
 	return out, nil
 }
 
+// allowKey is asked before a credential of the agent is handed out, a key or
+// an OAuth connection: whoever holds it does what that agent may.
+func (h *Handler) allowKey(ctx context.Context, orgID, agentID uuid.UUID) error {
+	role, err := h.svc.Orgs.MemberRole(ctx, orgID, agentID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return huma.Error404NotFound("that agent is not in this organisation")
+	} else if err != nil {
+		return err
+	}
+	return h.allow(ctx, accessAs(role), uuid.Nil)
+}
+
 func (h *Handler) CreateAgentToken(ctx context.Context, input *AgentTokenPathInput) (*AddTokenOutput, error) {
 	callerID, orgID, agentID, err := h.checkOrgAdminAccess(ctx, input.OrgID, input.AgentID)
 	if err != nil {
 		return nil, err
 	}
-	role, err := h.svc.Orgs.MemberRole(ctx, orgID, agentID)
-	if err != nil {
-		return nil, notFound(err)
-	}
-	if err := h.requireConfirmedPersonFor(ctx, role == db.RoleAdmin, "give an admin agent a key"); err != nil {
+	if err := h.allowKey(ctx, orgID, agentID); err != nil {
 		return nil, err
 	}
 	token, meta, err := h.svc.Agents.AddToken(ctx, orgID, agentID, input.Body.Name, input.Body.ExpiresAt, callerID)

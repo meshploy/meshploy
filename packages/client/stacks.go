@@ -188,13 +188,8 @@ func (c *Client) GetStackByName(orgID, projectID, ref string) (*Stack, error) {
 // SetEdgeFallback sends the hostnames the old platform still serves to its
 // edge on a side port, during a migration that took the edge first.
 func (c *Client) SetEdgeFallback(orgID, upstream string, hostnames []string) error {
-	resp, err := c.do("PUT", "/api/v1/orgs/"+orgID+"/edge-fallback",
-		map[string]any{"upstream": upstream, "hostnames": hostnames})
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
+	return noContent(c.do("PUT", "/api/v1/orgs/"+orgID+"/edge-fallback",
+		map[string]any{"upstream": upstream, "hostnames": hostnames}))
 }
 
 // ClearEdgeFallback stops sending anything to the old platform's edge.

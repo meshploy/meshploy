@@ -31,6 +31,5 @@ func (c *Client) ListAgents(orgID string) ([]Agent, error) {
 
 // DeleteAgent removes the principal and, with it, every token it holds.
 func (c *Client) DeleteAgent(orgID, agentID string) error {
-	_, err := c.do("DELETE", "/api/v1/orgs/"+orgID+"/agents/"+agentID, nil)
-	return err
+	return c.doNoContent("DELETE", "/api/v1/orgs/"+orgID+"/agents/"+agentID)
 }

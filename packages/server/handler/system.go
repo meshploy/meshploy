@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 	"github.com/meshploy/packages/server/service"
 )
 
@@ -263,7 +264,7 @@ func (h *Handler) RequestDokployMigration(ctx context.Context, in *struct {
 		if err := h.requireServerOwner(ctx, "migrate it"); err != nil {
 			return nil, err
 		}
-		if err := h.requireReauth(ctx); err != nil {
+		if err := h.allow(ctx, changeServer, uuid.Nil); err != nil {
 			return nil, err
 		}
 	}

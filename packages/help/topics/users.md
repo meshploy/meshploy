@@ -10,14 +10,47 @@ pages: [users]
 Everyone in a workspace is a **member** with a role:
 
 - **Owner**: one per workspace, with every right, including over admins.
-- **Admin**: manages the workspace: members, nodes, domains, integrations and every project, and sees everything running on the machines (Discovery). An admin who is a person can make a member an admin, an agent cannot; only the owner can change another admin's role or remove them.
+- **Admin**: manages the workspace: members, nodes, domains, integrations and every project, and sees everything running on the machines (Discovery). An admin can make a member an admin; only the owner can change another admin's role or remove them.
 - **Member**: sees and changes only what they are granted. They also see the nodes and domains they deploy onto, without changing them.
 
 People join by **invitation**, which an admin sends from this page. With **Email** set up under **Integrations**, Meshploy emails it to them and nobody else sees the link; without it, you copy the link and send it yourself. An invitation works for seven days, and **Send again** emails it once more. Someone new creates their account from the invitation's link; someone who already has an account here, such as a person who was removed and is invited back, signs in from the link and joins with it.
 
+## Who can do what {#grid}
+
+An agent has a role too, admin or member, and a connected app acts as whoever approved it, or as an agent. What each can do:
+
+| Action | Owner | Admin | Member | Admin agent | Member agent | Connected app |
+|---|---|---|---|---|---|---|
+| See, deploy, create, change | yes | yes | if granted | yes | if granted | as who it acts as |
+| Delete what holds no data | yes | yes | if granted | yes | if granted | as who it acts as |
+| Erase data, or cut back backups, below production | yes | yes | if granted | yes | if granted | as who it acts as |
+| Open a service's terminal, or write to a database, below production | yes | yes | if granted | yes | if granted | no |
+| Create a project, manage integrations | yes | yes | no | yes | no | as who it acts as |
+| Add or remove a machine | yes | yes | no | yes | no | no |
+| Join a computer to the network only | yes | yes | no | yes | no | as who it acts as |
+| Erase data, write to a database, cut back backups or open a service's terminal in production | confirms | confirms | if granted, confirms | no | no | no |
+| Open a machine's terminal | confirms | confirms | no | no | no | no |
+| Invite a member, give a member access, create an agent or its keys, open the network | yes | yes | no | no | no | no |
+| Remove a member | confirms | confirms | no | no | no | no |
+| Make an admin, or give an agent access | confirms | confirms | no | no | no | no |
+| Remove an admin, delete the workspace | confirms | no | no | no | no | no |
+
+**Confirms** means the person must [confirm it's them](#confirm). **If granted** takes the right on the project: **delete** to erase data, **update** for backups, terminals and writing to a database. Restoring the system database, turning the mesh policy on or off and migrating from another platform are the server's owner's alone, who confirms. A member can also leave, and add their own computer to a project they deploy in.
+
 ## Granting access {#grants}
 
-A member's access is granted **per project** or **per resource** (a service, a stack, a job), each at a level: **view**, **deploy**, **create**, **update** or **delete**. A grant on a project covers its environment levels too. A member sees only the projects they were given; the overview and activity feed show nothing else. A member given only a service, a stack or a job sees its project too, and it opens showing just what they were given. On their page, an action granted on some of a project's resources and not the whole project shows as an outlined pill; clicking it grants the whole project. A grant can also come from somewhere other than this page, shown as **via** its source with a lock: it is given and removed there.
+A member's access is granted **per project** or **per resource** (a service, a stack, a job), each at a level: **view**, **deploy**, **create**, **update** or **delete**. A grant on a project covers all its environments, production and the levels below. A grant on one level, production included, covers that level only. **Production only** opens what is in production, but not the project itself: renaming or deleting it, adding a level, and setting up promotions or pull request previews take the grant on the project. Promoting into production takes access to the level below too. A member sees only the projects they were given; the overview and activity feed show nothing else. A member given only a service, a stack or a job sees its project too, and it opens showing just what they were given.
+
+Volumes, variable groups and config files have no grants of their own: they follow the project. So do routes in the console; a grant on one route can be given only through the API.
+
+An owner or admin changes grants from either side. Nothing changes until you **Save**.
+
+- **From the person**: their page under **Users** has a table of every project. Tick an action on a project's row for all its environments, or open the project with its arrow to tick it on one level (production or another), service, database, stack or job. A ticked box is granted right there; a check without its box comes from the project or the level above, and is changed on that row. Ticking an action on a project, or on a level below production, replaces the same action granted on anything inside it, which added nothing: once saved, untick it later and nothing is left of that action there. Ticking it on production alone keeps what was granted on its services, stacks and jobs: untick production later and that is still given. A dash in the box means the action is granted on some of it only. An agent's page has [the same table](/concepts/agents#access).
+- **From the resource**: the **Access** tab of a project, a service, a stack or a job lists who was granted something there. A project with levels lists **All environments** and **Production only** apart. What comes from the project above is locked. A name leads to that member's or agent's own page.
+
+On the **Access** tab, **Give access** adds someone not listed yet, a member or an agent, with what you pick (**view** to begin with), and takes effect at once. On a service, a stack or a job, they need no grant on the project and get nothing else in it. On a project, it covers everything in it and its levels; on a level, or under **Production only**, that level alone. **From their machines**, on the same tab, also takes effect at once. Owners and admins are not offered: they already have access.
+
+A grant can also come from somewhere other than these pages, shown as **via** its source: it is given and removed there.
 
 ## From their machines {#mesh}
 
@@ -54,15 +87,17 @@ Some actions have a lasting impact, so the console asks you to **confirm it's yo
 
 - removing a member, or leaving;
 - making someone an admin, adding one or inviting one;
-- creating an admin agent, giving it a key or letting an application act as it, as preparing a [migration](/concepts/migration) does;
+- creating an admin agent, giving it a key, as preparing a [migration](/concepts/migration) does, or connecting an AI assistant as it;
+- giving an agent access to anything;
+- opening a terminal on a machine;
 - deleting the workspace;
 - turning the mesh policy on or off;
 - removing a storage integration, where backups go, restoring the system backup, no longer making it or pausing it, or keeping its backups for fewer days;
-- in **production** only: wiping a database, writing to it from the Explorer, restoring a backup over it, no longer backing it up or pausing its backups, keeping its backups for fewer days, removing a workload that no service owns with its data, deleting a database, a volume or a project, and destroying a stack that holds a database, or with its volumes. In a level below, these go through without asking, and so does deleting the level itself.
+- in **production** only: opening a service's terminal, wiping a database, writing to it from the Explorer, restoring a backup over it, no longer backing up a database or a volume, pausing its backups or keeping them for fewer days, removing a workload that no service owns with its data, deleting a database, a volume or a project, and destroying a stack that holds a database, or with its volumes. In a level below, these go through without asking, and so does deleting the level itself.
 
 If you use two-factor sign-in and lost your phone, sign out and in again with a recovery code: that counts as confirming. An account that signs in by a link only, with no password, confirms by opening the console from its link again, and does these in the console, not in the CLI.
 
-In the CLI, `meshploy auth confirm` asks in the terminal. An agent cannot confirm, nor can an AI assistant acting as you, so both are refused these.
+In the CLI, `meshploy auth confirm` asks in the terminal. An agent and an AI assistant acting as you cannot confirm, so they are [refused these](/concepts/agents#confirm).
 
 ## Agents {#agents}
 

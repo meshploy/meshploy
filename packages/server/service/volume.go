@@ -336,6 +336,18 @@ func (s *VolumeService) GetBackupConfig(ctx context.Context, volumeID uuid.UUID)
 	return &cfg, nil
 }
 
+// UpsertLosesBackups is BackupService.UpdateLosesBackups for a volume.
+func (s *VolumeService) UpsertLosesBackups(ctx context.Context, volumeID uuid.UUID, in VolumeBackupConfigInput) (bool, error) {
+	current, err := s.GetBackupConfig(ctx, volumeID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return keepsLess(current.RetentionDays, retentionOrDefault(in.RetentionDays)) ||
+		pauses(current.Enabled, in.Enabled, current.LastBackupAt), nil
+}
+
 func (s *VolumeService) UpsertBackupConfig(ctx context.Context, volumeID uuid.UUID, input VolumeBackupConfigInput) (*db.VolumeBackupConfig, error) {
 	var vol db.Volume
 	if err := s.db.WithContext(ctx).Preload("Project").First(&vol, "id = ?", volumeID).Error; err != nil {

@@ -31,6 +31,7 @@ type scope struct {
 // are named under its levels.
 var pathScopes = map[string]scope{
 	"orgs/projects":                projectScope,
+	"orgs/productions":             projectScope,
 	"orgs/members":                 memberScope,
 	"orgs/agents":                  memberScope,
 	"orgs/nodes":                   {model: &db.Node{}, id: "id", owner: "organization_id"},
@@ -110,6 +111,11 @@ func (sc scope) mustHold(ctx context.Context, gdb *gorm.DB, owner any, id uuid.U
 // resourceInOrg is inOrg for what a grant names: a project, or something in one.
 func resourceInOrg(ctx context.Context, gdb *gorm.DB, orgID uuid.UUID, rt db.ResourceType, id uuid.UUID) error {
 	sc, inProject := projectScoped[rt]
+	if rt == db.ResourceProduction {
+		// Production is the project's own row; any other level is granted as one.
+		orgProjects := gdb.Model(&db.Project{}).Select("id").Where("organization_id = ? AND parent_project_id IS NULL", orgID)
+		return scope{model: &db.Project{}, id: "id", owner: "id"}.mustHold(ctx, gdb, orgProjects, id, "production")
+	}
 	if !inProject {
 		return projectScope.inOrg(ctx, gdb, orgID, &id, "project")
 	}

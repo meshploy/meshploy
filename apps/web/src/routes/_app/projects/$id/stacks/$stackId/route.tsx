@@ -74,7 +74,8 @@ function StackLayout() {
       </DetailPageHeader>
 
       {actions.dialog}
-      <div className="flex-1">
+      {/* A column, so a tab's save bar can reach the bottom of the window. */}
+      <div className="flex flex-1 flex-col">
         <Outlet />
       </div>
     </div>

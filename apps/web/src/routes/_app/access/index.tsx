@@ -83,7 +83,7 @@ const COLS = "md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax
 
 const KIND_LABEL: Record<string, string> = {
   person: "Person", machine: "Machine", all: "Every connected machine", service: "Service", stack: "Stack",
-  project: "Project", job: "Job", route: "Route",
+  project: "Project", production: "Production only", job: "Job", route: "Route",
 }
 
 /** What a network rule opens: its ports. */
@@ -146,6 +146,7 @@ function grantLink(r: AccessRule) {
   const p = r.to.project_id
   if (!p || !r.to.id) return null
   switch (r.to.kind) {
+    case "project": case "production": return <Link to="/projects/$id/access" params={{ id: p }} className="text-xs text-primary hover:underline">Open</Link>
     case "service": return <Link to="/projects/$id/services/$serviceId/permissions" params={{ id: p, serviceId: r.to.id }} className="text-xs text-primary hover:underline">Open</Link>
     case "stack": return <Link to="/projects/$id/stacks/$stackId/permissions" params={{ id: p, stackId: r.to.id }} className="text-xs text-primary hover:underline">Open</Link>
     case "job": return <Link to="/projects/$id/jobs/$jobId/permissions" params={{ id: p, jobId: r.to.id }} className="text-xs text-primary hover:underline">Open</Link>
@@ -377,12 +378,13 @@ function AddRule({ orgId, token, open, editing, onOpenChange, onAdded }: {
                     <OptionSelect label="In it" value={item} onChange={(v) => { setItem(v); setReach(null) }} className="w-full"
                       options={[
                         { value: "", label: "The whole project" },
+                        ...((projects.data ?? []).find((p) => p.id === project)?.levels?.length ? [{ value: `production:${project}`, label: "Production only" }] : []),
                         ...(services.data ?? []).map((s) => ({ value: `service:${s.id}`, label: `${s.name} (${s.type === "database" ? "database" : "service"})` })),
                         ...(stacks.data ?? []).map((s) => ({ value: `stack:${s.id}`, label: `${s.name} (stack)` })),
                       ]} />
                   </Field>
                 )}
-                {project && (
+                {project && !item.startsWith("production:") && (
                   <div className="flex items-start gap-3 rounded-lg border border-border/40 bg-muted/10 px-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium">From their machines</p>

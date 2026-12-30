@@ -275,29 +275,29 @@ func TestAnAgentGivesNoAgentAdmin(t *testing.T) {
 	g.want(403, robot, "an agent makes itself another key", "POST", key(robot), `{"name":"spare"}`)
 	g.want(403, robot, "an agent makes another agent admin", "PATCH", role, `{"role":"admin"}`)
 
-	g.want(201, robot, "an agent creates a member agent", "POST", org+"/agents", `{"name":"helper","role":"member"}`)
-	g.want(201, robot, "an agent gives a member agent a key", "POST", key(plain), `{"name":"ci"}`)
+	g.want(403, robot, "an agent creates a member agent", "POST", org+"/agents", `{"name":"helper","role":"member"}`)
+	g.want(403, robot, "an agent gives a member agent a key", "POST", key(plain), `{"name":"ci"}`)
 	// Nor a person admin: their account would outlive the key.
 	g.want(403, robot, "an agent makes a person admin", "PATCH", org+"/members/"+g.member.String(), `{"role":"admin"}`)
 	newcomer := db.User{Username: "newcomer", Email: "newcomer@example.test"}
 	must(t, g.database.Create(&newcomer).Error)
 	g.want(403, robot, "an agent adds a person as admin", "POST", org+"/members", `{"email":"newcomer@example.test","role":"admin"}`)
 	g.want(403, robot, "an agent invites an admin", "POST", org+"/invitations", `{"email":"boss@example.test","role":"admin"}`)
-	g.want(200, robot, "an agent invites a member", "POST", org+"/invitations", `{"email":"helper@example.test","role":"member"}`)
+	g.want(403, robot, "an agent invites a member", "POST", org+"/invitations", `{"email":"helper@example.test","role":"member"}`)
 	if got, _ := g.do(g.owner, middleware.CredentialOAuth, "PATCH", org+"/members/"+g.member.String(), `{"role":"admin"}`); got != 403 {
 		t.Errorf("a person's assistant, through MCP, makes someone admin: %d, want 403", got)
 	}
 	if got, _ := g.do(g.owner, middleware.CredentialCLI, "PATCH", org+"/members/"+g.member.String(), `{"role":"member"}`); got != 204 {
 		t.Errorf("a person's CLI sets a role: %d, want 204", got)
 	}
-	g.want(200, robot, "an agent adds a person as member", "POST", org+"/members", `{"email":"newcomer@example.test","role":"member"}`)
+	g.want(403, robot, "an agent adds a person as member", "POST", org+"/members", `{"email":"newcomer@example.test","role":"member"}`)
 	g.want(204, g.owner, "a person makes a person admin", "PATCH", org+"/members/"+g.member.String(), `{"role":"admin"}`)
 	g.want(204, g.owner, "and a member again", "PATCH", org+"/members/"+g.member.String(), `{"role":"member"}`)
 
 	grant := func(to uuid.UUID) string { return org + "/members/" + to.String() + "/permissions" }
 	update := `{"resource_type":"project","resource_id":"` + g.mine["project"] + `","action":"update"}`
 	g.want(403, robot, "an agent gives another agent rights", "POST", grant(plain), update)
-	g.want(204, robot, "an agent gives a person rights", "POST", grant(g.member), update)
+	g.want(403, robot, "an agent gives a person rights", "POST", grant(g.member), update)
 	g.want(204, g.owner, "a person gives an agent rights", "POST", grant(plain), update)
 
 	// An agent whose organization cannot be told is refused, not taken for a person.
@@ -353,11 +353,20 @@ func TestATerminalTellsNoOneWhatItsAddressNames(t *testing.T) {
 			t.Errorf("no ticket, %s: %d, want 401", path, code)
 		}
 	}
-	for _, path := range []string{node(g.other()["node"]), pod(g.theirs["service"])} {
-		ticket, _, err := svcs.Tickets.Mint(g.owner)
+	for path, target := range map[string]uuid.UUID{node(g.other()["node"]): g.other().id("node"), pod(g.theirs["service"]): g.mine.id("projects")} {
+		ticket, _, err := svcs.Tickets.Mint(g.owner, target)
 		must(t, err)
 		if code := open(path, ticket); code != http.StatusNotFound {
 			t.Errorf("the owner's ticket, %s: %d, want 404", path, code)
+		}
+	}
+	// A ticket opens only what it was made for: one for a staging level, which
+	// asks nothing, is no way into production or onto a machine.
+	for _, path := range []string{node(g.mine["node"]), pod(g.mine["service"])} {
+		ticket, _, err := svcs.Tickets.Mint(g.owner, g.mine.id("level_id"))
+		must(t, err)
+		if code := open(path, ticket); code != http.StatusUnauthorized {
+			t.Errorf("a ticket for something else, %s: %d, want 401", path, code)
 		}
 	}
 }
@@ -386,13 +395,14 @@ func TestATerminalTellsAStrangerNothing(t *testing.T) {
 	g := newScopeRig(t)
 	svcs, r := g.svc, g.router
 	stranger := g.other().id("members")
-	for _, path := range []string{
-		"/api/v1/orgs/" + g.mine["org"] + "/nodes/" + g.mine["node"] + "/terminal",
-		"/api/v1/orgs/" + g.mine["org"] + "/nodes/" + uuid.NewString() + "/terminal",
-		g.project + "/services/" + g.mine["service"] + "/pods/p/terminal",
-		g.project + "/services/" + uuid.NewString() + "/pods/p/terminal",
+	nowhere := uuid.New()
+	for path, target := range map[string]uuid.UUID{
+		"/api/v1/orgs/" + g.mine["org"] + "/nodes/" + g.mine["node"] + "/terminal":   g.mine.id("node"),
+		"/api/v1/orgs/" + g.mine["org"] + "/nodes/" + nowhere.String() + "/terminal": nowhere,
+		g.project + "/services/" + g.mine["service"] + "/pods/p/terminal":            g.mine.id("projects"),
+		g.project + "/services/" + uuid.NewString() + "/pods/p/terminal":             g.mine.id("projects"),
 	} {
-		ticket, _, err := svcs.Tickets.Mint(stranger)
+		ticket, _, err := svcs.Tickets.Mint(stranger, target)
 		must(t, err)
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest("GET", path+"?ticket="+ticket, nil))

@@ -830,10 +830,10 @@ func (s *NodeService) registerWithRow(ctx context.Context, row db.NodeProvisioni
 	if err := s.checkClusterAgentRegistration(ctx, &row, reg, tailscaleIP); err != nil {
 		return nil, "", err
 	}
-	// A token minted for a project joins the network only, whatever the
-	// machine asks: a cluster node is handed the cluster's join token, which
-	// a member who is not an admin must never get.
-	if row.ProjectID != nil {
+	// A token minted for a project, or for the network only, joins the network
+	// only, whatever the machine asks: a cluster node is handed the cluster's
+	// join token, which a member or a connected app must never get.
+	if row.ProjectID != nil || row.MeshRole == db.MeshRoleMesh {
 		if reg != nil || (meshRole != "" && meshRole != db.MeshRoleMesh) {
 			return nil, "", ErrProjectJoinMeshOnly
 		}

@@ -252,7 +252,8 @@ function ServiceLayout() {
 
       {deployGuard.dialog}
       {(deployMutation.error || startMutation.error || stopMutation.error) && <p role="alert" className="mx-8 mt-4 text-sm text-destructive">{(deployMutation.error || startMutation.error || stopMutation.error)?.message}</p>}
-      <div className="flex-1">
+      {/* A column, so a tab's save bar can reach the bottom of the window. */}
+      <div className="flex flex-1 flex-col">
         <Outlet />
       </div>
     </div>
