@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	db "github.com/meshploy/packages/db"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -33,6 +34,12 @@ func (s *DeploymentService) ResumeInFlight(ctx context.Context) {
 	for _, d := range deps {
 		if _, waits := s.awaiting.Load(d.ID); waits {
 			continue // asked for since the restart, and held by an upgrade of k3s
+		}
+		if strings.HasSuffix(d.Log, waitsForK3s) {
+			// At once: a stack's rollout is picked up next, and follows what
+			// takes its place.
+			s.resume(ctx, d)
+			continue
 		}
 		go s.resume(context.WithoutCancel(ctx), d)
 	}
@@ -132,14 +139,28 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 // waited for its end when the API stopped: nothing of it had started.
 func (s *DeploymentService) startHeld(ctx context.Context, d db.Deployment) {
 	d.Log = strings.TrimSuffix(d.Log, waitsForK3s)
-	if s.replaced(ctx, d) {
+	if s.dropIfReplaced(ctx, d) {
 		return
 	}
-	if _, err := s.Trigger(ctx, TriggerInput{ServiceID: d.ServiceID}); err != nil {
+	by, err := s.Trigger(ctx, TriggerInput{ServiceID: d.ServiceID})
+	if err != nil {
 		s.failDeployment(d.ID, d.Log+restartNote+"it waited for the upgrade of k3s, and could not be started again: "+err.Error())
 		return
 	}
+	s.followInstead(ctx, d.ID, by.ID)
 	s.setStatus(d.ID, db.DeploymentFailed, d.Log+restartNote+"it waited for the upgrade of k3s, and another deployment takes its place.")
+}
+
+// followInstead has the stack rollouts that follow a deployment follow the one
+// that takes its place.
+func (s *DeploymentService) followInstead(ctx context.Context, old, by uuid.UUID) {
+	var runs []db.StackRun
+	if err := s.db.WithContext(ctx).Where("status = ? AND rollout LIKE ?", db.StackRunRunning, "%"+old.String()+"%").Find(&runs).Error; err != nil {
+		log.Printf("resume deployments: the stack that follows %s: %v", old, err)
+	}
+	for _, run := range runs {
+		s.db.WithContext(ctx).Model(&run).Update("rollout", strings.ReplaceAll(run.Rollout, old.String(), by.String()))
+	}
 }
 
 // appliedImage is the image the service's workload in the cluster runs.

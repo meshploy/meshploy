@@ -457,16 +457,16 @@ func (s *DeploymentService) awaitK3s(ctx context.Context, d db.Deployment) bool 
 	defer s.awaiting.Delete(d.ID)
 	s.setStatus(d.ID, d.Status, d.Log+waitsForK3s)
 	s.k3s.Wait(ctx)
-	if s.replaced(ctx, d) {
+	if s.dropIfReplaced(ctx, d) {
 		return false
 	}
 	s.setStatus(d.ID, d.Status, d.Log)
 	return true
 }
 
-// replaced ends d when a newer deployment of its service waited for the upgrade
+// dropIfReplaced ends d when a newer deployment of its service waited for the upgrade
 // of k3s with it: started together, the older one could end last and win.
-func (s *DeploymentService) replaced(ctx context.Context, d db.Deployment) bool {
+func (s *DeploymentService) dropIfReplaced(ctx context.Context, d db.Deployment) bool {
 	var newer int64
 	if err := s.db.WithContext(ctx).Model(&db.Deployment{}).
 		Where("service_id = ? AND id <> ? AND created_at >= ? AND status <> ?", d.ServiceID, d.ID, d.CreatedAt, db.DeploymentFailed).

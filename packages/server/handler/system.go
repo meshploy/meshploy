@@ -512,8 +512,8 @@ func (h *Handler) GetK3s(ctx context.Context, input *GetK3sInput) (*struct{ Body
 }
 
 // allowK3sChange is the person who owns the server, having confirmed it's them.
-func (h *Handler) allowK3sChange(ctx context.Context) (uuid.UUID, error) {
-	if err := h.requireServerOwner(ctx, "upgrade its k3s"); err != nil {
+func (h *Handler) allowK3sChange(ctx context.Context, what string) (uuid.UUID, error) {
+	if err := h.requireServerOwner(ctx, what); err != nil {
 		return uuid.Nil, err
 	}
 	if err := h.allow(ctx, changeServer, uuid.Nil); err != nil {
@@ -523,7 +523,7 @@ func (h *Handler) allowK3sChange(ctx context.Context) (uuid.UUID, error) {
 }
 
 func (h *Handler) RequestK3sUpgrade(ctx context.Context, input *RequestK3sUpgradeInput) (*K3sRequestOutput, error) {
-	userID, err := h.allowK3sChange(ctx)
+	userID, err := h.allowK3sChange(ctx, "upgrade its k3s")
 	if err != nil {
 		return nil, err
 	}
@@ -531,7 +531,7 @@ func (h *Handler) RequestK3sUpgrade(ctx context.Context, input *RequestK3sUpgrad
 }
 
 func (h *Handler) SetK3sSettings(ctx context.Context, input *SetK3sSettingsInput) (*K3sRequestOutput, error) {
-	userID, err := h.allowK3sChange(ctx)
+	userID, err := h.allowK3sChange(ctx, "choose when its k3s takes patches")
 	if err != nil {
 		return nil, err
 	}

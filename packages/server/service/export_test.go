@@ -5,6 +5,7 @@ import (
 	appk8s "github.com/meshploy/packages/server/k8s"
 	"github.com/meshploy/packages/server/templates"
 	"net"
+	"testing"
 	"time"
 
 	meshdb "github.com/meshploy/packages/db"
@@ -390,4 +391,11 @@ func BackupTickForTest(ctx context.Context, s *Services) { s.Backups.schedulerTi
 // FollowK3sForTest follows the upgrades of k3s, looking that often.
 func FollowK3sForTest(ctx context.Context, s *Services, every time.Duration) {
 	go s.System.followK3s(ctx, every)
+}
+
+// BackupBeatForTest has a backup under way told again every so often.
+func BackupBeatForTest(t *testing.T, every time.Duration) {
+	orig := k3sBackupBeat
+	t.Cleanup(func() { k3sBackupBeat = orig })
+	k3sBackupBeat = every
 }

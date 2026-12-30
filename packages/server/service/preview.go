@@ -504,6 +504,7 @@ func (s *PreviewService) SyncSoon(projectID uuid.UUID) {
 func (s *PreviewService) OnRepoEvent(integrationID uuid.UUID, repo string, pushed bool) {
 	go func() {
 		ctx := context.Background()
+		s.k3s.Wait(ctx)
 		var roots []uuid.UUID
 		if err := s.db.WithContext(ctx).Model(&db.PreviewSettings{}).
 			Joins("JOIN projects ON projects.id = preview_settings.project_id").

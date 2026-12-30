@@ -80,7 +80,7 @@ func (s *SystemService) GetK3s(ctx context.Context, userID uuid.UUID, requestID 
 // goes, not the machines' names nor what failed.
 func (st K3sStatus) forMembers() K3sStatus {
 	if r := st.Report; r != nil {
-		st.Report = &hostagent.K3sReport{CheckedAt: r.CheckedAt, Current: r.Current, Next: r.Next, NeedsMeshploy: r.NeedsMeshploy}
+		st.Report = &hostagent.K3sReport{CheckedAt: r.CheckedAt, Current: r.Current, Next: r.Next, NeedsMeshploy: r.NeedsMeshploy, TooOldFor: r.TooOldFor}
 		if r.Error != "" {
 			st.Report.Error = k3sOwnerSees
 		}
@@ -142,6 +142,8 @@ var (
 	// cluster agent that is gone it takes far longer, and the last answer
 	// stands meanwhile.
 	k3sHoldPatience = time.Second
+	// k3sBackupBeat is how often a backup under way is told again.
+	k3sBackupBeat = hostagent.BackupBeat
 )
 
 // K3sHold holds changes to the cluster while its k3s is upgraded: going back
@@ -224,7 +226,7 @@ func (h *K3sHold) BackingUp() (done func()) {
 }
 
 func (h *K3sHold) keepTelling(beat chan struct{}) {
-	t := time.NewTicker(hostagent.BackupBeat)
+	t := time.NewTicker(k3sBackupBeat)
 	defer t.Stop()
 	for {
 		select {
@@ -335,6 +337,9 @@ func (s *SystemService) toldK3s(ctx context.Context, run *hostagent.K3sRun) *hos
 func (s *SystemService) tellK3s(ctx context.Context, run *hostagent.K3sRun) {
 	data := NotificationData{Detail: run.From + " → " + run.To}
 	if run.Error == "" {
+		if n := len(run.Reboot); n > 0 {
+			data.Detail += fmt.Sprintf(". Machines to restart to finish: %d, named in Settings", n)
+		}
 		s.tellK3sEvent(ctx, "cluster.upgraded", data)
 		return
 	}

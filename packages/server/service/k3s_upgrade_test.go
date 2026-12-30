@@ -149,7 +149,7 @@ func TestTheEndOfAnUpgradeOfK3sIsToldOnce(t *testing.T) {
 	failed.ID, failed.State, failed.Error, failed.RolledBack = "2", "failed", "box: not ready", true
 	reportK3s(t, hostDir, hostagent.K3sRunFile, failed)
 	require.Eventually(t, func() bool { return len(told()) == 1 }, 5*time.Second, 20*time.Millisecond)
-	done.ID = "3"
+	done.ID, done.Reboot = "3", map[string]string{"box": "1"}
 	reportK3s(t, hostDir, hostagent.K3sRunFile, done)
 	require.Eventually(t, func() bool { return len(told()) == 2 }, 5*time.Second, 20*time.Millisecond)
 	time.Sleep(100 * time.Millisecond)
@@ -173,6 +173,7 @@ func TestTheEndOfAnUpgradeOfK3sIsToldOnce(t *testing.T) {
 
 	var sent []meshdb.NotificationDelivery
 	require.NoError(t, e.db.Find(&sent).Error)
+	assert.Contains(t, fmt.Sprint(sent), "Machines to restart to finish: 1")
 	for _, d := range sent {
 		assert.NotContains(t, fmt.Sprint(d.Data), "box", "what failed is the owner's to read")
 	}
@@ -256,6 +257,9 @@ func TestTheAPIRefusesChangesDuringAnUpgradeOfK3s(t *testing.T) {
 		api.ServeHTTP(w, r)
 		return w.Code
 	}
+	health := httptest.NewRecorder()
+	api.ServeHTTP(health, httptest.NewRequest("GET", "/health", nil))
+	assert.Contains(t, health.Body.String(), `"holds_for_k3s":true`, "the CLI starts no upgrade without it")
 	assert.NotEqual(t, http.StatusServiceUnavailable, join())
 	reportK3s(t, hostDir, hostagent.K3sRunFile, runningK3s())
 	assert.Eventually(t, func() bool { return join() == http.StatusServiceUnavailable }, 10*time.Second, 100*time.Millisecond)
@@ -269,14 +273,23 @@ func TestPreviewsWaitForTheUpgradeOfK3s(t *testing.T) {
 	service.UseK8sForTest(svcs, fake.NewSimpleClientset())
 	var asked atomic.Int32
 	service.UsePullsForTest(svcs, func(string) ([]service.PullRequest, error) { asked.Add(1); return nil, nil })
-	reportK3s(t, hostDir, hostagent.K3sRunFile, runningK3s())
-	svcs.Previews.SyncSoon(w.prod)
-	time.Sleep(300 * time.Millisecond)
-	assert.Zero(t, asked.Load())
-	over := runningK3s()
-	over.State = "succeeded"
-	reportK3s(t, hostDir, hostagent.K3sRunFile, over)
-	assert.Eventually(t, func() bool { return asked.Load() > 0 }, 10*time.Second, 50*time.Millisecond)
+	var git meshdb.GitIntegration
+	require.NoError(t, w.db.First(&git).Error)
+	for name, sync := range map[string]func(){
+		"asked for": func() { svcs.Previews.SyncSoon(w.prod) },
+		"a webhook": func() { svcs.Previews.OnRepoEvent(git.ID, "acme/shop", false) },
+	} {
+		run := runningK3s()
+		reportK3s(t, hostDir, hostagent.K3sRunFile, run)
+		time.Sleep(2100 * time.Millisecond) // the last look at the upgrade stands for two seconds
+		asked.Store(0)
+		sync()
+		time.Sleep(300 * time.Millisecond)
+		assert.Zero(t, asked.Load(), name)
+		run.State = "succeeded"
+		reportK3s(t, hostDir, hostagent.K3sRunFile, run)
+		assert.Eventually(t, func() bool { return asked.Load() > 0 }, 10*time.Second, 50*time.Millisecond, name)
+	}
 }
 
 // Two deployments of a service asked for during an upgrade: only the newest
@@ -442,4 +455,48 @@ func TestOnlyWhatWaitedStartsAnewAfterARestart(t *testing.T) {
 		assert.Contains(t, got.Log, why)
 		assert.NotContains(t, got.Log, "Waiting for the upgrade of k3s")
 	}
+}
+
+// A long backup stays known to the host agent, which forgets one that is not
+// told again.
+func TestABackupUnderWayIsToldAgain(t *testing.T) {
+	_, svc, hostDir := newMigrationEnv(t, true)
+	service.BackupBeatForTest(t, 20*time.Millisecond)
+	flag := filepath.Join(hostDir, hostagent.BackupFile)
+	done := svc.K3s.BackingUp()
+	require.NoError(t, os.Remove(flag))
+	require.Eventually(t, func() bool { return hostagent.BackupRunning(hostagent.Local(hostDir), time.Now()) }, 5*time.Second, 10*time.Millisecond)
+	done()
+	time.Sleep(100 * time.Millisecond)
+	assert.False(t, hostagent.BackupRunning(hostagent.Local(hostDir), time.Now()))
+}
+
+// The API restarted while a stack's first service waited: the rollout goes on
+// with what takes its place.
+func TestAStackFollowsWhatTakesTheHeldDeploymentsPlace(t *testing.T) {
+	e, _, hostDir := newMigrationEnv(t, true)
+	ctx := context.Background()
+	reportK3s(t, hostDir, hostagent.K3sRunFile, runningK3s())
+	web := heldService(t, e, "stacked")
+	old := meshdb.Deployment{ServiceID: web.ID, Status: meshdb.DeploymentDeploying, Source: meshdb.DeploySourceImage, Image: "nginx:1", Log: held}
+	require.NoError(t, e.db.Create(&old).Error)
+	stack := meshdb.Stack{ProjectID: web.ProjectID, Name: "s"}
+	require.NoError(t, e.db.Create(&stack).Error)
+	steps, err := json.Marshal([]service.RolloutStep{{Name: "web", ServiceID: web.ID, DeploymentID: &old.ID, Status: service.RolloutStarted}})
+	require.NoError(t, err)
+	run := meshdb.StackRun{StackID: stack.ID, Kind: "apply", Status: meshdb.StackRunRunning, Rollout: string(steps)}
+	require.NoError(t, e.db.Create(&run).Error)
+
+	restarted := service.New(e.db, &config.Config{HostDir: hostDir})
+	service.UseK8sForTest(restarted, fake.NewSimpleClientset())
+	restarted.Deployments.ResumeInFlight(ctx)
+	var by meshdb.Deployment
+	require.NoError(t, e.db.First(&by, "service_id = ? AND id <> ?", web.ID, old.ID).Error)
+	restarted.Stacks.ResumeRuns(ctx)
+	time.Sleep(300 * time.Millisecond)
+	view, err := restarted.Stacks.GetRun(ctx, stack.ID, run.ID)
+	require.NoError(t, err)
+	assert.Equal(t, meshdb.StackRunRunning, view.Status)
+	require.Len(t, view.Rollout, 1)
+	assert.Equal(t, by.ID, *view.Rollout[0].DeploymentID)
 }
