@@ -24,7 +24,7 @@ const demoTemplates = [
     },
     compose: `services:
   pgadmin:
-    image: dpage/pgadmin4:8.14
+    image: dpage/pgadmin4:9.20
     environment:
       PGADMIN_DEFAULT_EMAIL: \${PGADMIN_EMAIL}
       PGADMIN_DEFAULT_PASSWORD: \${PGADMIN_PASSWORD}

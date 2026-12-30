@@ -2,7 +2,7 @@ id: pgadmin
 name: pgAdmin 4
 description: Web-based administration and management tool for PostgreSQL.
 category: database
-version: 1.0.0
+version: 1.1.0
 icon: logo.svg
 links:
   website: https://www.pgadmin.org
