@@ -147,7 +147,8 @@ type K3sRun struct {
 	// RebootBefore is what Reboot goes back to with the machines.
 	RebootBefore map[string]string `json:"reboot_before,omitempty"`
 	// CatchUp is the one machine that moves, while that is what runs: the rest
-	// of the cluster stays as the upgrade left it.
+	// of the cluster stays as the upgrade left it. Once State says it is over,
+	// it is a machine that could not go back.
 	CatchUp *K3sCatchUp `json:"catch_up,omitempty"`
 	// Log is each step with its time.
 	Log []string `json:"log,omitempty"`
@@ -156,8 +157,8 @@ type K3sRun struct {
 // K3sCatchUp is a machine being brought to the server's release by itself.
 type K3sCatchUp struct {
 	Machine string `json:"machine"`
-	// To is the release it goes back to when it cannot follow.
-	To string `json:"to"`
+	// Back is the release it goes back to when it cannot follow.
+	Back string `json:"back"`
 	// State and Reboot are the run's state, and the machine's entry in Reboot,
 	// before it: both come back with it.
 	State  string `json:"state"`

@@ -107,13 +107,16 @@ func (h *Host) Apps() (map[string]int, error) {
 	return apps, nil
 }
 
+// NoAnswer is Busy's answer when the cluster gives none.
+const NoAnswer = "The cluster does not answer."
+
 // Busy says what Meshploy is doing in the cluster that moving a machine would
 // cut: a build, a job or a deployment, or outside, what the cluster does not
 // show, such as a backup.
 func (h *Host) Busy(outside string) string {
 	what, err := h.busy(outside)
 	if err != nil {
-		return "The cluster does not answer."
+		return NoAnswer
 	}
 	if what == "" {
 		return ""
@@ -166,7 +169,7 @@ func (h *Host) Blockers(r Release, meshploy, outside string) []string {
 	}
 	nodes, err := h.Nodes()
 	if err != nil {
-		return append(why, "The cluster does not answer.")
+		return append(why, NoAnswer)
 	}
 	for _, n := range nodes {
 		switch {

@@ -19,8 +19,9 @@ import (
 const githubRepo = "meshploy/meshploy"
 
 // githubWeb is where releases are read from, and githubAPI where they are with
-// a token, or when the site did not answer: without one, the API takes 60
-// requests an hour per address. Vars so tests can serve releases from a local
+// a token: without one, it takes 60 requests an hour per address. It is also
+// asked when the site did not answer, but not for a release's deploy/ archive,
+// which only the site gives without a token. Vars so tests can serve releases from a local
 // server.
 var (
 	githubWeb = "https://github.com"

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/meshploy/apps/cli/internal/k3s"
@@ -24,7 +25,13 @@ const (
 	k3sReleasesEvery = 24 * time.Hour
 	k3sReleasesRetry = time.Hour
 	k3sCatchUpRetry  = 24 * time.Hour
+	// One refused as it started, by a build for instance, has moved nothing.
+	k3sRefusedRetry = 10 * time.Minute
 )
+
+// k3sListChanged says the releases were read since the keeper did, and offer
+// another one than it reported.
+var k3sListChanged atomic.Bool
 
 // k3sInstalled is whether this machine runs the cluster's server.
 var k3sInstalled = func() bool { return fileExists("/var/lib/rancher/k3s/server/node-token") }
@@ -39,16 +46,30 @@ type k3sKeeper struct {
 	listAt   time.Time
 	night    string // the last night an upgrade was started by itself
 	blocked  string // what kept the patch from starting the last time
-	missed   string // the same, once that night's hour is over
-	// tried is when each machine was last brought to a release, by
+	reason   string // the same, reported once that night's hour is over
+	// tried is the last attempt to bring each machine to a release, by
 	// "<machine> <release>".
-	tried map[string]time.Time
+	tried map[string]catchUpTry
+	err   error // of the last look
 }
 
+type catchUpTry struct {
+	at time.Time
+	// ended is when the last run had ended by then: the same one still, and
+	// this attempt never ran.
+	ended string
+}
+
+// check looks once a minute, and answers what it last found until then.
 func (k *k3sKeeper) check(now time.Time) error {
-	if !k3sInstalled() || now.Sub(k.reported) < k3sReportEvery {
-		return nil
+	if !k3sInstalled() || now.Sub(k.reported) < k3sReportEvery && !k3sListChanged.Load() {
+		return k.err
 	}
+	k.err = k.look(now)
+	return k.err
+}
+
+func (k *k3sKeeper) look(now time.Time) error {
 	run, err := readK3sRun()
 	if err != nil || run != nil && run.State == k3s.Running {
 		return err
@@ -58,7 +79,7 @@ func (k *k3sKeeper) check(now time.Time) error {
 	if k.listErr != nil {
 		every = k3sReleasesRetry
 	}
-	if now.Sub(k.listAt) >= every {
+	if k3sListChanged.Swap(false) || now.Sub(k.listAt) >= every {
 		k.listAt = now
 		// A list that cannot be read offers nothing, rather than an old one.
 		k.list, k.listErr = k3sReleases("")
@@ -104,7 +125,11 @@ func (k *k3sKeeper) check(now time.Time) error {
 			if missed {
 				report.Behind = append(report.Behind, n.Name)
 			}
-			if (missed || ahead) && n.Ready && now.Sub(k.tried[n.Name+" "+current]) >= k3sCatchUpRetry {
+			last, wait := k.tried[n.Name+" "+current], k3sCatchUpRetry
+			if last.ended == run.FinishedAt {
+				wait = k3sRefusedRetry
+			}
+			if (missed || ahead) && n.Ready && now.Sub(last.at) >= wait {
 				stray = n.Name
 			}
 		}
@@ -115,9 +140,9 @@ func (k *k3sKeeper) check(now time.Time) error {
 		k.blocked = ""
 	}
 	if local.Hour() != report.Settings.Hour || k.blocked == "" {
-		k.missed = k.blocked
+		k.reason = k.blocked
 	}
-	report.NightBlocked = k.missed
+	report.NightBlocked = k.reason
 	if err := writeHostJSON(filepath.Join(hostagent.StateDir(hostDir), hostagent.K3sFile), report); err != nil {
 		return err
 	}
@@ -128,21 +153,21 @@ func (k *k3sKeeper) check(now time.Time) error {
 	if running, err := upgradeRunning(); err != nil || running {
 		return err
 	}
-	if stray != "" && k.listErr == nil && k3sBusy() == "" {
+	if stray != "" && k.listErr == nil && k3sAPI() == "" && k3sBusy() == "" {
 		if err := launchK3s("--catch-up", stray); err != nil {
 			return err
 		}
 		if k.tried == nil {
-			k.tried = map[string]time.Time{}
+			k.tried = map[string]catchUpTry{}
 		}
-		k.tried[stray+" "+current] = now
+		k.tried[stray+" "+current] = catchUpTry{now, run.FinishedAt}
 		return nil
 	}
 	if !report.Settings.Auto || patch == nil || local.Hour() != report.Settings.Hour || k.night == local.Format(time.DateOnly) {
 		return nil
 	}
 	// One that failed here waits for a person.
-	if run != nil && run.State == k3s.Failed && run.To == patch.K3s {
+	if run != nil && run.State == k3s.Failed && (run.To == patch.K3s || !run.RolledBack) {
 		return nil
 	}
 	// Asked again until the hour ends: what blocks it may be over by then.
@@ -187,12 +212,16 @@ func launchRequestedK3s(req hostagent.Request) ([]byte, error) {
 	} else if running {
 		return nil, errAnotherUpgrade
 	}
+	if err := k3sWentBack(); err != nil {
+		return nil, err
+	}
 	list, err := k3sReleases("")
 	if err != nil {
 		return nil, err
 	}
 	next := k3s.Next(list, k3sRelease(), false, Version)
 	if err := checkAskedRelease(next, req.Args["release"]); err != nil {
+		k3sListChanged.Store(true)
 		return nil, err
 	}
 	if next == nil {
@@ -201,7 +230,7 @@ func launchRequestedK3s(req hostagent.Request) ([]byte, error) {
 	if why := k3sBlockers(*next); len(why) > 0 {
 		return nil, errors.New(strings.Join(why, " "))
 	}
-	if err := launchK3s("--to", next.K3s, "--requested-by", clip(req.RequestedBy)); err != nil {
+	if err := launchK3s("--to", next.K3s, "--requested-by", clip(req.RequestedBy), "--request", req.ID); err != nil {
 		return nil, err
 	}
 	return json.Marshal(map[string]string{"to": next.K3s})

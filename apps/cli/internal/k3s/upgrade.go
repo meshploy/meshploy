@@ -22,6 +22,9 @@ const (
 // State is one upgrade, as it is written to disk.
 type State = hostagent.K3sRun
 
+// errGone is a machine that was removed from the cluster.
+var errGone = errors.New("no longer in the cluster")
+
 // NeedsReboot names the machines st asked to restart that have not since.
 func NeedsReboot(st State, nodes []Node) []string {
 	var names []string
@@ -126,6 +129,8 @@ func (u *Upgrader) Upgrade(st *State, r Release) error {
 		err = u.healthy(apps)
 	}
 	if err != nil {
+		// The console shows what follows "the server: ", or a machine's name,
+		// beside that machine (failureOf in k3s-section.tsx).
 		st.FailedOn = server.Name
 		return u.TakeBack(st, fmt.Errorf("the server: %w", err))
 	}
@@ -169,9 +174,9 @@ func (u *Upgrader) move(st *State, n Node, r Release, apps map[string]int) error
 }
 
 // BeginCatchUp makes st say that one machine moves, and that it goes back to
-// the release to when it is cut short.
-func BeginCatchUp(st *State, machine, to string) {
-	st.CatchUp = &hostagent.K3sCatchUp{Machine: machine, To: to, State: st.State, Reboot: st.Reboot[machine]}
+// the release back when it is cut short.
+func BeginCatchUp(st *State, machine, back string) {
+	st.CatchUp = &hostagent.K3sCatchUp{Machine: machine, Back: back, State: st.State, Reboot: st.Reboot[machine]}
 	st.State = Running
 }
 
@@ -191,19 +196,20 @@ func (u *Upgrader) CatchUp(st *State, n Node, r Release) error {
 	if st.CatchUp.State == Succeeded {
 		st.Error, st.FailedOn = "", ""
 	}
-	u.endCatchUp(st)
+	u.endCatchUp(st, true)
 	return nil
 }
 
 // SendBack returns the machine BeginCatchUp named to the release it says. A
 // nil cause is a machine meant to go back, any other why it could not follow.
+// One that does not go back stays in st.CatchUp, to be tried again.
 func (u *Upgrader) SendBack(st *State, cause error) error {
 	c := st.CatchUp
-	u.step(st, "Going back to %s on %s", c.To, c.Machine)
+	u.step(st, "Going back to %s on %s", c.Back, c.Machine)
 	u.awaitServer()
-	told := u.Cluster.RevertNode(c.Machine, c.To)
-	err := cause
-	if back := u.ready(c.Machine, c.To, nil); back != nil {
+	told := u.Cluster.RevertNode(c.Machine, c.Back)
+	err, back := cause, u.ready(c.Machine, c.Back, nil)
+	if back != nil {
 		err = errors.Join(cause, back, told)
 	}
 	if c.Reboot != "" {
@@ -212,15 +218,18 @@ func (u *Upgrader) SendBack(st *State, cause error) error {
 		delete(st.Reboot, c.Machine)
 	}
 	if err != nil {
-		err = fmt.Errorf("%s stays on %s: %w", c.Machine, c.To, err)
+		err = fmt.Errorf("%s stays on %s: %w", c.Machine, c.Back, err)
 		st.Error, st.FailedOn = err.Error(), c.Machine
 	}
-	u.endCatchUp(st)
+	u.endCatchUp(st, back == nil)
 	return err
 }
 
-func (u *Upgrader) endCatchUp(st *State) {
-	st.State, st.CatchUp = st.CatchUp.State, nil
+func (u *Upgrader) endCatchUp(st *State, over bool) {
+	st.State = st.CatchUp.State
+	if over {
+		st.CatchUp = nil
+	}
 	u.step(st, "")
 }
 
@@ -251,7 +260,7 @@ func (u *Upgrader) TakeBack(st *State, cause error) error {
 		// counts is where it ends up.
 		was := cmp.Or(st.Was[name], st.From)
 		told := u.Cluster.RevertNode(name, was)
-		if err := u.ready(name, was, nil); err != nil {
+		if err := u.ready(name, was, nil); err != nil && !errors.Is(err, errGone) {
 			failed = append(failed, fmt.Errorf("%s did not go back: %w", name, errors.Join(err, told)))
 		}
 	}
@@ -310,7 +319,7 @@ func (u *Upgrader) ready(name, version string, found *Node) error {
 			}
 			return nil
 		}
-		return errors.New("no longer in the cluster")
+		return errGone
 	})
 }
 

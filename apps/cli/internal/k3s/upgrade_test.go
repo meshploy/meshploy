@@ -312,3 +312,18 @@ func TestASlowClusterDoesNotStretchTheWait(t *testing.T) {
 	}))
 	assert.LessOrEqual(t, asked, 4)
 }
+
+type withoutNode struct{ *fakeCluster }
+
+func (withoutNode) RevertNode(string, string) error { return errors.New("not found") }
+
+// Removed from the cluster, a machine has nothing left to take back: it must
+// not hold back every upgrade after.
+func TestAMachineRemovedSinceDoesNotKeepTheRestFromGoingBack(t *testing.T) {
+	c := newFake(t, newer)
+	st := &State{State: Running, From: older, To: newer, ServerMoved: true, Moved: []string{"removed"}}
+	u := Upgrader{Cluster: withoutNode{c}, Save: func(State) {}, Tries: 2}
+	require.Error(t, u.TakeBack(st, errors.New("no")))
+	assert.True(t, st.RolledBack)
+	assert.Equal(t, []string{"server back"}, c.did)
+}

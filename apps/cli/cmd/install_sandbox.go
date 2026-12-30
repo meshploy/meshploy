@@ -54,6 +54,9 @@ func runInstallSandbox(_ *cobra.Command, _ []string) error {
 	if unit == "" {
 		return fmt.Errorf("k3s is not running here: only a node in the cluster can run sandboxed projects")
 	}
+	if err := noK3sUpgrade(); err != nil {
+		return err
+	}
 
 	arch, ok := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
 	if !ok {

@@ -179,12 +179,19 @@ func TestKeeperBringsBackAMachineThatWasOff(t *testing.T) {
 	assert.Equal(t, []string{"--catch-up late"}, *started, "only one an upgrade left behind, and once it did start")
 	require.NoError(t, check(25*time.Hour))
 	assert.Len(t, *started, 2, "again the next day when it is still behind")
+
+	// It ran, that is what the day is for; one refused as it started is sooner.
+	require.NoError(t, check(25*time.Hour+30*time.Minute))
+	assert.Len(t, *started, 3)
+	require.NoError(t, writeHostJSON(k3sRunPath(), k3s.State{State: k3s.Succeeded, Skipped: []string{"late"}, FinishedAt: "2026-12-30T10:00:00Z"}))
+	require.NoError(t, check(27*time.Hour))
+	assert.Len(t, *started, 3)
 }
 
 func TestARequestedUpgradeSaysWhatBlocksIt(t *testing.T) {
 	started := keeperFixture(t, &k3s.State{State: k3s.Succeeded})
 	ask := func(release string) error {
-		_, _, _, err := hostRunRequest(hostagent.Request{Type: hostagent.RequestClusterUpgrade, RequestedBy: "ada", Args: map[string]string{"release": release}})
+		_, _, _, err := hostRunRequest(hostagent.Request{ID: "7b0c", Type: hostagent.RequestClusterUpgrade, RequestedBy: "ada", Args: map[string]string{"release": release}})
 		return err
 	}
 	assert.ErrorContains(t, ask("v1.37.4+k3s1"), "updater is off")
@@ -200,7 +207,10 @@ func TestARequestedUpgradeSaysWhatBlocksIt(t *testing.T) {
 	assert.Empty(t, *started)
 
 	require.NoError(t, ask("v1.37.4+k3s1"))
-	assert.Equal(t, []string{"--to v1.37.4+k3s1 --requested-by ada"}, *started)
+	assert.Equal(t, []string{"--to v1.37.4+k3s1 --requested-by ada --request 7b0c"}, *started)
+
+	require.NoError(t, writeHostJSON(k3sRunPath(), k3s.State{State: k3s.Failed}))
+	assert.ErrorIs(t, ask("v1.37.4+k3s1"), errNotBack)
 }
 
 func TestTheHostAgentTakesBackAnUpgradeCutShort(t *testing.T) {
@@ -216,4 +226,34 @@ func TestTheHostAgentTakesBackAnUpgradeCutShort(t *testing.T) {
 	cancel()
 	require.NoError(t, <-done)
 	assert.Equal(t, "v1.37.3+k3s1", c.version)
+}
+
+func TestWhatIsOfferedFollowsAListThatChanged(t *testing.T) {
+	keeperFixture(t, &k3s.State{State: k3s.Succeeded})
+	updaterOn(t)
+	list := `[{"k3s":"v1.37.3+k3s1"},{"k3s":"v1.37.4+k3s1"}]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, list) }))
+	defer srv.Close()
+	k3sReleasesURL = srv.URL
+	var k k3sKeeper
+	now := time.Now()
+	require.NoError(t, k.check(now))
+	list = `[{"k3s":"v1.37.3+k3s1"},{"k3s":"v1.37.5+k3s1"}]`
+	_, _, _, err := hostRunRequest(hostagent.Request{Type: hostagent.RequestClusterUpgrade, Args: map[string]string{"release": "v1.37.4+k3s1"}})
+	require.ErrorContains(t, err, "no longer the release")
+	require.NoError(t, k.check(now.Add(time.Second)))
+	assert.Equal(t, "v1.37.5+k3s1", readK3sReport(t).Next)
+}
+
+func TestAKeeperThatCannotWriteSaysItOnce(t *testing.T) {
+	keeperFixture(t, &k3s.State{State: k3s.Succeeded})
+	require.NoError(t, os.MkdirAll(filepath.Join(hostagent.StateDir(hostDir), hostagent.K3sFile, "full"), 0o755))
+	var out strings.Builder
+	tell := sayOnce(&out, "k3s: ")
+	var k k3sKeeper
+	now := time.Now()
+	for i := range 20 {
+		tell(k.check(now.Add(time.Duration(i) * recoverInterval)))
+	}
+	assert.Equal(t, 1, strings.Count(out.String(), "k3s: "), out.String())
 }

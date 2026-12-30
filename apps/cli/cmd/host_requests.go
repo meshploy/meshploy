@@ -234,6 +234,11 @@ func takeMigrationCredential() ([]byte, error) {
 // routes, all inert, so it can be run, interrupted and run again while Dokploy
 // keeps serving.
 func runMigratePrepare() ([]byte, error) {
+	letK3s, err := keepK3sOut()
+	if err != nil {
+		return nil, err
+	}
+	defer letK3s()
 	plan, choices, err := setup.ReadConfirmedPlan()
 	if err != nil {
 		return nil, err

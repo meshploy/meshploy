@@ -203,19 +203,13 @@ func hostServe(ctx context.Context, logw io.Writer) error {
 	// due by itself.
 	go func() {
 		var keeper k3sKeeper
-		last := "" // an error that stays is logged once
-		tell := func(err error) {
-			if err != nil && err.Error() != last {
-				fmt.Fprintf(logw, "k3s: %v\n", err)
-				last = err.Error()
-			}
-		}
+		tellBack, tellKeeper := sayOnce(logw, "k3s: "), sayOnce(logw, "k3s: ")
 		t := time.NewTicker(recoverInterval)
 		defer t.Stop()
 		for {
 			_, err := takeBackInterrupted(logw)
-			tell(err)
-			tell(keeper.check(time.Now()))
+			tellBack(err)
+			tellKeeper(keeper.check(time.Now()))
 			select {
 			case <-ctx.Done():
 				return

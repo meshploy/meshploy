@@ -609,6 +609,8 @@ func clip(s string) string {
 const (
 	updaterLock       = "lock"
 	serverUpgradeLock = "server-upgrade.lock"
+	// migrationLock is shared by the stages of a migration.
+	migrationLock = "migration.lock"
 )
 
 // lockUpgrades takes every lock named, or none.
@@ -631,6 +633,23 @@ func lockUpgrades(names ...string) (unlock func(), ok bool, err error) {
 		held = append(held, u)
 	}
 	return unlock, true, nil
+}
+
+// shareLock takes a lock others may hold with it, but none that lockUpgrades
+// gives. It waits for one looking whether the lock is free, which lets go at once.
+func shareLock(name string) (unlock func(), err error) {
+	if err := os.MkdirAll(upgradeDir, 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(upgradeDir, name), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { f.Close() }, nil
 }
 
 // lockUpgrade takes the lock that keeps two runs from overlapping. ok is false
