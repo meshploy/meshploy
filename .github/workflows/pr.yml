@@ -178,6 +178,17 @@ jobs:
       - name: test
         run: cd apps/fetcher && go test ./... -race -v -timeout 120s
 
+  # ── k3s releases ──────────────────────────────────────────────────────────────
+  # Which k3s release the daily check tries next.
+  test-k3s-check:
+    name: k3s release choice test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: test
+        run: scripts/k3s-check/next.py test
+
   # ── Help topics ───────────────────────────────────────────────────────────────
   # The console's help, the docs' Concepts and the MCP server read one text;
   # this keeps every topic parseable and every term pointing at a section.
