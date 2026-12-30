@@ -63,3 +63,22 @@ func TestPodsDoNotGetServiceLinkVariables(t *testing.T) {
 		t.Errorf("service links are %v, want them off", links)
 	}
 }
+
+// Two database servers on one volume corrupt it, so a changed database is
+// replaced, one applied before the strategy was set included.
+func TestDatabaseIsReplacedNotRolled(t *testing.T) {
+	client := fake.NewSimpleClientset(&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "shop"},
+		Spec: appsv1.DeploymentSpec{Strategy: appsv1.DeploymentStrategy{Type: appsv1.RollingUpdateDeploymentStrategyType}}})
+	for _, name := range []string{"db", "new"} {
+		if err := ApplyDatabaseDeployment(t.Context(), client, DatabaseWorkloadParams{Name: name, Namespace: "shop", Image: "postgres:17", Port: 5432}); err != nil {
+			t.Fatal(err)
+		}
+		d, err := client.AppsV1().Deployments("shop").Get(t.Context(), name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Spec.Strategy.Type != appsv1.RecreateDeploymentStrategyType || d.Spec.Strategy.RollingUpdate != nil {
+			t.Errorf("%s: strategy %+v, want Recreate", name, d.Spec.Strategy)
+		}
+	}
+}

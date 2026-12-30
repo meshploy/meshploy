@@ -630,6 +630,10 @@ func ApplyDatabaseDeployment(ctx context.Context, client kubernetes.Interface, p
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{MatchLabels: labels},
+			// The old server stops before the new one starts. Two on the same
+			// data corrupt it: each runs as process 1 of its own container, so
+			// Postgres takes the other's lock file for its own leftover.
+			Strategy: appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType},
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: labels},
 				Spec:       podSpec,
