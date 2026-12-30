@@ -208,7 +208,7 @@ export interface K3sStatus {
     rolled_back: boolean
     server_moved: boolean
     moved?: string[]
-    /** While one machine that missed the upgrade is brought to it. */
+    /** The one machine being brought to the release, unnamed for members. Once the run is over, one that could not go back. */
     catch_up?: { machine: string }
     log?: string[]
   }

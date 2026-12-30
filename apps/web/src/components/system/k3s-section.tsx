@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertCircle, ArrowRight, Check, Loader2, Power, RotateCcw, Server, type LucideIcon } from "lucide-react"
+import { AlertCircle, ArrowRight, Check, ChevronDown, ChevronRight, Loader2, Power, RotateCcw, Server, type LucideIcon } from "lucide-react"
 import { system as systemApi, type K3sMachine, type K3sSettings, type K3sStatus } from "@/lib/api/system"
 import { ApiError } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
@@ -24,6 +24,8 @@ export function K3sSection() {
   const token = useAuthStore((s) => s.token)!
   const qc = useQueryClient()
   const [asked, setAsked] = useState<Asked | undefined>(() => JSON.parse(sessionStorage.getItem(STARTING) ?? "null") ?? undefined)
+
+  const [showLog, setShowLog] = useState(false)
 
   const { data, isError } = useQuery({
     queryKey: ["system-k3s", asked?.id],
@@ -86,7 +88,7 @@ export function K3sSection() {
       title="Kubernetes (k3s)"
       subtitle={soon ? ABOUT_TO_START : summary(data)}
       action={
-        data.owner && report.next && !report.needs_meshploy && !busy && (
+        data.owner && report.next && !report.needs_meshploy && !busy && !leftBehind(data) && (
           <Button size="sm" variant={failed ? "outline" : "default"} disabled={locked} onClick={() => upgrade.mutate({ release: report.next!, after: data.run?.id })}>
             {failed ? "Try again" : `Upgrade to ${short(report.next)}`}
           </Button>
@@ -95,6 +97,13 @@ export function K3sSection() {
     >
       {error && <ErrorLine text={error} />}
       {data.owner && unexplained && stillWrong(data) && <ErrorLine text={data.run!.error} />}
+
+      {data.owner && (leftBehind(data) || catchUpLeft(data)) && (
+        <p className="text-xs text-muted-foreground">
+          Once the cause is fixed, finish going back on the gateway with{" "}
+          <code className="font-mono">sudo meshploy k3s rollback</code>
+        </p>
+      )}
 
       {data.owner && !!report.machines?.length && (
         <Table data-testid="k3s-machines">
@@ -112,12 +121,13 @@ export function K3sSection() {
       )}
 
       {data.owner && !!data.run?.log?.length && (
-        <details className="text-xs text-muted-foreground">
-          <summary className="w-fit cursor-pointer hover:text-foreground">
+        <div className="text-xs text-muted-foreground">
+          <button type="button" onClick={() => setShowLog(!showLog)} aria-expanded={showLog} className="flex cursor-pointer items-center gap-1 hover:text-foreground">
+            {showLog ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
             {data.live ? "Steps so far" : `Last upgrade, ${formatRelativeTime(new Date(data.run.finished_at))}`}
-          </summary>
-          <pre className="mt-2 overflow-x-auto rounded-md bg-muted/50 p-3 font-mono">{data.run.log.join("\n")}</pre>
-        </details>
+          </button>
+          {showLog && <pre className="mt-2 overflow-x-auto rounded-md bg-muted/50 p-3 font-mono">{data.run.log.join("\n")}</pre>}
+        </div>
       )}
 
       {data.owner && (
@@ -208,8 +218,17 @@ const answered = (s: K3sStatus) => s.request?.state === "succeeded" || s.request
  * One that could not take everything back is over: the gateway may not look again.
  */
 function underWay({ pending, live, run, report }: K3sStatus) {
-  const stuck = run?.state === "failed" && !run.rolled_back
-  return pending || live || (!stuck && !!run?.finished_at && !!report && new Date(run.finished_at) > new Date(report.checked_at))
+  return pending || live || (!leftBehind({ run }) && !!run?.finished_at && !!report && new Date(run.finished_at) > new Date(report.checked_at))
+}
+
+/** The last upgrade failed and not everything went back: another try would forget what is left. */
+function leftBehind({ run }: Pick<K3sStatus, "run">) {
+  return run?.state === "failed" && !run.rolled_back
+}
+
+/** A machine brought to the release alone could neither follow nor go back. */
+function catchUpLeft({ run }: K3sStatus) {
+  return run?.state !== "running" && !!run?.catch_up
 }
 
 /** The release still offered is one that failed on this cluster. */
@@ -235,10 +254,10 @@ function summary(s: K3sStatus) {
   const report = s.report!
   const current = short(report.current)
   if (s.pending) return ABOUT_TO_START
-  if (s.live && run!.catch_up?.machine) return `Bringing ${run!.catch_up.machine} to ${current}. Changes are refused for a few minutes; a push deploys after.`
+  if (s.live && run!.catch_up) return `Bringing ${run!.catch_up.machine || "a machine"} to ${current}. Changes are refused for a few minutes; a push deploys after.`
   if (s.live) return `Upgrading to ${short(run!.to)}. Changes are refused for a few minutes; a push deploys after.`
   if (underWay(s)) return "Checking every machine after the upgrade."
-  if (failedHere(s)) {
+  if (failedHere(s) || leftBehind(s)) {
     return run!.rolled_back
       ? `${short(run!.to)} did not work here: everything is back on ${short(run!.from)}`
       : `${short(run!.to)} did not work here, and not every machine went back to ${short(run!.from)}`

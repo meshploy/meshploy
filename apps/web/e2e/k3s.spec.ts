@@ -81,6 +81,16 @@ test.describe("k3s upgrades", () => {
     await goto(page, "/settings?k3s=stuck")
     await expect(page.getByText("not every machine went back to v1.37.3")).toBeVisible({ timeout: 10_000 })
     await expect(machine(page, "gateway")).toContainText("not ready on v1.37.4")
+    await expect(page.getByText("sudo meshploy k3s rollback")).toBeVisible()
+    await expect(page.getByRole("button", { name: /Try again|Upgrade to/ })).toHaveCount(0)
+  })
+
+  test("the steps of the last upgrade unfold", async ({ page }) => {
+    await goto(page, "/settings?k3s=failed")
+    const steps = page.getByRole("button", { name: /^Last upgrade/ })
+    await expect(steps).toHaveAttribute("aria-expanded", "false", { timeout: 10_000 })
+    await steps.click()
+    await expect(page.getByText("03:00:47 Updating worker-1")).toBeVisible()
   })
 
   test("a machine brought to the release alone leaves the others as they are", async ({ page }) => {
@@ -88,6 +98,11 @@ test.describe("k3s upgrades", () => {
     await expect(page.getByText("Bringing worker-1 to v1.37.3")).toBeVisible({ timeout: 10_000 })
     await expect(machine(page, "worker-1")).toContainText("Updating")
     await expect(machine(page, "gateway")).not.toContainText("Updating")
+  })
+
+  test("a member reads that one machine moves, not which", async ({ page }) => {
+    await goto(page, "/settings?k3s=member-catchup")
+    await expect(page.getByText("Bringing a machine to v1.37.3")).toBeVisible({ timeout: 10_000 })
   })
 
   test("a status that cannot be read says so", async ({ page }) => {

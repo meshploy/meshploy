@@ -7,7 +7,7 @@ import { demoAt } from "../data"
 // ?k3s= starts it elsewhere: reboot, failed, refused (what blocks it is the
 // request's own answer), late (a machine that did not catch up), blocked (the
 // patch did not start that night), confirm (it's you), silent (no report), off
-// (the updater is off), member, starting (the gateway took the request and has
+// (the updater is off), member, member-catchup, starting (the gateway took the request and has
 // not started), lost (it never did), stuck (not every machine went back),
 // catchup (one machine is being brought to the release) or unread (the status
 // cannot be read).
@@ -33,7 +33,11 @@ function status(asked: string | null): K3sStatus {
   const moved = scene === "reboot"
   const release = moved ? TO : FROM
   const report = { checked_at: demoAt(-MIN), current: release, next: moved ? undefined : TO }
-  if (scene === "member") return { owner: false, enabled: true, pending: false, live: false, report: { ...report, settings: { auto: false, hour: 0 } } }
+  if (scene.startsWith("member")) {
+    const catchup = scene === "member-catchup"
+    return { owner: false, enabled: true, pending: false, live: catchup, report: { ...report, settings: { auto: false, hour: 0 } },
+      run: catchup ? run({ state: "running", catch_up: { machine: "" }, moved: undefined, log: undefined }) : undefined }
+  }
   return {
     owner: true,
     enabled: true,
