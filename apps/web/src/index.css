@@ -373,7 +373,10 @@ a {
 html:has(.console-shell) {
   overflow: hidden;
 }
+/* Positioned, so that what a page places absolutely (a label for screen readers)
+   scrolls with it instead of stretching the page underneath. */
 .console-route {
+  position: relative;
   min-height: 0;
 }
 .global-sidebar nav {
