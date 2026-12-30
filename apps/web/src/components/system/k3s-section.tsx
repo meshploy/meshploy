@@ -4,6 +4,7 @@ import { AlertCircle, ArrowRight, Check, Loader2, Power, RotateCcw, Server, type
 import { system as systemApi, type K3sMachine, type K3sSettings, type K3sStatus } from "@/lib/api/system"
 import { ApiError } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
+import { ReauthCancelled } from "@/store/reauth-store"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -22,19 +23,18 @@ const hourLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`
 export function K3sSection() {
   const token = useAuthStore((s) => s.token)!
   const qc = useQueryClient()
-  // The last thing asked of the server: the host agent answers it later.
-  const [asked, setAsked] = useState<{ id: string; settings?: K3sSettings }>()
+  const [asked, setAsked] = useState<Asked>()
 
   const { data } = useQuery({
     queryKey: ["system-k3s", asked?.id],
     queryFn: () => systemApi.k3s(token, asked?.id),
     placeholderData: (previous) => previous,
-    refetchInterval: ({ state }) => (state.data && (underWay(state.data) || (asked && !answered(state.data))) ? 3_000 : 60_000),
+    refetchInterval: ({ state }) => (state.data && (underWay(state.data) || (asked && !answered(state.data)) || starting(state.data, asked)) ? 3_000 : 60_000),
   })
   const onSuccess = () => qc.invalidateQueries({ queryKey: ["system-k3s"] })
   const upgrade = useMutation({
-    mutationFn: () => systemApi.upgradeK3s(token),
-    onSuccess: ({ request }) => { setAsked({ id: request }); return onSuccess() },
+    mutationFn: ({ release }: { release: string; after?: string }) => systemApi.upgradeK3s(release, token),
+    onSuccess: ({ request }, { after }) => { setAsked({ id: request, after }); return onSuccess() },
   })
   const save = useMutation({
     mutationFn: (settings: K3sSettings) => systemApi.setK3sSettings(settings, token),
@@ -42,32 +42,41 @@ export function K3sSection() {
   })
 
   const report = data?.report
-  if (!data || !report) return null
+  if (!data) return null
+  if (!report) {
+    return (
+      <Section title="Kubernetes (k3s)" subtitle="The gateway has not said yet which k3s it runs.">
+        {data.owner && !data.enabled && <TurnOn command="host" />}
+      </Section>
+    )
+  }
 
-  const busy = underWay(data) || upgrade.isPending
+  const soon = starting(data, asked)
+  const busy = underWay(data) || soon || upgrade.isPending
   const failed = failedHere(data)
   const refused = data.request?.state === "failed" ? data.request.error : undefined
-  const cannotSend = upgrade.error ?? save.error
-  const error = refused ?? (cannotSend && (cannotSend instanceof ApiError ? cannotSend.detail : "Could not reach the server."))
+  const lost = !!asked && !asked.settings && data.request?.state === "succeeded" && data.run?.id === asked.after && !soon
+  const cannotSend = [upgrade.error, save.error].find((e) => e && !(e instanceof ReauthCancelled))
+  const error = refused ?? (lost ? "The upgrade did not start. On the gateway, see: sudo journalctl -u meshploy-k3s-upgrade" : undefined) ?? (cannotSend && (cannotSend instanceof ApiError ? cannotSend.detail : "Could not reach the server."))
   // The gateway reports its settings once a minute: until then, what was asked.
   const settings = (save.isPending ? save.variables : refused ? undefined : asked?.settings) ?? report.settings
   const locked = !data.enabled || !!report.updater_off
-  const unexplained = failed && !(report.machines ?? []).some((m) => failureOf(m, data))
+  const unexplained = !(report.machines ?? []).some((m) => failureOf(m, data))
 
   return (
     <Section
       title="Kubernetes (k3s)"
-      subtitle={summary(data)}
+      subtitle={soon ? ABOUT_TO_START : summary(data)}
       action={
         data.owner && report.next && !report.needs_meshploy && !busy && (
-          <Button size="sm" variant={failed ? "outline" : "default"} disabled={locked} onClick={() => upgrade.mutate()}>
+          <Button size="sm" variant={failed ? "outline" : "default"} disabled={locked} onClick={() => upgrade.mutate({ release: report.next!, after: data.run?.id })}>
             {failed ? "Try again" : `Upgrade to ${short(report.next)}`}
           </Button>
         )
       }
     >
       {error && <ErrorLine text={error} />}
-      {data.owner && unexplained && data.run?.error && <ErrorLine text={data.run.error} />}
+      {data.owner && unexplained && stillWrong(data) && <ErrorLine text={data.run!.error} />}
 
       {data.owner && !!report.machines?.length && (
         <Table data-testid="k3s-machines">
@@ -118,15 +127,22 @@ export function K3sSection() {
               </SelectContent>
             </Select>
           </div>
-          {locked && (
-            <p className="basis-full text-xs text-muted-foreground">
-              Upgrades are off on the gateway. Turn them on there with{" "}
-              <code className="font-mono">sudo meshploy {data.enabled ? "updater" : "host"} start</code>
-            </p>
+          {settings.auto && report.night_blocked && (
+            <p className="basis-full text-xs text-next">The last patch did not start that night: {report.night_blocked}</p>
           )}
+          {locked && <TurnOn command={data.enabled ? "updater" : "host"} />}
         </div>
       )}
     </Section>
+  )
+}
+
+function TurnOn({ command }: { command: "updater" | "host" }) {
+  return (
+    <p className="basis-full text-xs text-muted-foreground">
+      Upgrades are off on the gateway. Turn them on there with{" "}
+      <code className="font-mono">sudo meshploy {command} start</code>
+    </p>
   )
 }
 
@@ -152,11 +168,27 @@ function MachineRow({ machine, status }: { machine: K3sMachine; status: K3sStatu
   )
 }
 
+/** The last thing asked of the server, which the host agent answers later: settings, or an upgrade after that run. */
+type Asked = { id: string; settings?: K3sSettings; after?: string }
+
+const ABOUT_TO_START = "The gateway is about to start the upgrade."
+
+/** An upgrade was asked for and shows nowhere yet. It checks the cluster first; past three minutes it did not start. */
+function starting(s: K3sStatus, asked?: Asked) {
+  if (!asked || asked.settings || s.run?.id !== asked.after || s.request?.state === "failed") return false
+  const taken = s.request?.finished_at
+  return !taken || !s.report || Date.parse(s.report.checked_at) - Date.parse(taken) < 180_000
+}
+
 const answered = (s: K3sStatus) => s.request?.state === "succeeded" || s.request?.state === "failed"
 
-/** Asked for, running, or over since the gateway last looked at its machines. */
+/**
+ * Asked for, running, or over since the gateway last looked at its machines.
+ * One that could not take everything back is over: the gateway may not look again.
+ */
 function underWay({ pending, live, run, report }: K3sStatus) {
-  return pending || live || (!!run?.finished_at && !!report && new Date(run.finished_at) > new Date(report.checked_at))
+  const stuck = run?.state === "failed" && !run.rolled_back
+  return pending || live || (!stuck && !!run?.finished_at && !!report && new Date(run.finished_at) > new Date(report.checked_at))
 }
 
 /** The release still offered is one that failed on this cluster. */
@@ -164,18 +196,25 @@ function failedHere(s: K3sStatus) {
   return !underWay(s) && s.run?.state === "failed" && s.run.to === s.report?.next
 }
 
-/** What failed on this machine, which the error names first. */
-function failureOf(m: K3sMachine, { run }: K3sStatus) {
+/** The last upgrade left an error that still matters: not one taken back since, for a release no longer offered. */
+function stillWrong(s: K3sStatus) {
+  return !underWay(s) && !!s.run?.error && (!s.run.rolled_back || failedHere(s))
+}
+
+/** What failed on this machine, without its name in front. */
+function failureOf(m: K3sMachine, s: K3sStatus) {
+  if (!stillWrong(s) || s.run!.failed_on !== m.name) return undefined
+  const [why] = s.run!.error.split("\n")
   const prefix = m.server ? "the server: " : `${m.name}: `
-  return run?.error.startsWith(prefix) ? run.error.slice(prefix.length).split("\n")[0] : undefined
+  return why.startsWith(prefix) ? why.slice(prefix.length) : why
 }
 
 function summary(s: K3sStatus) {
   const { run } = s
   const report = s.report!
   const current = short(report.current)
-  if (s.pending) return "The gateway is about to start the upgrade."
-  if (s.live) return `Upgrading to ${short(run!.to)}. Changes are possible again in a few minutes.`
+  if (s.pending) return ABOUT_TO_START
+  if (s.live) return `Upgrading to ${short(run!.to)}. Changes are refused for a few minutes; a push deploys after.`
   if (underWay(s)) return "Checking every machine after the upgrade."
   if (failedHere(s)) {
     return run!.rolled_back
@@ -183,10 +222,10 @@ function summary(s: K3sStatus) {
       : `${short(run!.to)} did not work here, and not every machine went back to ${short(run!.from)}`
   }
   if (report.next && report.needs_meshploy) return `${current}. ${short(report.next)} needs Meshploy ${report.needs_meshploy}: upgrade Meshploy first.`
-  if (report.next) return `${short(report.next)} is ready, you run ${current}. Apps keep running, deployments wait for a few minutes.`
+  if (report.next) return `${short(report.next)} is ready, you run ${current}. Apps keep running; changes are refused for a few minutes, and a push deploys after.`
   if (report.error) return `${current}. The validated releases could not be read, so none is offered.`
   if (run?.state === "succeeded" && run.to === report.current) return `${current}, upgraded ${formatRelativeTime(new Date(run.finished_at))}`
-  return `${current}, the newest validated release`
+  return `${current}, no newer validated release`
 }
 
 type MachineState = { icon: LucideIcon; tone: string; text: string; version?: string }
@@ -208,9 +247,9 @@ function stateOf(m: K3sMachine, s: K3sStatus): MachineState {
     const last = m.server ? moved.length === 0 : moved.at(-1) === m.name
     return last ? { ...working, text: "Updating" } : { ...done, text: "Done", version: run.to }
   }
+  const why = failureOf(m, s)
+  if (why) return { icon: AlertCircle, tone: "text-destructive", text: why }
   if (failedHere(s)) {
-    const why = failureOf(m, s)
-    if (why) return { icon: AlertCircle, tone: "text-destructive", text: why }
     if (m.server ? run!.server_moved : run!.moved?.includes(m.name)) return { icon: RotateCcw, tone: "text-muted-foreground", text: "Went back" }
   }
   if (report.reboot?.includes(m.name)) return { icon: Power, tone: "text-next", text: "Restart it to finish" }

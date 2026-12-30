@@ -14,7 +14,9 @@ test.describe("k3s upgrades", () => {
     await expect(machine(page, "gateway")).toContainText("Goes first", { timeout: 10_000 })
     await expect(machine(page, "worker-2")).toContainText("Off: updated when it is back")
     await page.getByRole("button", { name: "Upgrade to v1.37.4" }).click()
-    await expect(page.getByText("Upgrading to v1.37.4")).toBeVisible()
+    await expect(page.getByText("The gateway is about to start the upgrade.")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Upgrade to v1.37.4" })).toHaveCount(0)
+    await expect(page.getByText("Upgrading to v1.37.4")).toBeVisible({ timeout: 10_000 })
     await expect(page.getByRole("button", { name: "Upgrade to v1.37.4" })).toHaveCount(0)
     await expect(machine(page, "worker-1")).toContainText("Updating", { timeout: 10_000 })
     await expect(machine(page, "gateway")).toContainText("Done")
@@ -35,6 +37,32 @@ test.describe("k3s upgrades", () => {
     await page.getByRole("button", { name: "Upgrade to v1.37.4" }).click({ timeout: 10_000 })
     await expect(page.getByRole("alert").filter({ hasText: "A build is running." })).toBeVisible({ timeout: 10_000 })
     await expect(page.getByRole("button", { name: "Upgrade to v1.37.4" })).toBeEnabled()
+  })
+
+  test("a machine that did not catch up says why", async ({ page }) => {
+    await goto(page, "/settings?k3s=late")
+    await expect(machine(page, "worker-1")).toContainText("no space left on device", { timeout: 10_000 })
+  })
+
+  test("a patch that did not start at night says why", async ({ page }) => {
+    await goto(page, "/settings?k3s=blocked")
+    await expect(page.getByText("The last patch did not start that night: Not enough disk")).toBeVisible({ timeout: 10_000 })
+  })
+
+  test("an upgrade asks to confirm it's you, and giving up is no error", async ({ page }) => {
+    await goto(page, "/settings?k3s=confirm")
+    await page.getByRole("button", { name: "Upgrade to v1.37.4" }).click({ timeout: 10_000 })
+    const dialog = page.getByRole("dialog")
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await expect(page.getByRole("button", { name: "Upgrade to v1.37.4" })).toBeEnabled()
+    await expect(page.getByTestId("k3s-machines")).toBeVisible()
+    await expect(page.getByText("Could not reach the server.")).toHaveCount(0)
+  })
+
+  test("a gateway that has not reported says so", async ({ page }) => {
+    await goto(page, "/settings?k3s=silent")
+    await expect(page.getByText("The gateway has not said yet which k3s it runs.")).toBeVisible({ timeout: 10_000 })
   })
 
   test("patches at night are off until turned on, at the hour chosen", async ({ page }) => {

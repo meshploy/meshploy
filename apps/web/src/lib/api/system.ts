@@ -174,7 +174,7 @@ export interface K3sStatus {
   /** An upgrade is asked for and the host agent has not taken it yet. */
   pending: boolean
   /** The request asked about, once the host agent took it. */
-  request?: { state: string; error?: string }
+  request?: { state: string; error?: string; finished_at?: string }
   /** Absent until the gateway has reported. Members get the releases alone. */
   report?: {
     checked_at: string
@@ -190,16 +190,21 @@ export interface K3sStatus {
     reboot?: string[]
     /** Machines that missed it, being off. */
     behind?: string[]
+    /** What kept the patch from starting the last night. */
+    night_blocked?: string
     error?: string
   }
   /** The last upgrade. */
   run?: {
+    id: string
     state: string
     step: string
     from: string
     to: string
     finished_at: string
     error: string
+    /** The machine the error is about. */
+    failed_on?: string
     rolled_back: boolean
     server_moved: boolean
     moved?: string[]
@@ -356,8 +361,9 @@ export const system = {
   k3s: (token: string, request?: string) =>
     apiFetch<K3sStatus>(`/api/v1/system/k3s${request ? `?request=${request}` : ""}`, {}, token),
 
-  upgradeK3s: (token: string) =>
-    apiFetch<{ request: string }>("/api/v1/system/k3s/upgrade", { method: "POST" }, token),
+  /** To the release shown: refused when the server would move to another by now. */
+  upgradeK3s: (release: string, token: string) =>
+    apiFetch<{ request: string }>("/api/v1/system/k3s/upgrade", { method: "POST", body: JSON.stringify({ release }) }, token),
 
   setK3sSettings: (settings: K3sSettings, token: string) =>
     apiFetch<{ request: string }>("/api/v1/system/k3s/settings", { method: "PUT", body: JSON.stringify(settings) }, token),
