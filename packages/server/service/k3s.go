@@ -91,6 +91,9 @@ func (st K3sStatus) forMembers() K3sStatus {
 		if r.Error != "" {
 			st.Run.Error = k3sOwnerSees
 		}
+		if r.CatchUp != nil {
+			st.Run.CatchUp = &hostagent.K3sCatchUp{}
+		}
 	}
 	return st
 }
@@ -251,34 +254,15 @@ func (h *K3sHold) tell(running bool) {
 	h.untold = err != nil
 }
 
-// Wait returns once no upgrade is running, and whether one was.
-func (h *K3sHold) Wait(ctx context.Context) (waited bool) {
+// Wait returns once no upgrade is running.
+func (h *K3sHold) Wait(ctx context.Context) {
 	for h.Held() {
-		waited = true
 		select {
 		case <-ctx.Done():
-			return waited
+			return
 		case <-time.After(k3sHoldEvery):
 		}
 	}
-	return waited
-}
-
-// heldAt is whether the last upgrade was running at that time.
-func (h *K3sHold) heldAt(at time.Time) bool {
-	if h == nil || h.host == nil {
-		return false
-	}
-	run, err := hostagent.ReadK3sRun(h.host)
-	if err != nil || run == nil {
-		return false
-	}
-	started, err := time.Parse(time.RFC3339, run.StartedAt)
-	if err != nil || at.Before(started) {
-		return false
-	}
-	finished, err := time.Parse(time.RFC3339, run.FinishedAt)
-	return run.State == hostagent.RequestRunning || err == nil && at.Before(finished)
 }
 
 // followK3s tells the server's own organization how each upgrade ended, and

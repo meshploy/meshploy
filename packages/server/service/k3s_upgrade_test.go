@@ -21,6 +21,8 @@ import (
 	"github.com/meshploy/packages/server/service"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 )
@@ -53,6 +55,13 @@ func TestOnlyTheServersOwnerUpgradesK3s(t *testing.T) {
 	assert.Empty(t, st.Report.Machines, "the machines are the owner's to see")
 	assert.NotEmpty(t, st.Report.Error, "a list that cannot be read is not one without a newer release")
 	assert.NotContains(t, st.Report.Error, "box")
+	catchUp := runningK3s()
+	catchUp.CatchUp = &hostagent.K3sCatchUp{Machine: "box"}
+	reportK3s(t, hostDir, hostagent.K3sRunFile, catchUp)
+	st, err = svc.System.GetK3s(ctx, admin, "")
+	require.NoError(t, err)
+	assert.Equal(t, &hostagent.K3sCatchUp{}, st.Run.CatchUp, "one machine moves, not the cluster")
+	require.NoError(t, os.Remove(filepath.Join(hostagent.StateDir(hostDir), hostagent.K3sRunFile)))
 
 	id, err := svc.System.RequestK3sUpgrade(ctx, e.owner, "v1.37.4+k3s1")
 	require.NoError(t, err)
@@ -232,6 +241,7 @@ func TestABackupAndAnUpgradeOfK3sKeepOutOfEachOthersWay(t *testing.T) {
 		_, err := os.Stat(flag)
 		return err == nil
 	}, 10*time.Second, 100*time.Millisecond, "still due")
+	require.Eventually(t, func() bool { return !hostagent.BackupRunning(host, time.Now()) }, 30*time.Second, 50*time.Millisecond, "over before its folder goes")
 }
 
 // The whole API, as it is served: a machine joining is a change that needs no
@@ -298,6 +308,10 @@ func TestOnlyTheNewestHeldDeploymentGoesOn(t *testing.T) {
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
 	assert.Empty(t, client.Actions(), "nothing reached the cluster")
+	assert.Contains(t, read(newer).Log, "Waiting for the upgrade of k3s")
+	svc.Deployments.ResumeInFlight(ctx)
+	time.Sleep(300 * time.Millisecond)
+	assert.Equal(t, meshdb.DeploymentDeploying, read(newer).Status, "it goes on by itself")
 
 	restarted := service.New(e.db, &config.Config{HostDir: hostDir})
 	service.UseK8sForTest(restarted, client)
@@ -324,9 +338,7 @@ func TestAHeldRollbackOrPinnedBuildIsNotReplacedByTheNewestCode(t *testing.T) {
 	ctx := context.Background()
 	project := meshdb.Project{OrganizationID: e.first, Name: "shop", Slug: "shop"}
 	require.NoError(t, e.db.Create(&project).Error)
-	run := runningK3s()
-	run.StartedAt = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
-	reportK3s(t, hostDir, hostagent.K3sRunFile, run)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, runningK3s())
 	for name, d := range map[string]meshdb.Deployment{
 		"pinned":        {Status: meshdb.DeploymentPending, BuildJobName: "build-gone", Source: meshdb.DeploySourceBuild, SourceCommit: "abc1234"},
 		"rollback":      {Status: meshdb.DeploymentDeploying, Image: "registry/web:old", Source: meshdb.DeploySourceBuild},
@@ -334,7 +346,7 @@ func TestAHeldRollbackOrPinnedBuildIsNotReplacedByTheNewestCode(t *testing.T) {
 	} {
 		svc := meshdb.Service{ProjectID: project.ID, Name: name, Slug: name, Type: meshdb.ServiceTypeApplication, Image: "nginx:1"}
 		require.NoError(t, e.db.Create(&svc).Error)
-		d.ServiceID = svc.ID
+		d.ServiceID, d.Log = svc.ID, held
 		require.NoError(t, e.db.Create(&d).Error)
 	}
 	restarted := service.New(e.db, &config.Config{HostDir: hostDir})
@@ -347,4 +359,87 @@ func TestAHeldRollbackOrPinnedBuildIsNotReplacedByTheNewestCode(t *testing.T) {
 	require.Eventually(t, func() bool { return count("status = 'failed'") == 3 }, 10*time.Second, 50*time.Millisecond)
 	assert.EqualValues(t, 3, count("true"), "none is deployed in another's place")
 	assert.EqualValues(t, 3, count("log LIKE '%Deploy it again%'"))
+}
+
+// held is the log of a deployment an upgrade of k3s holds back.
+const held = "Triggered\nWaiting for the upgrade of k3s to end.\n"
+
+func heldService(t *testing.T, e upgradeEnv, name string) meshdb.Service {
+	t.Helper()
+	project := meshdb.Project{OrganizationID: e.first, Name: name, Slug: name}
+	require.NoError(t, e.db.Create(&project).Error)
+	svc := meshdb.Service{ProjectID: project.ID, Name: "web", Slug: "web", Type: meshdb.ServiceTypeApplication, Image: "nginx:1"}
+	require.NoError(t, e.db.Create(&svc).Error)
+	return svc
+}
+
+// Without a restart too, only the newest goes on: an image, then a build.
+func TestTheOlderHeldDeploymentIsReplaced(t *testing.T) {
+	e, svc, hostDir := newMigrationEnv(t, true)
+	ctx := context.Background()
+	service.UseK8sForTest(svc, fake.NewSimpleClientset())
+	image, build := heldService(t, e, "image"), heldService(t, e, "build")
+	registry := meshdb.RegistryIntegration{OrganizationID: e.first, Name: "r", Endpoint: "registry:5000"}
+	require.NoError(t, e.db.Create(&registry).Error)
+	require.NoError(t, e.db.Create(&meshdb.BuildConfig{ServiceID: build.ID, GitRepo: "https://example.com/r.git", Branch: "main", RegistryIntegrationID: &registry.ID}).Error)
+	run := runningK3s()
+	reportK3s(t, hostDir, hostagent.K3sRunFile, run)
+	var older, newer []*meshdb.Deployment
+	for _, s := range []meshdb.Service{image, build} {
+		for _, list := range []*[]*meshdb.Deployment{&older, &newer} {
+			d, err := svc.Deployments.Trigger(ctx, service.TriggerInput{ServiceID: s.ID})
+			require.NoError(t, err)
+			*list = append(*list, d)
+		}
+	}
+	log := func(d *meshdb.Deployment) string {
+		var got meshdb.Deployment
+		require.NoError(t, e.db.First(&got, "id = ?", d.ID).Error)
+		return got.Log
+	}
+	for _, d := range append(older, newer...) {
+		require.Eventually(t, func() bool { return strings.Contains(log(d), "Waiting for the upgrade of k3s") }, 5*time.Second, 20*time.Millisecond)
+	}
+	run.State = "succeeded"
+	reportK3s(t, hostDir, hostagent.K3sRunFile, run)
+	for i := range older {
+		require.Eventually(t, func() bool { return strings.Contains(log(older[i]), "a newer deployment waited") }, 10*time.Second, 50*time.Millisecond)
+		require.Eventually(t, func() bool { return !strings.Contains(log(newer[i]), "Waiting for the upgrade of k3s") }, 10*time.Second, 50*time.Millisecond)
+		assert.NotContains(t, log(newer[i]), "a newer deployment waited")
+	}
+}
+
+// After a restart, what waited starts anew, even when the cluster runs an image
+// of that name already; what did not wait is not taken for it.
+func TestOnlyWhatWaitedStartsAnewAfterARestart(t *testing.T) {
+	e, _, hostDir := newMigrationEnv(t, true)
+	run := runningK3s()
+	run.State, run.StartedAt, run.FinishedAt = "succeeded", time.Now().Add(-3*time.Hour).UTC().Format(time.RFC3339), time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, run)
+	same, build, other := heldService(t, e, "same"), heldService(t, e, "build"), heldService(t, e, "other")
+	client := fake.NewSimpleClientset(&appsv1.Deployment{
+		ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "same"},
+		Spec:       appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "web", Image: "nginx:1"}}}}},
+		Status:     appsv1.DeploymentStatus{ReadyReplicas: 1, UpdatedReplicas: 1, AvailableReplicas: 1},
+	})
+	want := map[*meshdb.Deployment]string{
+		{ServiceID: same.ID, Status: meshdb.DeploymentDeploying, Source: meshdb.DeploySourceImage, Image: "nginx:1", Log: held}:           "another deployment takes its place",
+		{ServiceID: build.ID, Status: meshdb.DeploymentPending, Source: meshdb.DeploySourceBuild, BuildJobName: "build-gone", Log: held}:  "another deployment takes its place",
+		{ServiceID: other.ID, Status: meshdb.DeploymentDeploying, Source: meshdb.DeploySourceImage, Image: "nginx:1", Log: "Triggered\n"}: "it had not reached the cluster yet",
+	}
+	for d := range want {
+		require.NoError(t, e.db.Create(d).Error)
+	}
+	restarted := service.New(e.db, &config.Config{HostDir: hostDir})
+	service.UseK8sForTest(restarted, client)
+	restarted.Deployments.ResumeInFlight(context.Background())
+	for d, why := range want {
+		var got meshdb.Deployment
+		require.Eventually(t, func() bool {
+			require.NoError(t, e.db.First(&got, "id = ?", d.ID).Error)
+			return got.Status == meshdb.DeploymentFailed
+		}, 10*time.Second, 50*time.Millisecond)
+		assert.Contains(t, got.Log, why)
+		assert.NotContains(t, got.Log, "Waiting for the upgrade of k3s")
+	}
 }

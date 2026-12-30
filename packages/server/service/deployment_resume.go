@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log"
+	"strings"
 	"time"
 
 	db "github.com/meshploy/packages/db"
@@ -30,6 +31,9 @@ func (s *DeploymentService) ResumeInFlight(ctx context.Context) {
 		return
 	}
 	for _, d := range deps {
+		if _, waits := s.awaiting.Load(d.ID); waits {
+			continue // asked for since the restart, and held by an upgrade of k3s
+		}
 		go s.resume(context.WithoutCancel(ctx), d)
 	}
 	if len(deps) > 0 {
@@ -47,13 +51,15 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 		return
 	}
 	namespace := svc.Project.Slug
+	held := strings.HasSuffix(d.Log, waitsForK3s)
 
 	switch {
 	case d.BuildJobName != "" && (d.Status == db.DeploymentPending || d.Status == db.DeploymentBuilding):
 		// The job goes on in the cluster whatever the API does: follow it again.
 		if _, err := s.k8s.BatchV1().Jobs(namespace).Get(ctx, d.BuildJobName, metav1.GetOptions{}); err != nil {
 			// One pinned to a commit would build the branch's newest instead.
-			if d.SourceCommit == "" && s.startHeld(ctx, d) {
+			if held && d.SourceCommit == "" {
+				s.startHeld(ctx, d)
 				return
 			}
 			s.failDeployment(d.ID, d.Log+restartNote+"its build job is gone. Deploy it again.")
@@ -77,6 +83,10 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 			registryHost: host, registryUser: user, registryPass: pass,
 		})
 
+	// The cluster may run the same image already, from before.
+	case held && d.Image == svc.Image:
+		s.startHeld(ctx, d)
+
 	case d.Status == db.DeploymentDeploying && svc.Type == db.ServiceTypeApplication:
 		// Only what reached the cluster can be watched: a workload still on
 		// an older image means the restart came before it was applied.
@@ -90,11 +100,7 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 			}
 		}
 		applied, err := s.appliedImage(ctx, &svc, namespace)
-		if err != nil || applied != d.Image {
-			// Only the service's own image: a rollback or a promotion names another.
-			if d.Source == db.DeploySourceImage && d.Image == svc.Image && s.startHeld(ctx, d) {
-				return
-			}
+		if held || err != nil || applied != d.Image {
 			s.failDeployment(d.ID, d.Log+restartNote+"it had not reached the cluster yet. Deploy it again.")
 			s.db.WithContext(ctx).Model(&db.Service{}).Where("id = ? AND status = ?", svc.ID, db.ServiceDeploying).
 				Update("status", db.ServiceFailed)
@@ -124,19 +130,16 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 
 // startHeld deploys anew what was asked for during an upgrade of k3s, and
 // waited for its end when the API stopped: nothing of it had started.
-func (s *DeploymentService) startHeld(ctx context.Context, d db.Deployment) bool {
-	if !s.k3s.heldAt(d.CreatedAt) {
-		return false
-	}
+func (s *DeploymentService) startHeld(ctx context.Context, d db.Deployment) {
+	d.Log = strings.TrimSuffix(d.Log, waitsForK3s)
 	if s.replaced(ctx, d) {
-		return true
+		return
 	}
 	if _, err := s.Trigger(ctx, TriggerInput{ServiceID: d.ServiceID}); err != nil {
 		s.failDeployment(d.ID, d.Log+restartNote+"it waited for the upgrade of k3s, and could not be started again: "+err.Error())
-		return true
+		return
 	}
 	s.setStatus(d.ID, db.DeploymentFailed, d.Log+restartNote+"it waited for the upgrade of k3s, and another deployment takes its place.")
-	return true
 }
 
 // appliedImage is the image the service's workload in the cluster runs.
