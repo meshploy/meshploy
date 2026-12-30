@@ -382,6 +382,8 @@ Installing, reinstalling and removing all go through the install script:
 
 > **Upgrading**: `sudo meshploy server-upgrade` on the gateway downloads the configuration and images for the latest release, then installs them and restarts the services, keeping your data. If the services do not come back, it puts the previous version back. The server's owner can also upgrade from the console: **Update available** in the sidebar opens an **Upgrade now** button. New installs are set up for that; on an older server, run `sudo meshploy updater start` once after upgrading. Add `--edge` to upgrade to `main`. Run `sudo meshploy update` first, so the upgrade runs with the latest CLI. See the [CLI reference](./apps/cli/README.md#meshploy-server-upgrade).
 
+> **Upgrading k3s**: separate from Meshploy's own upgrades. The server's owner moves the cluster to the next validated k3s release from **Settings → Kubernetes**, or with `sudo meshploy k3s upgrade` on the gateway, and can let the server take patches at night. Everything goes back when a machine or an app does not come back as it was. See the [CLI reference](./apps/cli/README.md#meshploy-k3s-upgrade).
+
 ---
 
 ## Enterprise

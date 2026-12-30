@@ -718,8 +718,8 @@ CI jobs on the workspace's machines. A runners GitHub App (Self-hosted runners o
 | GET | `/system/upgrade` | ✓ | Report whether this server can be upgraded from the console, and the last upgrade |
 | POST | `/system/upgrade` | ✓ | Queue an upgrade of this server to the latest build on its channel, a switch to the other channel (`{"channel": "edge"}`), or a switch to the Enterprise images the active licence grants (`{"edition": "enterprise"}`). Instance owner only |
 | GET | `/system/k3s` | ✓ | The cluster's k3s: its release, the next validated one, the machines to restart, the last upgrade, and with `?request=` how a request went. The machines and the upgrade's steps are the server owner's only |
-| POST | `/system/k3s/upgrade` | ✓ | Queue an upgrade to the next validated k3s release. 202 with the request id; 409 while one runs. The server's owner only. While it runs, changes under `/orgs/{orgId}` answer 503 |
-| PUT | `/system/k3s/settings` | ✓ | `{"auto": true, "hour": 3}`: take validated patches at that hour, on the server's clock. The server's owner only |
+| POST | `/system/k3s/upgrade` | ✓ | `{"release": "v1.37.4+k3s1"}`, as `next` gives it: queue the upgrade to it, refused when the server would move to another by then. 202 with the request id; 409 while one runs. The server's owner only, having confirmed it is them. While it runs, changes under `/orgs/{orgId}` answer 503 |
+| PUT | `/system/k3s/settings` | ✓ | `{"auto": true, "hour": 3}`: take validated patches at that hour, on the server's clock. The server's owner only, having confirmed it is them |
 | GET | `/system/edge-upgrade` | ✓ | Through a cluster agent, the edge's upgrade: a request still waiting, the one named by `?request=`, and the updater's last run as the edge reports it. The server's owner only |
 | POST | `/system/edge-upgrade` | ✓ | Asks the edge to upgrade itself and its cluster agent (`channel`: `stable` or `edge`, else its own), as Meshploy does release by release; its updater runs it. 202 with the request id. The server's owner only |
 | GET | `/system/version` | ✓ | Get current and latest platform version |

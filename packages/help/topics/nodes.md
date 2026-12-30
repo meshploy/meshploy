@@ -70,9 +70,9 @@ The gateway's relay is served on the same name and port as the mesh's control se
 
 Your apps run on **k3s**, a small Kubernetes installed on the gateway and every machine of the cluster. Meshploy offers a new k3s release only once it has passed a full trial: apps, builds, databases, backups and a second machine, before and after the upgrade.
 
-The server's owner upgrades it from Settings, or with `sudo meshploy k3s upgrade` on the gateway. The gateway goes first, then each machine, one by one. Apps keep running. Deployments and changes wait until it is over, a few minutes later; a push received meanwhile deploys then. Scheduled jobs still start on time.
+The server's owner upgrades it from Settings, or with `sudo meshploy k3s upgrade` on the gateway. The gateway goes first, then each machine, one by one. Apps keep running. For those few minutes the console refuses changes, a deployment asked for by hand included; a push received meanwhile deploys by itself once it is over. Scheduled jobs still start on time.
 
-If the gateway, a machine or an app does not come back as it was, the whole cluster returns to the release it had, and the notification channels listening for it hear **k3s upgrade failed**. A machine that was off is upgraded by itself once it is back.
+If the gateway, a machine or an app does not come back as it was, the whole cluster returns to the release it had, and the notification channels listening for it hear **k3s upgrade failed**. A machine that was off is upgraded by itself once it is back, as long as the updater is on.
 
 **Take patches at night** lets the gateway take validated patches by itself, at the hour you choose on its clock. It waits for the next night while something is being deployed, built or backed up, and does not retry a release that failed here. A new Kubernetes minor (1.37 to 1.38) always waits for you.
 
