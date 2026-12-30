@@ -29,7 +29,7 @@ The **New key** dialog shows the same three parts for the role you pick, before 
 
 Whatever its role and permissions, an agent is refused what asks a person to [confirm it's them](/concepts/users#confirm), such as wiping a production database, and what gives someone access. There is no setting to allow it. [Who can do what](/concepts/users#grid) has it all in one table.
 
-Below production, with the right on the project, an agent erases data, cuts back backups and opens a service's terminal as a person does. An application you connected by signing in, such as an AI assistant, does less than a key even there: it opens no terminal, writes to no database and adds or removes no machine, because what it is asked may come from a text it read rather than from you.
+Below production, with the right on the project, an agent erases data, cuts back backups and opens a service's terminal as a person does. An application you connected by signing in, such as an AI assistant, does less than a key even there: it opens no terminal, writes to no database, and adds no machine but a computer that joins the network only, as the desktop app does, because what it is asked may come from a text it read rather than from you.
 
 ## Tokens {#tokens}
 

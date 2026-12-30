@@ -142,6 +142,7 @@ On top of the role or right each takes, the actions with a lasting impact follow
 | Cut back the backups of a database or a volume: delete a config, lower its `retention_days`, pause one that has run, or add or move one that keeps for less long than another of the same database | update | below production | below production | in production |
 | Open a terminal in a service | update | below production | no | in production |
 | Add or remove a machine: its tokens, a phone, a cluster agent | admin | yes | no | never |
+| Join a computer to the network only: a provisioning token with the `mesh` role | admin | yes | yes | never |
 | Open a terminal on a machine | admin | no | no | always |
 | Give access: invite or add a member, grant one a right, create a member agent or give it a token or a connection, open the network (a rule, someone's reach, a machine's owner), let previews use production's databases | admin | no | no | never |
 | Remove a member, or leave | admin | no | no | always |

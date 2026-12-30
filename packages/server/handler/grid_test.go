@@ -136,6 +136,7 @@ func TestTheGrid(t *testing.T) {
 
 		{"create a project", "POST", func() string { return org + "/projects" }, func() map[string]any { n := name(); n["slug"] = n["name"]; return n }, admins},
 		{"add a machine", "POST", func() string { return org + "/node-provisioning-tokens" }, label, machines},
+		{"join a computer to the network only", "POST", func() string { return org + "/node-provisioning-tokens" }, func() map[string]any { return map[string]any{"label": "m", "mesh_role": "mesh"} }, admins},
 		{"remove a machine", "DELETE", machine, nil, machines},
 		{"register a machine", "POST", func() string { return org + "/nodes" }, func() map[string]any { n := name(); n["tailscale_ip"] = ""; return n }, machines},
 		{"read the machines' registration token", "GET", func() string { return org + "/node-registration-token" }, nil, machines},
@@ -215,6 +216,31 @@ func TestTheGrid(t *testing.T) {
 	must(t, json.NewDecoder(f.api.GetCtx(as[2](), "/api/v1/access-grid").Result().Body).Decode(&shown))
 	if len(shown) != len(grid) {
 		t.Errorf("%d rules shown, want %d", len(shown), len(grid))
+	}
+}
+
+// The desktop app joins its person's computer to the network. No other token
+// for a machine is an application's to make.
+func TestAnApplicationJoinsAMachineToTheNetworkOnly(t *testing.T) {
+	f := newReauthFixture(t)
+	f.h.registerNodeRoutes(f.api)
+	app := as(f.person(t, "admin", db.RoleAdmin), middleware.CredentialOAuth)
+	for _, c := range []struct {
+		role         db.MeshRole
+		clusterAgent bool
+		want         int
+	}{
+		{db.MeshRoleMesh, false, http.StatusOK},
+		{db.MeshRoleMesh, true, http.StatusForbidden},
+		{db.MeshRoleWorkload, false, http.StatusForbidden},
+		{db.MeshRoleBuilder, false, http.StatusForbidden},
+		{db.MeshRoleWorkloadBuilder, false, http.StatusForbidden},
+	} {
+		resp := f.api.PostCtx(app, "/api/v1/orgs/"+f.org.ID.String()+"/node-provisioning-tokens",
+			map[string]any{"label": "m", "mesh_role": c.role, "cluster_agent": c.clusterAgent})
+		if resp.Code != c.want {
+			t.Errorf("%s, cluster agent %v: %d, want %d", c.role, c.clusterAgent, resp.Code, c.want)
+		}
 	}
 }
 

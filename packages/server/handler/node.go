@@ -1217,7 +1217,11 @@ func (h *Handler) CreateProvisioningToken(ctx context.Context, input *CreateProv
 	if err != nil {
 		return nil, err
 	}
-	if err := h.allow(ctx, changeMachines, uuid.Nil); err != nil {
+	rule := changeMachines
+	if input.Body.MeshRole == db.MeshRoleMesh && !input.Body.ClusterAgent {
+		rule = joinNetwork
+	}
+	if err := h.allow(ctx, rule, uuid.Nil); err != nil {
 		return nil, err
 	}
 	var plaintext string

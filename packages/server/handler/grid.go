@@ -44,6 +44,8 @@ var (
 		"A shell in one of its containers"}}
 	changeMachines = GridRule{Label: "Add or remove a machine", Needs: "admin", Agent: true, Confirm: confirmNever, Holds: []string{
 		"Make a token a machine joins with", "Allow someone's phone", "Remove a machine"}}
+	joinNetwork = GridRule{Label: "Join a computer to the network only", Needs: "admin", Agent: true, App: true, Confirm: confirmNever, Holds: []string{
+		"Make a token that puts a machine on the network, and not in the cluster, as the desktop app does"}}
 	openNodeTerminal = GridRule{Label: "Open a terminal on a machine", Needs: "admin", Confirm: confirmAlways, Holds: []string{
 		"A root shell on it"}}
 	giveAccess = GridRule{Label: "Give access", Needs: "admin", Confirm: confirmNever, Holds: []string{
@@ -59,7 +61,7 @@ var (
 	changeServer = GridRule{Label: "Change the whole server", Needs: "server_owner", Confirm: confirmAlways, Holds: []string{
 		"Restore the system database", "Switch the mesh policy on or off", "Migrate from Dokploy"}}
 
-	grid = []GridRule{eraseData, writeDatabase, cutBackups, openServiceTerminal, changeMachines, openNodeTerminal,
+	grid = []GridRule{eraseData, writeDatabase, cutBackups, openServiceTerminal, changeMachines, joinNetwork, openNodeTerminal,
 		giveAccess, removeMember, givePower, cutSystemBackups, deleteWorkspace, changeServer}
 )
 

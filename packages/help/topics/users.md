@@ -27,6 +27,7 @@ An agent has a role too, admin or member, and a connected app acts as whoever ap
 | Open a service's terminal, or write to a database, below production | yes | yes | if granted | yes | if granted | no |
 | Create a project, manage integrations | yes | yes | no | yes | no | as who it acts as |
 | Add or remove a machine | yes | yes | no | yes | no | no |
+| Join a computer to the network only | yes | yes | no | yes | no | as who it acts as |
 | Erase data, write to a database, cut back backups or open a service's terminal in production | confirms | confirms | if granted, confirms | no | no | no |
 | Open a machine's terminal | confirms | confirms | no | no | no | no |
 | Invite a member, give a member access, create an agent or its keys, open the network | yes | yes | no | no | no | no |
