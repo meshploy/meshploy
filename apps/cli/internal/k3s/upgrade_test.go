@@ -2,6 +2,7 @@ package k3s
 
 import (
 	"errors"
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -205,4 +206,23 @@ func TestAMachineThatWasOffCatchesUpAlone(t *testing.T) {
 	assert.Equal(t, []string{"late to " + newer, "late kept"}, c.did)
 	assert.Equal(t, []string{"off"}, st.Skipped)
 	assert.Empty(t, st.Error)
+}
+
+func TestARestartStillDueOutlivesTheNextUpgrade(t *testing.T) {
+	due := map[string]string{"off": "boot-1", "restarted": "boot-0", "gone": "boot-1"}
+	for _, broken := range []string{"", "server"} {
+		c := newFake(t, older, "off", "restarted")
+		c.node("off").Ready, c.node("off").BootID, c.node("restarted").BootID = false, "boot-1", "boot-1"
+		c.broken = broken
+		st := &State{Reboot: maps.Clone(due)}
+		u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
+		err := u.Upgrade(st, Release{K3s: newer})
+		if broken == "" {
+			require.NoError(t, err)
+			assert.Equal(t, map[string]string{"off": "boot-1", "gateway": "boot-1"}, st.Reboot)
+		} else {
+			require.Error(t, err)
+			assert.Equal(t, map[string]string{"off": "boot-1"}, st.Reboot, "the server is back on what it ran")
+		}
+	}
 }

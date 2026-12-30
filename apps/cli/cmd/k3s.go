@@ -148,7 +148,7 @@ func k3sUpgrade(out io.Writer, o k3sOptions) error {
 
 	st := &k3s.State{ID: newUpgradeID(), State: k3s.Running, From: current, To: next.K3s, RequestedBy: cmp.Or(o.requestedBy, "cli"), StartedAt: nowRFC3339()}
 	if last, err := readK3sRun(); err == nil && last != nil {
-		st.Skipped = last.Skipped
+		st.Skipped, st.Reboot = last.Skipped, last.Reboot
 	}
 	err = runK3s(out, st, func(u *k3s.Upgrader) error { return u.Upgrade(st, *next) })
 	if err != nil {

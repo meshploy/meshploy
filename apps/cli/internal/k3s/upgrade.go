@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -79,8 +80,8 @@ func (u *Upgrader) step(st *State, format string, args ...any) {
 }
 
 // Upgrade moves the server to r, then every machine that is on, one by one.
-// Any failure takes the whole cluster back. st.Skipped comes with the machines
-// earlier upgrades left behind.
+// Any failure takes the whole cluster back. st.Skipped and st.Reboot come with
+// the machines earlier upgrades left behind, or still to restart.
 func (u *Upgrader) Upgrade(st *State, r Release) error {
 	nodes, err := u.Cluster.Nodes()
 	if err != nil {
@@ -95,6 +96,9 @@ func (u *Upgrader) Upgrade(st *State, r Release) error {
 		return u.fail(st, err)
 	}
 	st.State, st.From, st.To = Running, nodes[server].Version, r.K3s
+	due := NeedsReboot(*st, nodes)
+	maps.DeleteFunc(st.Reboot, func(name, _ string) bool { return !slices.Contains(due, name) })
+	st.RebootBefore = maps.Clone(st.Reboot)
 	missed := st.Skipped
 	st.Skipped = nil
 	for _, n := range nodes {
@@ -214,7 +218,7 @@ func (u *Upgrader) TakeBack(st *State, cause error) error {
 			failed = append(failed, fmt.Errorf("the server did not go back: %w", err))
 		}
 	}
-	st.RolledBack, st.Reboot = len(failed) == 0, nil
+	st.RolledBack, st.Reboot = len(failed) == 0, st.RebootBefore
 	return u.fail(st, errors.Join(append([]error{cause}, failed...)...))
 }
 

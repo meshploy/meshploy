@@ -144,6 +144,8 @@ type K3sRun struct {
 	// complete: the kernel keeps the AppArmor profile an earlier containerd
 	// loaded, and a new containerd does not replace it.
 	Reboot map[string]string `json:"reboot,omitempty"`
+	// RebootBefore is what Reboot goes back to with the machines.
+	RebootBefore map[string]string `json:"reboot_before,omitempty"`
 	// Log is each step with its time.
 	Log []string `json:"log,omitempty"`
 }

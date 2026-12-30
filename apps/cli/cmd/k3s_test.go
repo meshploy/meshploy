@@ -22,6 +22,9 @@ func (c *oneServer) Nodes() ([]k3s.Node, error) {
 	return []k3s.Node{{Name: "gateway", Server: true, Ready: true, Version: c.version}}, nil
 }
 func (c *oneServer) RevertServer(from string, _ bool) error { c.version = from; return nil }
+func (c *oneServer) Apps() (map[string]int, error)          { return nil, nil }
+func (c *oneServer) Probe() error                           { return nil }
+func (c *oneServer) SwapServer(r k3s.Release) (bool, error) { c.version = r.K3s; return false, nil }
 
 func k3sFixture(t *testing.T, st *k3s.State) *oneServer {
 	t.Helper()
@@ -85,9 +88,7 @@ func (c *lateMachine) Nodes() ([]k3s.Node, error) {
 	server, err := c.oneServer.Nodes()
 	return append(server, c.late), err
 }
-func (c *lateMachine) Apps() (map[string]int, error) { return nil, nil }
-func (c *lateMachine) Probe() error                  { return nil }
-func (c *lateMachine) KeepNode(string) error         { return nil }
+func (c *lateMachine) KeepNode(string) error { return nil }
 func (c *lateMachine) SwapNode(name string, r k3s.Release) (bool, error) {
 	c.did = append(c.did, name+" to "+r.K3s)
 	c.late.Version = r.K3s
@@ -136,4 +137,15 @@ func TestAnUpgradeWaitsForAnInterruptedOneToGoBack(t *testing.T) {
 	k3sFixture(t, &k3s.State{State: k3s.Running, From: "v1.37.3+k3s1", To: "v1.37.4+k3s1", ServerMoved: true})
 	err := k3sUpgrade(io.Discard, k3sOptions{})
 	assert.ErrorContains(t, err, "interrupted")
+}
+
+func TestTheNextUpgradeKeepsARestartStillDue(t *testing.T) {
+	keeperFixture(t, &k3s.State{State: k3s.Succeeded, Reboot: map[string]string{"late": "1", "gateway": "0"}})
+	c := &lateMachine{oneServer: oneServer{version: "v1.37.3+k3s1"}, late: k3s.Node{Name: "late", BootID: "1", Version: "v1.37.3+k3s1"}}
+	k3sCluster = func() k3s.Cluster { return c }
+	require.NoError(t, k3sUpgrade(io.Discard, k3sOptions{}))
+	st, err := readK3sRun()
+	require.NoError(t, err)
+	assert.Equal(t, "v1.37.4+k3s1", st.To)
+	assert.Equal(t, map[string]string{"late": "1"}, st.Reboot)
 }
