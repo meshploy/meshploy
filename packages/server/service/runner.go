@@ -43,6 +43,9 @@ type RunnerService struct {
 	// api makes a pool's connection to GitHub; replaced in tests.
 	api func(pool *db.RunnerPool, app *db.GitIntegration) runnerAPI
 
+	// k3s holds new runners while the cluster's k3s is upgraded.
+	k3s *K3sHold
+
 	// held stops the controller starting listeners, for tests that drive one
 	// themselves.
 	held atomic.Bool
@@ -1090,6 +1093,9 @@ func (s *RunnerService) scale(ctx context.Context, p *db.RunnerPool, api runnerA
 		}
 		s.recordError(p.ID, fmt.Errorf("a runner failed to start, so new ones wait %s: %s", runnerFailureHold, why))
 		return
+	}
+	if s.k3s.Held() {
+		return // GitHub keeps the jobs, and its next message asks again
 	}
 	for i := live; i < want; i++ {
 		if _, err := s.startRunner(ctx, p, api); err != nil {

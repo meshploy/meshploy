@@ -192,6 +192,8 @@ func TestTheGrid(t *testing.T) {
 		{"remove an admin", "DELETE", func() string { return org + "/members/" + someone(db.RoleAdmin) }, nil, ownerConfirms},
 		{"delete the workspace", "DELETE", func() string { return org }, nil, ownerConfirms},
 		{"restore the system database", "POST", func() string { return org + "/system-backup/restore" }, func() map[string]any { return map[string]any{"key": "x"} }, ownerConfirms},
+		{"upgrade the cluster's k3s", "POST", func() string { return "/api/v1/system/k3s/upgrade" }, func() map[string]any { return map[string]any{"release": "v1.37.4+k3s1"} }, ownerConfirms},
+		{"take k3s patches at night", "PUT", func() string { return "/api/v1/system/k3s/settings" }, func() map[string]any { return map[string]any{"auto": true, "hour": 3} }, ownerConfirms},
 	} {
 		for i, who := range columns {
 			args := []any{}

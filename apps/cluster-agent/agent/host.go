@@ -19,8 +19,8 @@ import (
 )
 
 // The host agent's folder, carried for the API. The API writes into inbox/
-// the requests the host agent runs, the edge it wants served and the DNS
-// providers' tokens that edge names, and reads back what the host agent
+// the requests the host agent runs, the edge it wants served, the DNS
+// providers' tokens that edge names and whether it is backing up, and reads back what the host agent
 // reports in state/. Each name is one this agent knows, and each body is
 // checked for its shape before it is left for the host agent, which checks
 // it again.
@@ -178,6 +178,12 @@ func checkHostFile(name string, data []byte) (private bool, what string, err err
 			return false, "", err
 		}
 		return true, fmt.Sprintf("the tokens of %d DNS providers", len(creds)), nil
+	case name == hostagent.BackupFile:
+		var backup hostagent.Backup
+		if err := json.Unmarshal(data, &backup); err != nil {
+			return false, "", errors.New("whether a backup is running, which cannot be read")
+		}
+		return false, fmt.Sprintf("a backup is running: %t", backup.Running), nil
 	case requestFile.MatchString(name):
 		req, err := hostagent.ParseRequest(data, path.Base(name))
 		if err != nil {

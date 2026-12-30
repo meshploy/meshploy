@@ -486,6 +486,12 @@ type K3sRequestOutput struct {
 	}
 }
 
+type RequestK3sUpgradeInput struct {
+	Body struct {
+		Release string `json:"release" minLength:"1" maxLength:"64" doc:"The release GET /api/v1/system/k3s gives as next: refused when the server would move to another"`
+	}
+}
+
 type SetK3sSettingsInput struct {
 	Body struct {
 		Auto bool `json:"auto" doc:"Take validated patches of the same Kubernetes minor at night"`
@@ -505,16 +511,27 @@ func (h *Handler) GetK3s(ctx context.Context, input *GetK3sInput) (*struct{ Body
 	return &struct{ Body service.K3sStatus }{Body: st}, nil
 }
 
-func (h *Handler) RequestK3sUpgrade(ctx context.Context, _ *struct{}) (*K3sRequestOutput, error) {
-	userID, err := requireUser(ctx)
+// allowK3sChange is the person who owns the server, having confirmed it's them.
+func (h *Handler) allowK3sChange(ctx context.Context) (uuid.UUID, error) {
+	if err := h.requireServerOwner(ctx, "upgrade its k3s"); err != nil {
+		return uuid.Nil, err
+	}
+	if err := h.allow(ctx, changeServer, uuid.Nil); err != nil {
+		return uuid.Nil, err
+	}
+	return requireUser(ctx)
+}
+
+func (h *Handler) RequestK3sUpgrade(ctx context.Context, input *RequestK3sUpgradeInput) (*K3sRequestOutput, error) {
+	userID, err := h.allowK3sChange(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return k3sRequest(h.svc.System.RequestK3sUpgrade(ctx, userID))
+	return k3sRequest(h.svc.System.RequestK3sUpgrade(ctx, userID, input.Body.Release))
 }
 
 func (h *Handler) SetK3sSettings(ctx context.Context, input *SetK3sSettingsInput) (*K3sRequestOutput, error) {
-	userID, err := requireUser(ctx)
+	userID, err := h.allowK3sChange(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -534,8 +551,6 @@ func k3sError(err error) error {
 	switch {
 	case errors.Is(err, service.ErrNotInstanceOwner):
 		return huma.Error403Forbidden(err.Error())
-	case errors.Is(err, service.ErrK3sSettings):
-		return huma.Error400BadRequest(err.Error())
 	case errors.Is(err, service.ErrK3sUpgradeRunning), errors.Is(err, service.ErrHostAgentNotReporting):
 		return huma.Error409Conflict(err.Error())
 	}

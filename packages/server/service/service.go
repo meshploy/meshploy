@@ -437,7 +437,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		time.Sleep(resumeAfter)
 		svc.System.SyncEdge(context.Background())
 	}()
-	go svc.System.followK3s(context.Background())
+	go svc.System.followK3s(context.Background(), 30*time.Second)
 	go notif.StartDeliveryReaper(context.Background())
 	go gitSvc.StartAbandonedAppReaper(context.Background())
 	if nodes.headscale != nil {
@@ -450,6 +450,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	go svc.MeshAccess.Follow(context.Background())
 	go svc.Isolation.Start(context.Background())
 	svc.Runners = newRunnerService(db, k8sClient)
+	svc.Runners.k3s = k3s
 	go svc.Runners.Start(context.Background())
 	svc.Features = &FeatureService{db: db}
 	svc.Previews = &PreviewService{db: db, git: gitSvc, varGroups: varGroups, projects: projects, promotions: svc.Promotions, deployments: deployments, comments: providerComments{git: gitSvc}, k3s: k3s}

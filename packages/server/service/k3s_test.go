@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -54,10 +55,54 @@ func TestK3sHold(t *testing.T) {
 	assert.False(t, h.Held(), "a run that went silent holds nothing")
 }
 
+// slowFolder is a cluster agent that no longer answers.
+type slowFolder struct {
+	hostagent.Folder
+	answer chan struct{}
+}
+
+func (f slowFolder) Read(string, int64) ([]byte, time.Time, error) {
+	<-f.answer
+	return nil, time.Time{}, errors.New("gone")
+}
+
+func TestK3sHoldDoesNotWaitForAGatewayThatIsGone(t *testing.T) {
+	orig := k3sHoldPatience
+	k3sHoldPatience = 10 * time.Millisecond
+	t.Cleanup(func() { k3sHoldPatience = orig })
+	f := slowFolder{answer: make(chan struct{})}
+	defer close(f.answer)
+	h := &K3sHold{host: f, run: &hostagent.K3sRun{State: "running", HeartbeatAt: time.Now().UTC().Format(time.RFC3339)}}
+	start := time.Now()
+	for range 5 {
+		assert.True(t, h.Held(), "the last answer stands")
+	}
+	assert.Less(t, time.Since(start), time.Second)
+}
+
+func TestTheHostAgentIsToldOfBackups(t *testing.T) {
+	dir := t.TempDir()
+	h := &K3sHold{host: hostagent.Local(dir)}
+	h.BackingUp()() // no host agent here: nothing to tell
+	require.NoError(t, os.MkdirAll(hostagent.InboxDir(dir), 0o755))
+	running := func(at time.Time) bool { return hostagent.BackupRunning(hostagent.Local(dir), at) }
+	assert.False(t, running(time.Now()))
+
+	first, second := h.BackingUp(), h.BackingUp()
+	assert.True(t, running(time.Now()))
+	assert.False(t, running(time.Now().Add(time.Hour)), "an API that stopped in the middle blocks nothing for long")
+	first()
+	assert.True(t, running(time.Now()), "the other goes on")
+	second()
+	assert.False(t, running(time.Now()))
+	(*K3sHold)(nil).BackingUp()()
+}
+
 func TestK3sOver(t *testing.T) {
 	running := &hostagent.K3sRun{ID: "1", State: "running"}
 	done := &hostagent.K3sRun{ID: "1", State: "succeeded"}
 	late := &hostagent.K3sRun{ID: "1", State: "succeeded", Error: "a machine stays behind"}
+	assert.False(t, k3sOver(nil, nil), "never upgraded")
 	assert.False(t, k3sOver(nil, running))
 	assert.True(t, k3sOver(running, done))
 	assert.False(t, k3sOver(done, done), "told once")
@@ -66,8 +111,8 @@ func TestK3sOver(t *testing.T) {
 
 func TestK3sForMembersNamesNoMachine(t *testing.T) {
 	st := K3sStatus{
-		Report: &hostagent.K3sReport{Current: "v1.37.3+k3s1", Next: "v1.37.4+k3s1", Error: "secret-box", Machines: []hostagent.K3sMachine{{Name: "secret-box"}}, Reboot: []string{"secret-box"}, Behind: []string{"secret-box"}},
-		Run: &hostagent.K3sRun{State: "failed", Step: "Updating secret-box", RequestedBy: "secret-box", Error: "secret-box", Log: []string{"secret-box"},
+		Report: &hostagent.K3sReport{Current: "v1.37.3+k3s1", Next: "v1.37.4+k3s1", NeedsMeshploy: "0.40.0", NightBlocked: "secret-box", Error: "secret-box", Machines: []hostagent.K3sMachine{{Name: "secret-box"}}, Reboot: []string{"secret-box"}, Behind: []string{"secret-box"}},
+		Run: &hostagent.K3sRun{State: "failed", Step: "Updating secret-box", RequestedBy: "secret-box", Error: "secret-box", FailedOn: "secret-box", Was: map[string]string{"secret-box": "x"}, Log: []string{"secret-box"},
 			Moved: []string{"secret-box"}, Skipped: []string{"secret-box"}, Reboot: map[string]string{"secret-box": "x"}},
 	}
 	b, err := json.Marshal(st.forMembers())
@@ -75,4 +120,6 @@ func TestK3sForMembersNamesNoMachine(t *testing.T) {
 	assert.NotContains(t, string(b), "secret-box")
 	assert.Contains(t, string(b), "v1.37.4+k3s1")
 	assert.Contains(t, string(b), "failed")
+	assert.Contains(t, string(b), "0.40.0")
+	assert.Contains(t, string(b), "owner of this server")
 }

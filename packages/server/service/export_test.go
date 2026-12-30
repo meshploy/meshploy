@@ -41,6 +41,12 @@ func UseK8sForTest(s *Services, client kubernetes.Interface) {
 	s.Deployments.cluster = appk8s.NewLocalDriver(client, nil)
 }
 
+// RunPipelineForTest builds and rolls out nothing: it stops at the first step
+// that needs more than a cluster.
+func RunPipelineForTest(ctx context.Context, s *Services, namespace string) {
+	s.Deployments.runPipeline(ctx, runPipelineArgs{namespace: namespace, deployment: meshdb.Deployment{}})
+}
+
 // UseJobsK8sForTest gives the job service a cluster client, so a test can see
 // the schedules it writes there.
 func UseJobsK8sForTest(s *Services, client kubernetes.Interface) {
@@ -358,3 +364,13 @@ func init() { modelPoll = 5 * time.Millisecond }
 
 // UseCatalogForTest gives the service hints a template catalog.
 func UseCatalogForTest(s *Services, c templates.Catalog) { s.Workloads.catalog = c }
+
+// HoldRunnersForTest has runners see run as the last upgrade of k3s.
+func HoldRunnersForTest(s *Services, run hostagent.K3sRun) {
+	s.Runners.k3s = &K3sHold{host: hostagent.Local("/nonexistent"), run: &run, readAt: time.Now().Add(time.Hour)}
+}
+
+// FollowK3sForTest follows the upgrades of k3s, looking that often.
+func FollowK3sForTest(ctx context.Context, s *Services, every time.Duration) {
+	go s.System.followK3s(ctx, every)
+}

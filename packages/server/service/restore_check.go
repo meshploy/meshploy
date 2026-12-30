@@ -139,6 +139,8 @@ func restoreCheckDue(every db.RestoreCheckEvery, checked, backedUp, now time.Tim
 func (s *BackupService) runRestoreCheck(ctx context.Context, check *db.RestoreCheck) {
 	s.checkMu.Lock()
 	defer s.checkMu.Unlock()
+	s.k3s.Wait(ctx)
+	defer s.k3s.BackingUp()()
 	ctx, cancel := context.WithTimeout(ctx, restoreCheckTook)
 	defer cancel()
 

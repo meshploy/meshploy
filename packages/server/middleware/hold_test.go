@@ -16,6 +16,7 @@ func TestHoldChanges(t *testing.T) {
 		{"POST", org + "/projects", true, 503},
 		{"DELETE", org + "/projects/x", true, 503},
 		{"POST", "/api/v1/nodes/self-register", true, 503},
+		{"DELETE", "/api/v1/nodes/self-deregister", true, 503},
 		{"GET", org + "/projects", true, 200},
 		{"POST", "/api/v1/auth/login", true, 200},
 		{"POST", "/api/v1/webhooks/git/github/x", true, 200},
