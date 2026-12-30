@@ -39,7 +39,9 @@ type k3sKeeper struct {
 	listAt   time.Time
 	night    string // the last night an upgrade was started by itself
 	blocked  string // what kept the patch from starting the last time
-	// tried is when each machine was last brought to a release, by both names.
+	missed   string // the same, once that night's hour is over
+	// tried is when each machine was last brought to a release, by
+	// "<machine> <release>".
 	tried map[string]time.Time
 }
 
@@ -65,11 +67,11 @@ func (k *k3sKeeper) check(now time.Time) error {
 	if err != nil {
 		return nil // k3s is restarting, or down: other reports say so
 	}
-	server := slices.IndexFunc(nodes, func(n k3s.Node) bool { return n.Server })
-	if server < 0 {
+	server, ok := k3s.Server(nodes)
+	if !ok {
 		return nil
 	}
-	current := nodes[server].Version
+	current := server.Version
 
 	report := hostagent.K3sReport{CheckedAt: now.UTC(), Current: current, Settings: readK3sSettings(), UpdaterOff: !k3sAllowed()}
 	for _, n := range nodes {
@@ -108,10 +110,14 @@ func (k *k3sKeeper) check(now time.Time) error {
 		}
 	}
 	patch := k3s.Next(k.list, current, true, Version)
+	local := now.Local()
 	if !report.Settings.Auto || patch == nil {
 		k.blocked = ""
 	}
-	report.NightBlocked = k.blocked
+	if local.Hour() != report.Settings.Hour || k.blocked == "" {
+		k.missed = k.blocked
+	}
+	report.NightBlocked = k.missed
 	if err := writeHostJSON(filepath.Join(hostagent.StateDir(hostDir), hostagent.K3sFile), report); err != nil {
 		return err
 	}
@@ -132,7 +138,6 @@ func (k *k3sKeeper) check(now time.Time) error {
 		k.tried[stray+" "+current] = now
 		return nil
 	}
-	local := now.Local()
 	if !report.Settings.Auto || patch == nil || local.Hour() != report.Settings.Hour || k.night == local.Format(time.DateOnly) {
 		return nil
 	}
@@ -169,7 +174,7 @@ func readK3sSettings() hostagent.K3sSettings {
 // check passes: what blocks it is then the request's own answer.
 func launchRequestedK3s(req hostagent.Request) ([]byte, error) {
 	if !k3sInstalled() {
-		return nil, errors.New("this machine does not run the cluster's server")
+		return nil, errNotTheServer
 	}
 	if !k3sAllowed() {
 		return nil, errors.New("the updater is off on this server: turn it on with sudo meshploy updater start")
@@ -187,7 +192,7 @@ func launchRequestedK3s(req hostagent.Request) ([]byte, error) {
 		return nil, err
 	}
 	next := k3s.Next(list, k3sRelease(), false, Version)
-	if err := isK3sAsked(next, req.Args["release"]); err != nil {
+	if err := checkAskedRelease(next, req.Args["release"]); err != nil {
 		return nil, err
 	}
 	if next == nil {

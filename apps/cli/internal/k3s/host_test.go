@@ -1,7 +1,9 @@
 package k3s
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,19 +38,19 @@ func TestBusy(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		answers map[string]string
-		backup  bool
+		outside string
 		want    string
 	}{
-		{"nothing", nil, false, ""},
-		{"a backup the API tells of", nil, true, "a backup"},
-		{"a build", map[string]string{"jobs": `{"items":[{"metadata":{"name":"build-1"},"status":{"active":1}}]}`}, false, "build-1"},
-		{"a build that ended", map[string]string{"jobs": `{"items":[{"metadata":{"name":"build-1"},"status":{}}]}`}, false, ""},
-		{"a deployment", deployment("ReplicaSetUpdated"), false, "web"},
-		{"a deployment that ended", deployment("NewReplicaSetAvailable"), false, ""},
-		{"no answer", map[string]string{"jobs": "refused"}, false, "does not answer"},
+		{"nothing", nil, "", ""},
+		{"a backup the API tells of", nil, "a backup or a restore", "a backup"},
+		{"a build", map[string]string{"jobs": `{"items":[{"metadata":{"name":"build-1"},"status":{"active":1}}]}`}, "", "build-1"},
+		{"a build that ended", map[string]string{"jobs": `{"items":[{"metadata":{"name":"build-1"},"status":{}}]}`}, "", ""},
+		{"a deployment", deployment("ReplicaSetUpdated"), "", "web"},
+		{"a deployment that ended", deployment("NewReplicaSetAvailable"), "", ""},
+		{"no answer", map[string]string{"jobs": "refused"}, "", "does not answer"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got := kubectlSays(c.answers).Busy(c.backup)
+			got := kubectlSays(c.answers).Busy(c.outside)
 			assert.Equal(t, c.want == "", got == "")
 			assert.Contains(t, got, c.want)
 		})
@@ -66,7 +68,7 @@ func TestBlockers(t *testing.T) {
 		node("old", "v1.36.8+k3s1", "True", ""),
 		node("fine", "v1.37.3+k3s1", "True", ""),
 	}, ",") + `]}`})
-	why := strings.Join(h.Blockers(Release{K3s: "v1.38.1+k3s1", MinMeshploy: "0.40.0"}, "0.33.0", true), "\n")
+	why := strings.Join(h.Blockers(Release{K3s: "v1.38.1+k3s1", MinMeshploy: "0.40.0"}, "0.33.0", "a backup or a restore"), "\n")
 	for _, want := range []string{"needs 0.40.0 or later", "not validated for " + runtime.GOARCH, "The server is not ready", "ahead runs v1.38.2+k3s1, newer",
 		"long-off runs v1.36.8+k3s1, too old for v1.38.1+k3s1: turn it on, or remove it", "--catch-up old", "a backup"} {
 		assert.Contains(t, why, want)
@@ -90,18 +92,30 @@ func TestOlderMeshploy(t *testing.T) {
 // their release and a systemctl that writes down what it is asked.
 func onMachine(t *testing.T, script, installed, copied string, env ...string) (did, now string, err error) {
 	t.Helper()
-	dir, bin := t.TempDir(), t.TempDir()
+	return inDir(t, t.TempDir(), script, installed, copied, env...)
+}
+
+func inDir(t *testing.T, dir, script, installed, copied string, env ...string) (did, now string, err error) {
+	t.Helper()
+	bin := t.TempDir()
 	program := func(path, body string) {
 		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 		require.NoError(t, os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o755))
 	}
 	program(filepath.Join(bin, "k3s"), "echo k3s version "+installed)
 	program(filepath.Join(bin, "systemctl"), "echo systemctl $* >> "+dir+"/did")
-	program(filepath.Join(bin, "systemd-run"), "echo systemd-run >> "+dir+"/did")
+	program(filepath.Join(bin, "systemd-run"), "echo systemd-run $* >> "+dir+"/did")
+	program(filepath.Join(bin, "uname"), "echo x86_64")
+	// What it downloads is the release asked for, at -o's path.
+	program(filepath.Join(bin, "curl"), `while [ "$1" != -o ]; do shift; done; printf '%s' "$NEXT" > "$2"`)
+	for _, f := range []string{"db/state.db", "cred/passwd", "tls/ca.crt", "token"} {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, "data", f)), 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "data", f), nil, 0o644))
+	}
 	if copied != "" {
 		program(filepath.Join(dir, "previous", "k3s"), "echo k3s version "+copied)
 	}
-	c := exec.Command("sh", "-c", script)
+	c := exec.Command("sh", "-c", strings.Replace(script, "PATH=/usr/local/sbin:", "PATH=$PATH:/usr/local/sbin:", 1))
 	c.Env = append([]string{"PATH=" + bin + ":" + os.Getenv("PATH"), "DIR=" + dir, "DATA=" + dir + "/data", "UNIT=revert", "DATABASE=false"}, env...)
 	out, err := c.CombinedOutput()
 	if err != nil {
@@ -146,4 +160,62 @@ func TestAMachineGoesBackOnlyToTheReleaseAskedFor(t *testing.T) {
 			assert.Equal(t, c.restarts, strings.Contains(did, "systemd-run"))
 		})
 	}
+}
+
+// programOf is a k3s that only says its release.
+func programOf(release string) string { return "#!/bin/sh\necho k3s version " + release + "\n" }
+
+func TestTheServersSwapKeepsWhatItCanGoBackTo(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "k3s.new"), []byte(programOf(newer)), 0o755))
+	did, now, err := inDir(t, dir, serverSwap, older, "v1.36.8+k3s1")
+	require.NoError(t, err)
+	assert.Equal(t, newer, now)
+	assert.Equal(t, "systemctl stop k3s\nsystemctl start k3s\n", did)
+	previous, err := exec.Command(filepath.Join(dir, "previous", "k3s")).Output()
+	require.NoError(t, err)
+	assert.Contains(t, string(previous), older, "the copy of an earlier upgrade is replaced")
+	for _, f := range []string{"db/state.db", "cred/passwd", "tls/ca.crt", "token"} {
+		assert.FileExists(t, filepath.Join(dir, "previous", f))
+	}
+}
+
+func TestAMachinesSwapGoesBackByItselfUnlessKept(t *testing.T) {
+	swap := func(sum string) (dir, did, now string, err error) {
+		dir = t.TempDir()
+		did, now, err = inDir(t, dir, nodeSwap, older, "", "NEXT="+programOf(newer), "URL_AMD64=https://k3s", "SHA_AMD64="+sum)
+		return
+	}
+	dir, did, now, err := swap(fmt.Sprintf("%x", sha256.Sum256([]byte(programOf(newer)))))
+	require.NoError(t, err)
+	assert.Equal(t, newer, now)
+	assert.Contains(t, did, "--unit=revert --on-active=11min /bin/sh "+dir+"/revert.sh")
+	assert.Contains(t, did, "--on-active=3s systemctl restart k3s-agent")
+	previous, err := exec.Command(filepath.Join(dir, "previous", "k3s")).Output()
+	require.NoError(t, err)
+	assert.Contains(t, string(previous), older)
+
+	_, did, now, err = swap(strings.Repeat("0", 64))
+	require.Error(t, err)
+	assert.Equal(t, older, now, "a program that is not the one validated never runs")
+	assert.Empty(t, did)
+}
+
+func TestAMachineThatFailsTheCommandSaysWhy(t *testing.T) {
+	phase := "Failed"
+	h := &Host{Run: func(_, _ string, args ...string) (string, error) {
+		switch line := strings.Join(args, " "); {
+		case strings.Contains(line, "jsonpath={.status.phase}"):
+			return phase, nil
+		case strings.Contains(line, " logs "):
+			return "no space left on device\napparmor=Y\n", nil
+		}
+		return "", nil
+	}}
+	_, err := h.SwapNode("box", Release{K3s: newer})
+	assert.ErrorContains(t, err, "no space left on device")
+	phase = "Succeeded"
+	apparmor, err := h.SwapNode("box", Release{K3s: newer})
+	require.NoError(t, err)
+	assert.True(t, apparmor)
 }

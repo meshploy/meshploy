@@ -166,6 +166,17 @@ func runServerUpgrade(cmd *cobra.Command, _ []string) error {
 	if err := noK3sUpgrade(); err != nil {
 		return err
 	}
+	unlock, ok, err := lockUpgrades(serverUpgradeLock)
+	switch {
+	case o.noSync && errors.Is(err, fs.ErrPermission):
+		// Without root, which --no-sync does not ask for, there is no lock.
+	case err != nil:
+		return err
+	case !ok:
+		return errAnotherUpgrade
+	default:
+		defer unlock()
+	}
 	return serverUpgrade(cmd.Context(), o)
 }
 

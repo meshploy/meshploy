@@ -3,7 +3,9 @@ package k3s
 import (
 	"errors"
 	"maps"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,13 +20,17 @@ const (
 // fakeCluster is a cluster in memory. broken names what fails on the new
 // release: "server", or a machine.
 type fakeCluster struct {
-	t       *testing.T
-	nodes   []Node
-	apps    map[string]int
-	broken  string
-	did     []string
-	silent  int // how many times the cluster does not answer first
-	appsNow map[string]int
+	t        *testing.T
+	nodes    []Node
+	apps     map[string]int
+	broken   string
+	did      []string
+	silent   int // how many times the cluster does not answer first
+	appsNow  map[string]int
+	noPod    bool   // no pod starts once the server moved
+	stuck    bool   // the server cannot go back
+	appArmor bool   // machines apply AppArmor
+	saved    *State // the last state on disk, when a test follows it
 }
 
 func newFake(t *testing.T, version string, workers ...string) *fakeCluster {
@@ -70,8 +76,16 @@ func (c *fakeCluster) Apps() (map[string]int, error) {
 	}
 	return c.apps, nil
 }
-func (c *fakeCluster) Probe() error { return nil }
+func (c *fakeCluster) Probe() error {
+	if c.noPod && c.nodes[0].Version != older {
+		return errors.New("no address for kubernetes.default")
+	}
+	return nil
+}
 func (c *fakeCluster) SwapServer(r Release) (bool, error) {
+	if c.saved != nil {
+		assert.True(c.t, c.saved.ServerMoved, "on disk before the server moves")
+	}
 	c.did = append(c.did, "server to "+r.K3s)
 	c.set("gateway", r.K3s)
 	if c.broken == "server" {
@@ -80,6 +94,9 @@ func (c *fakeCluster) SwapServer(r Release) (bool, error) {
 	return true, nil
 }
 func (c *fakeCluster) RevertServer(from string, database bool) error {
+	if c.stuck {
+		return errors.New("no copy of " + from + " to go back to")
+	}
 	step := "server back"
 	if database {
 		step += " with its database"
@@ -89,12 +106,17 @@ func (c *fakeCluster) RevertServer(from string, database bool) error {
 	return nil
 }
 func (c *fakeCluster) SwapNode(name string, r Release) (bool, error) {
+	if c.saved != nil {
+		one := c.saved.CatchUp
+		assert.True(c.t, slices.Contains(c.saved.Moved, name) || one != nil && one.Machine == name, "on disk before %s moves", name)
+		assert.Equal(c.t, Running, c.saved.State)
+	}
 	c.did = append(c.did, name+" to "+r.K3s)
 	c.set(name, r.K3s)
 	if c.broken == name {
 		c.node(name).Ready = false
 	}
-	return false, nil
+	return c.appArmor, nil
 }
 func (c *fakeCluster) KeepNode(name string) error { c.did = append(c.did, name+" kept"); return nil }
 func (c *fakeCluster) RevertNode(name, to string) error {
@@ -113,7 +135,8 @@ func (c *fakeCluster) RevertNode(name, to string) error {
 
 func run(c *fakeCluster, to string) (*State, error) {
 	st := &State{}
-	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
+	c.saved = &State{}
+	u := Upgrader{Cluster: c, Save: func(s State) { *c.saved = s }, Tries: 2}
 	return st, u.Upgrade(st, Release{K3s: to})
 }
 
@@ -194,14 +217,19 @@ func TestAMachineThatWasOffCatchesUpAlone(t *testing.T) {
 	c.node("late").Version = older
 	c.broken = "late"
 	st := &State{State: Succeeded, From: older, To: newer, ServerMoved: true, Skipped: []string{"late", "off"}}
-	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
+	c.saved = &State{}
+	u := Upgrader{Cluster: c, Save: func(s State) { *c.saved = s }, Tries: 2}
+	BeginCatchUp(st, "late", older)
 	require.Error(t, u.CatchUp(st, *c.node("late"), Release{K3s: newer}))
 	assert.Equal(t, []string{"late to " + newer, "late back"}, c.did, "the server stays where it is")
 	assert.Equal(t, Succeeded, st.State)
 	assert.Equal(t, "late", st.FailedOn)
 	assert.Equal(t, []string{"late", "off"}, st.Skipped, "it is still behind")
 
+	assert.Nil(t, st.CatchUp)
+
 	c.did, c.broken = nil, ""
+	BeginCatchUp(st, "late", older)
 	require.NoError(t, u.CatchUp(st, *c.node("late"), Release{K3s: newer}))
 	assert.Equal(t, []string{"late to " + newer, "late kept"}, c.did)
 	assert.Equal(t, []string{"off"}, st.Skipped)
@@ -225,4 +253,62 @@ func TestARestartStillDueOutlivesTheNextUpgrade(t *testing.T) {
 			assert.Equal(t, map[string]string{"off": "boot-1"}, st.Reboot, "the server is back on what it ran")
 		}
 	}
+}
+
+func TestAServerThatCannotGoBackIsSaidSo(t *testing.T) {
+	c := newFake(t, older, "a")
+	c.broken, c.stuck = "a", true
+	st, err := run(c, newer)
+	require.Error(t, err)
+	assert.False(t, st.RolledBack)
+	assert.Contains(t, st.Error, "a: not ready on "+newer)
+	assert.Contains(t, st.Error, "the server did not go back: no copy of "+older)
+}
+
+func TestAClusterThatStartsNoPodGoesBack(t *testing.T) {
+	c := newFake(t, older, "a")
+	c.noPod = true
+	st, err := run(c, newer)
+	require.Error(t, err)
+	assert.Contains(t, st.Error, "a test pod did not run")
+	assert.Equal(t, []string{"server to " + newer, "server back"}, c.did, "no machine follows")
+}
+
+func TestACatchUpCutShortOnlyTakesItsMachineBack(t *testing.T) {
+	c := newFake(t, newer, "late", "other")
+	st := &State{State: Succeeded, From: older, To: newer, ServerMoved: true, Moved: []string{"other"},
+		Skipped: []string{"late"}, Reboot: map[string]string{"late": "boot-0", "gateway": "boot-1"}}
+	BeginCatchUp(st, "late", older)
+	st.Reboot["late"] = "boot-1"
+	c.silent = 1
+	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
+	require.Error(t, u.TakeBack(st, errors.New("the upgrade was interrupted")))
+	assert.Equal(t, []string{"late back"}, c.did)
+	assert.Equal(t, Succeeded, st.State)
+	assert.False(t, st.RolledBack, "the upgrade itself stands")
+	assert.Equal(t, map[string]string{"late": "boot-0", "gateway": "boot-1"}, st.Reboot)
+}
+
+func TestACatchUpThatFailsAsksForNoRestart(t *testing.T) {
+	c := newFake(t, newer, "late")
+	c.node("late").Version = older
+	c.appArmor, c.noPod = true, true
+	st := &State{State: Succeeded, From: older, To: newer}
+	BeginCatchUp(st, "late", older)
+	u := Upgrader{Cluster: c, Save: func(State) {}, Tries: 2}
+	require.Error(t, u.CatchUp(st, *c.node("late"), Release{K3s: newer}))
+	assert.Empty(t, st.Reboot)
+}
+
+// A machine undoes its own upgrade after eleven minutes: waiting for it must
+// not take longer, however slow the cluster is to answer.
+func TestASlowClusterDoesNotStretchTheWait(t *testing.T) {
+	asked := 0
+	u := Upgrader{Tries: 10, Wait: 20 * time.Millisecond}
+	require.Error(t, u.until(func() error {
+		asked++
+		time.Sleep(60 * time.Millisecond)
+		return errors.New("not ready")
+	}))
+	assert.LessOrEqual(t, asked, 4)
 }

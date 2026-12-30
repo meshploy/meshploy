@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/meshploy/apps/cli/internal/k3s"
 	"github.com/meshploy/packages/hostagent"
@@ -30,7 +33,9 @@ func k3sFixture(t *testing.T, st *k3s.State) *oneServer {
 	t.Helper()
 	origDir, origUpgrade, origCluster, origTries := hostDir, upgradeDir, k3sCluster, k3sTries
 	t.Cleanup(func() { hostDir, upgradeDir, k3sCluster, k3sTries = origDir, origUpgrade, origCluster, origTries })
-	hostDir, upgradeDir, k3sTries = t.TempDir(), t.TempDir(), 1
+	origHeld := k3sHeldAfter
+	t.Cleanup(func() { k3sHeldAfter = origHeld })
+	hostDir, upgradeDir, k3sTries, k3sHeldAfter = t.TempDir(), t.TempDir(), 1, 0
 	c := &oneServer{version: "v1.37.4+k3s1"}
 	k3sCluster = func() k3s.Cluster { return c }
 	require.NoError(t, os.MkdirAll(hostagent.StateDir(hostDir), 0o755))
@@ -82,19 +87,28 @@ type lateMachine struct {
 	oneServer
 	late k3s.Node
 	did  []string
+	held bool
 }
 
 func (c *lateMachine) Nodes() ([]k3s.Node, error) {
 	server, err := c.oneServer.Nodes()
 	return append(server, c.late), err
 }
+
+// live notes whether the API knows, while a machine moves, that one does.
+func (c *lateMachine) live() {
+	st, err := readK3sRun()
+	c.held = err == nil && st.Live(time.Now())
+}
 func (c *lateMachine) KeepNode(string) error { return nil }
 func (c *lateMachine) SwapNode(name string, r k3s.Release) (bool, error) {
+	c.live()
 	c.did = append(c.did, name+" to "+r.K3s)
 	c.late.Version = r.K3s
 	return false, nil
 }
 func (c *lateMachine) RevertNode(name, to string) error {
+	c.live()
 	c.did = append(c.did, name+" back to "+to)
 	c.late.Version = to
 	return nil
@@ -113,15 +127,18 @@ func TestCatchUpBringsOneMachineToTheServersRelease(t *testing.T) {
 
 	k3sBusy = func() string { return "" }
 	require.NoError(t, catchUp("late"))
+	assert.True(t, c.held, "changes and backups wait meanwhile")
 	st, err := readK3sRun()
 	require.NoError(t, err)
 	assert.Empty(t, st.Skipped)
+	assert.Equal(t, k3s.Succeeded, st.State)
 	require.NoError(t, catchUp("late"))
 	assert.Equal(t, []string{"late to v1.37.4+k3s1"}, c.did, "nothing left to do the second time")
 
 	// One that went off before it could be taken back with the others.
-	c.did, c.version = nil, "v1.37.3+k3s1"
+	c.did, c.version, c.held = nil, "v1.37.3+k3s1", false
 	require.NoError(t, catchUp("late"))
+	assert.True(t, c.held)
 	assert.Equal(t, []string{"late back to v1.37.3+k3s1"}, c.did)
 }
 
@@ -137,15 +154,173 @@ func TestAnUpgradeWaitsForAnInterruptedOneToGoBack(t *testing.T) {
 	k3sFixture(t, &k3s.State{State: k3s.Running, From: "v1.37.3+k3s1", To: "v1.37.4+k3s1", ServerMoved: true})
 	err := k3sUpgrade(io.Discard, k3sOptions{})
 	assert.ErrorContains(t, err, "interrupted")
+	assert.ErrorContains(t, err, "meshploy k3s rollback", "the way out without a host agent")
 }
 
 func TestTheNextUpgradeKeepsARestartStillDue(t *testing.T) {
-	keeperFixture(t, &k3s.State{State: k3s.Succeeded, Reboot: map[string]string{"late": "1", "gateway": "0"}})
+	keeperFixture(t, &k3s.State{State: k3s.Succeeded, Skipped: []string{"late"}, Reboot: map[string]string{"late": "1", "gateway": "0"}})
 	c := &lateMachine{oneServer: oneServer{version: "v1.37.3+k3s1"}, late: k3s.Node{Name: "late", BootID: "1", Version: "v1.37.3+k3s1"}}
 	k3sCluster = func() k3s.Cluster { return c }
 	require.NoError(t, k3sUpgrade(io.Discard, k3sOptions{}))
 	st, err := readK3sRun()
 	require.NoError(t, err)
 	assert.Equal(t, "v1.37.4+k3s1", st.To)
+	assert.Equal(t, []string{"late"}, st.Skipped)
 	assert.Equal(t, map[string]string{"late": "1"}, st.Reboot)
+}
+
+func TestWhatBlocksAnUpgradeStopsItAndACheckChangesNothing(t *testing.T) {
+	keeperFixture(t, &k3s.State{ID: "last", State: k3s.Succeeded})
+	c := &oneServer{version: "v1.37.3+k3s1"}
+	k3sCluster = func() k3s.Cluster { return c }
+	untouched := func() {
+		t.Helper()
+		assert.Equal(t, "v1.37.3+k3s1", c.version)
+		st, err := readK3sRun()
+		require.NoError(t, err)
+		assert.Equal(t, "last", st.ID)
+		assert.Equal(t, k3s.Succeeded, st.State)
+	}
+	require.NoError(t, k3sUpgrade(io.Discard, k3sOptions{check: true}))
+	untouched()
+	k3sBlockers = func(k3s.Release) []string { return []string{"Not enough disk."} }
+	assert.ErrorContains(t, k3sUpgrade(io.Discard, k3sOptions{}), "Not enough disk.")
+	untouched()
+
+	// One that starts after the checks, before the API holds it back.
+	k3sBlockers = func(k3s.Release) []string { return nil }
+	k3sBusy = func() string {
+		st, err := readK3sRun()
+		require.NoError(t, err)
+		assert.True(t, st.Live(time.Now()), "looked at once the API can know")
+		return "Under way: a backup or a restore."
+	}
+	assert.ErrorContains(t, k3sUpgrade(io.Discard, k3sOptions{}), "a backup")
+	untouched()
+
+	k3sInstalled = func() bool { return false }
+	assert.ErrorIs(t, k3sUpgrade(io.Discard, k3sOptions{}), errNotTheServer)
+}
+
+func TestAnUpgradeOfMeshployAndOneOfK3sNeverOverlap(t *testing.T) {
+	keeperFixture(t, &k3s.State{State: k3s.Succeeded})
+	unlock, ok, err := lockUpgrades(serverUpgradeLock)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.ErrorIs(t, k3sUpgrade(io.Discard, k3sOptions{}), errAnotherUpgrade)
+	unlock()
+
+	unlock, ok, err = lockK3s()
+	require.NoError(t, err)
+	require.True(t, ok)
+	defer unlock()
+	require.NoError(t, serverUpgradeCmd.Flags().Set("no-sync", "true"))
+	t.Cleanup(func() { _ = serverUpgradeCmd.Flags().Set("no-sync", "false") })
+	assert.ErrorIs(t, runServerUpgrade(serverUpgradeCmd, nil), errAnotherUpgrade)
+}
+
+func TestARunBeatsAndWarnsOnceWhenItCannotBeWritten(t *testing.T) {
+	st := &k3s.State{State: k3s.Running}
+	k3sFixture(t, st)
+	orig := upgradeHeartbeat
+	t.Cleanup(func() { upgradeHeartbeat = orig })
+	upgradeHeartbeat = 5 * time.Millisecond
+	var out strings.Builder
+	require.NoError(t, runK3s(&out, st, func(*k3s.Upgrader) error {
+		require.NoError(t, os.Remove(k3sRunPath()))
+		require.Eventually(t, func() bool { return fileExists(k3sRunPath()) }, 5*time.Second, 5*time.Millisecond, "written again while it runs")
+		// A folder in its place: no write goes through.
+		require.Eventually(t, func() bool {
+			_ = os.Remove(k3sRunPath())
+			return os.MkdirAll(filepath.Join(k3sRunPath(), "full"), 0o755) == nil
+		}, 5*time.Second, time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
+		return nil
+	}))
+	assert.Equal(t, 1, strings.Count(out.String(), "warning:"), out.String())
+}
+
+// stuckServer cannot go back until free.
+type stuckServer struct {
+	oneServer
+	free bool
+}
+
+func (c *stuckServer) RevertServer(from string, database bool) error {
+	if !c.free {
+		return errors.New("no space left on device")
+	}
+	return c.oneServer.RevertServer(from, database)
+}
+
+func TestAWayBackThatFailedIsTakenUpAgainByHand(t *testing.T) {
+	k3sFixture(t, &k3s.State{State: k3s.Running, From: "v1.37.3+k3s1", To: "v1.37.4+k3s1", ServerMoved: true})
+	c := &stuckServer{oneServer: oneServer{version: "v1.37.4+k3s1"}}
+	k3sCluster = func() k3s.Cluster { return c }
+	assert.ErrorContains(t, k3sRollback(io.Discard), "no space left", "one cut short, with no host agent to take it back")
+	assert.ErrorContains(t, k3sRollback(io.Discard), "no space left")
+	c.free = true
+	require.NoError(t, k3sRollback(io.Discard))
+	assert.Equal(t, "v1.37.3+k3s1", c.version)
+	st, err := readK3sRun()
+	require.NoError(t, err)
+	assert.True(t, st.RolledBack)
+	assert.Equal(t, k3s.Failed, st.State)
+	assert.Equal(t, "the upgrade was interrupted", st.Error)
+
+	c.version = "v1.37.4+k3s1"
+	require.NoError(t, k3sRollback(io.Discard))
+	assert.Equal(t, "v1.37.4+k3s1", c.version, "once")
+}
+
+func TestWhatRunsOnTheHostHoldsAnUpgradeBack(t *testing.T) {
+	k3sFixture(t, &k3s.State{State: k3s.Succeeded})
+	host := hostagent.Local(hostDir)
+	require.NoError(t, os.MkdirAll(hostagent.InboxDir(hostDir), 0o755))
+	require.NoError(t, os.MkdirAll(hostagent.RequestsDir(hostDir), 0o755))
+	require.NoError(t, writeHostJSON(filepath.Join(hostagent.StateDir(hostDir), hostagent.AgentFile), hostagent.Agent{StartedAt: time.Now().Add(-time.Hour)}))
+	assert.Empty(t, workOnHost())
+
+	const id = "7b0c5c1e-8d55-4d0f-9d5e-0a4f4f7f3c11"
+	request := func(kind, state string, started time.Time) {
+		require.NoError(t, writeHostJSON(filepath.Join(hostagent.RequestsDir(hostDir), id+".json"),
+			hostagent.RequestStatus{ID: id, Type: kind, State: state, StartedAt: started}))
+	}
+	request(hostagent.RequestMigrateMove, hostagent.RequestRunning, time.Now())
+	assert.Equal(t, "a Dokploy migration", workOnHost())
+	request(hostagent.RequestMigrateMove, hostagent.RequestRunning, time.Now().Add(-2*time.Hour))
+	assert.Empty(t, workOnHost(), "it died with the host agent that ran it")
+	request(hostagent.RequestMigrateMove, hostagent.RequestSucceeded, time.Now())
+	assert.Empty(t, workOnHost())
+
+	// The backup's flag is no request: the host agent leaves it there.
+	require.NoError(t, host.Put(hostagent.BackupFile, []byte(`{"running":true}`), false))
+	rr := &requestRunner{running: map[string]bool{}}
+	rr.check(func(task hostagent.Task) { t.Errorf("reported %+v", task) })
+	assert.Equal(t, "a backup or a restore", workOnHost())
+
+	// The other way round, a cleanup waits for the upgrade.
+	req := hostagent.Request{ID: id, Type: hostagent.RequestRegistryGC, RequestedAt: time.Now()}
+	require.NoError(t, hostagent.QueueRequest(host, req))
+	require.NoError(t, writeHostJSON(k3sRunPath(), k3s.State{State: k3s.Running}))
+	rr.check(func(task hostagent.Task) { t.Errorf("reported %+v", task) })
+	rr.wg.Wait()
+	assert.FileExists(t, filepath.Join(hostagent.InboxDir(hostDir), hostagent.RequestFileName(req)))
+}
+
+func TestARollbackThatWorkedIsNoError(t *testing.T) {
+	keeperFixture(t, &k3s.State{State: k3s.Running, From: "v1.37.3+k3s1", To: "v1.37.4+k3s1", ServerMoved: true})
+	c := &lateMachine{oneServer: oneServer{version: "v1.37.4+k3s1"}, late: k3s.Node{Name: "late", Ready: true, Version: "v1.37.4+k3s1"}}
+	k3sCluster = func() k3s.Cluster { return c }
+	require.NoError(t, k3sRollback(io.Discard))
+	assert.Equal(t, "v1.37.3+k3s1", c.version)
+
+	st := &k3s.State{State: k3s.Succeeded, From: "v1.37.3+k3s1", To: "v1.37.4+k3s1"}
+	k3s.BeginCatchUp(st, "late", "v1.37.3+k3s1")
+	require.NoError(t, writeHostJSON(k3sRunPath(), st))
+	require.NoError(t, k3sRollback(io.Discard))
+	assert.Equal(t, []string{"late back to v1.37.3+k3s1"}, c.did)
+	got, err := readK3sRun()
+	require.NoError(t, err)
+	assert.Equal(t, k3s.Succeeded, got.State)
 }

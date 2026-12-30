@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,15 +23,49 @@ import (
 var (
 	k3sReleasesURL = "https://raw.githubusercontent.com/meshploy/meshploy/main/deploy/k3s/versions.json"
 	k3sCluster     = func() k3s.Cluster { return k3sHost() }
-	k3sBlockers    = func(r k3s.Release) []string { return k3sHost().Blockers(r, Version, backupRunning()) }
-	k3sBusy        = func() string { return k3sHost().Busy(backupRunning()) }
+	k3sBlockers    = func(r k3s.Release) []string { return k3sHost().Blockers(r, Version, workOnHost()) }
+	k3sBusy        = func() string { return k3sHost().Busy(workOnHost()) }
 	// Ten minutes: nodeSwap's timer, which undoes a machine nobody confirmed,
 	// must stay longer.
 	k3sTries = 60
 	k3sWait  = 10 * time.Second
+	// k3sHeldAfter is when the API surely holds changes and backups back, once
+	// a run is on disk: it looks every two seconds.
+	k3sHeldAfter = 5 * time.Second
 )
 
-func backupRunning() bool { return hostagent.BackupRunning(hostagent.Local(hostDir), time.Now()) }
+var errInterrupted = errors.New("the upgrade was interrupted")
+
+var errNotTheServer = errors.New("this machine does not run the cluster's server: run it on the gateway")
+
+// cutByK3s are the host agent's requests that an upgrade of k3s would cut, and
+// what they are.
+var cutByK3s = map[string]string{
+	hostagent.RequestMigratePrepare:  "a Dokploy migration",
+	hostagent.RequestMigrateMove:     "a Dokploy migration",
+	hostagent.RequestMigrateCutover:  "a Dokploy migration",
+	hostagent.RequestMigrateRollback: "a Dokploy migration",
+	hostagent.RequestMigrateFinish:   "a Dokploy migration",
+	hostagent.RequestRegistryGC:      "the registry's cleanup",
+}
+
+// workOnHost is what runs here that an upgrade of k3s would cut and that does
+// not show in the cluster.
+func workOnHost() string {
+	host := hostagent.Local(hostDir)
+	if hostagent.BackupRunning(host, time.Now()) {
+		return "a backup or a restore"
+	}
+	agent, _, _ := hostagent.ReadState(host)
+	requests, _ := hostagent.RequestStatuses(host)
+	for _, r := range requests {
+		// One started before this host agent died with the earlier one.
+		if r.State == hostagent.RequestRunning && cutByK3s[r.Type] != "" && agent != nil && !r.StartedAt.Before(agent.StartedAt) {
+			return cutByK3s[r.Type]
+		}
+	}
+	return ""
+}
 
 func k3sHost() *k3s.Host {
 	return &k3s.Host{
@@ -88,6 +121,26 @@ Must be run as root on the gateway server (sudo meshploy k3s upgrade).`,
 	},
 }
 
+var k3sRollbackCmd = &cobra.Command{
+	Use:   "rollback",
+	Short: "Finish taking back an upgrade of k3s that failed or was cut short",
+	Long: `Take the cluster back to the k3s it had, when an upgrade could not do it: one
+that failed and left a machine behind, or one cut short while the host agent,
+which takes it back by itself, does not run.
+
+An upgrade that succeeded is not undone. After one to another Kubernetes minor,
+the cluster's database goes back too, and what changed in it since is lost.
+
+Must be run as root on the gateway server (sudo meshploy k3s rollback).`,
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if os.Getuid() != 0 {
+			return errors.New("k3s rollback requires root; re-run with sudo")
+		}
+		return k3sRollback(cmd.OutOrStdout())
+	},
+}
+
 var errAnotherUpgrade = errors.New("another upgrade is running on this server")
 
 type k3sOptions struct {
@@ -104,11 +157,8 @@ type k3sOptions struct {
 }
 
 func k3sUpgrade(out io.Writer, o k3sOptions) error {
-	// The updater's lock: an upgrade of Meshploy restarts k3s too.
-	if err := os.MkdirAll(upgradeDir, 0o755); err != nil {
-		return err
-	}
-	unlock, ok, err := lockUpgrade(filepath.Join(upgradeDir, "lock"))
+	// An upgrade of Meshploy restarts k3s too.
+	unlock, ok, err := lockK3s()
 	if err != nil {
 		return err
 	}
@@ -118,6 +168,9 @@ func k3sUpgrade(out io.Writer, o k3sOptions) error {
 	defer unlock()
 	if err := noK3sUpgrade(); err != nil {
 		return err
+	}
+	if !k3sInstalled() {
+		return errNotTheServer
 	}
 
 	list, err := k3sReleases(o.releases)
@@ -129,7 +182,7 @@ func k3sUpgrade(out io.Writer, o k3sOptions) error {
 		return k3sCatchUp(out, o.catchUp, list)
 	}
 	next := k3s.Next(list, current, o.patchOnly, Version)
-	if err := isK3sAsked(next, o.to); err != nil {
+	if err := checkAskedRelease(next, o.to); err != nil {
 		return err
 	}
 	if next == nil {
@@ -150,7 +203,7 @@ func k3sUpgrade(out io.Writer, o k3sOptions) error {
 	if last, err := readK3sRun(); err == nil && last != nil {
 		st.Skipped, st.Reboot = last.Skipped, last.Reboot
 	}
-	err = runK3s(out, st, func(u *k3s.Upgrader) error { return u.Upgrade(st, *next) })
+	err = startK3s(out, st, func(u *k3s.Upgrader) error { return u.Upgrade(st, *next) })
 	if err != nil {
 		if st.RolledBack {
 			return fmt.Errorf("the cluster is back on %s: %w", st.From, err)
@@ -167,9 +220,9 @@ func k3sUpgrade(out io.Writer, o k3sOptions) error {
 	return nil
 }
 
-// isK3sAsked refuses to move to another release than the one asked for: the
+// checkAskedRelease refuses to move to another release than the one asked for: the
 // list may have changed since it was shown.
-func isK3sAsked(next *k3s.Release, asked string) error {
+func checkAskedRelease(next *k3s.Release, asked string) error {
 	if asked == "" || next != nil && next.K3s == asked {
 		return nil
 	}
@@ -189,11 +242,11 @@ func k3sCatchUp(out io.Writer, name string, list []k3s.Release) error {
 		return err
 	}
 	i := slices.IndexFunc(nodes, func(n k3s.Node) bool { return n.Name == name && !n.Server })
-	server := slices.IndexFunc(nodes, func(n k3s.Node) bool { return n.Server })
-	if i < 0 || server < 0 {
+	server, ok := k3s.Server(nodes)
+	if i < 0 || !ok {
 		return fmt.Errorf("the cluster has no machine named %s that joined this server", name)
 	}
-	version := nodes[server].Version
+	version := server.Version
 	if nodes[i].Version == version {
 		fmt.Fprintf(out, "✔  %s runs k3s %s already\n", name, version)
 		return nil
@@ -201,18 +254,19 @@ func k3sCatchUp(out io.Writer, name string, list []k3s.Release) error {
 	if why := k3sBusy(); why != "" {
 		return errors.New(why)
 	}
+	if st == nil {
+		st = &k3s.State{ID: newUpgradeID(), State: k3s.Succeeded, From: nodes[i].Version, To: version, RequestedBy: "cli", StartedAt: nowRFC3339()}
+	}
 	if k3s.Compare(nodes[i].Version, version) > 0 {
-		fmt.Fprintf(out, "Taking %s back to %s\n", name, version)
-		return cluster.RevertNode(name, version)
+		k3s.BeginCatchUp(st, name, version)
+		return startK3s(out, st, func(u *k3s.Upgrader) error { return u.SendBack(st, nil) })
 	}
 	r := slices.IndexFunc(list, func(r k3s.Release) bool { return r.K3s == version })
 	if r < 0 {
 		return fmt.Errorf("the server runs %s, which is not among the validated releases", version)
 	}
-	if st == nil {
-		st = &k3s.State{ID: newUpgradeID(), State: k3s.Succeeded, From: nodes[i].Version, To: version, RequestedBy: "cli", StartedAt: nowRFC3339()}
-	}
-	return runK3s(out, st, func(u *k3s.Upgrader) error { return u.CatchUp(st, nodes[i], list[r]) })
+	k3s.BeginCatchUp(st, name, nodes[i].Version)
+	return startK3s(out, st, func(u *k3s.Upgrader) error { return u.CatchUp(st, nodes[i], list[r]) })
 }
 
 func k3sReleases(file string) ([]k3s.Release, error) {
@@ -223,19 +277,41 @@ func k3sReleases(file string) ([]k3s.Release, error) {
 		}
 		return k3s.ParseReleases(b)
 	}
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Get(k3sReleasesURL)
+	resp, err := getAsset("", k3sReleasesURL, 15*time.Second)
 	if err != nil {
 		return nil, fmt.Errorf("read the validated k3s releases: %w", err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("read the validated k3s releases: HTTP %d", resp.StatusCode)
-	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, err
 	}
 	return k3s.ParseReleases(b)
+}
+
+// startK3s is runK3s for what may wait. A backup or a build can start between
+// the checks and the moment the API knows of the run, so it looks once more
+// then; what it finds puts the last run back as if this one had not been asked.
+func startK3s(out io.Writer, st *k3s.State, do func(*k3s.Upgrader) error) error {
+	last, err := readK3sRun()
+	if err != nil {
+		return err
+	}
+	busy := ""
+	err = runK3s(out, st, func(u *k3s.Upgrader) error {
+		time.Sleep(k3sHeldAfter)
+		if busy = k3sBusy(); busy != "" {
+			return errors.New(busy)
+		}
+		return do(u)
+	})
+	if busy == "" {
+		return err
+	}
+	if last == nil {
+		return errors.Join(err, os.Remove(k3sRunPath()))
+	}
+	return errors.Join(err, writeHostJSON(k3sRunPath(), last))
 }
 
 // runK3s runs do with st on disk and beating, so a reader can tell a long step
@@ -250,10 +326,12 @@ func runK3s(out io.Writer, st *k3s.State, do func(*k3s.Upgrader) error) error {
 		saved.HeartbeatAt = nowRFC3339()
 		return writeHostJSON(k3sRunPath(), saved)
 	}
+	failing := false // said once, until it works again
 	warn := func(err error) {
-		if err != nil {
+		if err != nil && !failing {
 			fmt.Fprintf(out, "warning: %v\n", err)
 		}
+		failing = err != nil
 	}
 	save := func(s k3s.State) {
 		mu.Lock()
@@ -306,9 +384,14 @@ func readK3sRun() (*k3s.State, error) {
 	return st, nil
 }
 
-// upgradeRunning is whether an upgrade, of k3s or of Meshploy, holds the lock.
+// lockK3s keeps every upgrade of Meshploy out, the updater's and one typed.
+func lockK3s() (unlock func(), ok bool, err error) {
+	return lockUpgrades(updaterLock, serverUpgradeLock)
+}
+
+// upgradeRunning is whether an upgrade, of k3s or of Meshploy, is under way.
 func upgradeRunning() (bool, error) {
-	unlock, ok, err := lockUpgrade(filepath.Join(upgradeDir, "lock"))
+	unlock, ok, err := lockK3s()
 	if ok {
 		unlock()
 	}
@@ -322,7 +405,7 @@ func noK3sUpgrade() error {
 		return err
 	}
 	if st != nil && st.State == k3s.Running {
-		return errors.New("a k3s upgrade is running, or was interrupted and is being taken back by the host agent; try again in a few minutes")
+		return errors.New("a k3s upgrade is running, or was interrupted and is being taken back by the host agent; try again in a few minutes. If the host agent does not run, take it back with sudo meshploy k3s rollback")
 	}
 	return nil
 }
@@ -335,7 +418,7 @@ func takeBackInterrupted(out io.Writer) (bool, error) {
 	if st, err := readK3sRun(); err != nil || st == nil || st.State != k3s.Running {
 		return false, err
 	}
-	unlock, ok, err := lockUpgrade(filepath.Join(upgradeDir, "lock"))
+	unlock, ok, err := lockK3s()
 	if err != nil || !ok {
 		return false, err
 	}
@@ -344,9 +427,50 @@ func takeBackInterrupted(out io.Writer) (bool, error) {
 	if err != nil || st == nil || st.State != k3s.Running {
 		return false, err
 	}
-	return true, runK3s(out, st, func(u *k3s.Upgrader) error {
-		return u.TakeBack(st, errors.New("the upgrade was interrupted"))
-	})
+	return true, takeBack(out, st, errInterrupted)
+}
+
+func takeBack(out io.Writer, st *k3s.State, cause error) error {
+	return runK3s(out, st, func(u *k3s.Upgrader) error { return u.TakeBack(st, cause) })
+}
+
+// k3sRollback takes back by hand an upgrade that was interrupted, or that
+// failed and could not go back.
+func k3sRollback(out io.Writer) error {
+	unlock, ok, err := lockK3s()
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errAnotherUpgrade
+	}
+	defer unlock()
+	st, err := readK3sRun()
+	if err != nil {
+		return err
+	}
+	if st == nil || st.State == k3s.Succeeded || st.State == k3s.Failed && st.RolledBack {
+		fmt.Fprintln(out, "✔  Nothing to take back: no upgrade was cut short, or failed without going back.")
+		return nil
+	}
+	if one := st.CatchUp; one != nil {
+		if err := runK3s(out, st, func(u *k3s.Upgrader) error { return u.SendBack(st, nil) }); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "✔  %s is back on k3s %s\n", one.Machine, one.To)
+		return nil
+	}
+	why := errInterrupted.Error()
+	if st.State == k3s.Failed {
+		// The first line is what failed, the others what did not go back.
+		why, _, _ = strings.Cut(st.Error, "\n")
+	}
+	st.State = k3s.Running
+	if err := takeBack(out, st, errors.New(why)); !st.RolledBack {
+		return err
+	}
+	fmt.Fprintf(out, "✔  The cluster is back on k3s %s\n", st.From)
+	return nil
 }
 
 func init() {
@@ -359,6 +483,6 @@ func init() {
 	for _, f := range []string{"releases", "to", "requested-by"} {
 		_ = k3sUpgradeCmd.Flags().MarkHidden(f)
 	}
-	k3sCmd.AddCommand(k3sUpgradeCmd)
+	k3sCmd.AddCommand(k3sUpgradeCmd, k3sRollbackCmd)
 	rootCmd.AddCommand(k3sCmd)
 }

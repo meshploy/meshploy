@@ -126,12 +126,18 @@ func (rr *requestRunner) check(report func(hostagent.Task)) {
 		if e.Name() == filepath.Base(hostagent.DNSSetupFile) {
 			continue // the DNS provider given at install, taken by the API with the first account
 		}
+		if e.Name() == filepath.Base(hostagent.BackupFile) {
+			continue // the API says a backup runs, read before an upgrade of k3s
+		}
 		req, err := hostagent.ReadRequestFile(path)
 		if err != nil {
 			// Not a request the agent will ever run: take it out of the way.
 			_ = os.Remove(path)
 			report(hostagent.Task{Error: "discarded " + e.Name() + ": " + err.Error(), At: time.Now().UTC()})
 			continue
+		}
+		if cutByK3s[req.Type] != "" && noK3sUpgrade() != nil {
+			continue // left in the inbox until the upgrade of k3s is over
 		}
 		rr.mu.Lock()
 		busy := rr.running[req.Type]

@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -46,7 +48,8 @@ func keeperFixture(t *testing.T, st *k3s.State, workers ...k3s.Node) *[]string {
 	k3sCluster = func() k3s.Cluster { return nodesOnly{nodes: nodes} }
 	started := &[]string{}
 	hostSystemdRun = func(args ...string) (string, error) {
-		_, cmd, _ := strings.Cut(strings.Join(args, " "), "k3s upgrade ")
+		how, cmd, _ := strings.Cut(strings.Join(args, " "), updaterCLIPath+" k3s upgrade ")
+		assert.Contains(t, how, "--unit=meshploy-k3s-upgrade --collect --no-block", "it outlives the host agent")
 		*started = append(*started, cmd)
 		return "", nil
 	}
@@ -132,13 +135,18 @@ func TestKeeperSaysWhatKeptThePatchFromStarting(t *testing.T) {
 	k3sBlockers = func(k3s.Release) []string { return []string{"Not enough disk."} }
 	var k k3sKeeper
 	require.NoError(t, k.check(night))
+	require.NoError(t, k.check(night.Add(2*time.Minute)))
+	assert.Empty(t, readK3sReport(t).NightBlocked, "it may still start before the hour ends")
 	require.NoError(t, k.check(night.Add(5*time.Hour)))
 	assert.Empty(t, *started)
 	assert.Equal(t, "Not enough disk.", readK3sReport(t).NightBlocked, "still said in the morning")
+	require.NoError(t, k.check(night.Add(24*time.Hour)))
+	require.NoError(t, k.check(night.Add(24*time.Hour+2*time.Minute)))
+	assert.Equal(t, "Not enough disk.", readK3sReport(t).NightBlocked, "and until a night it starts")
 
 	k3sBlockers = func(k3s.Release) []string { return nil }
-	require.NoError(t, k.check(night.Add(24*time.Hour)))
-	require.NoError(t, k.check(night.Add(25*time.Hour)))
+	require.NoError(t, k.check(night.Add(48*time.Hour)))
+	require.NoError(t, k.check(night.Add(49*time.Hour)))
 	assert.Len(t, *started, 1)
 	assert.Empty(t, readK3sReport(t).NightBlocked)
 }
@@ -193,4 +201,19 @@ func TestARequestedUpgradeSaysWhatBlocksIt(t *testing.T) {
 
 	require.NoError(t, ask("v1.37.4+k3s1"))
 	assert.Equal(t, []string{"--to v1.37.4+k3s1 --requested-by ada"}, *started)
+}
+
+func TestTheHostAgentTakesBackAnUpgradeCutShort(t *testing.T) {
+	fakeHost(t, nil, nil)
+	c := k3sFixture(t, &k3s.State{State: k3s.Running, From: "v1.37.3+k3s1", To: "v1.37.4+k3s1", ServerMoved: true})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { done <- hostServe(ctx, io.Discard) }()
+	assert.Eventually(t, func() bool {
+		st, err := readK3sRun()
+		return err == nil && st.State == k3s.Failed && st.RolledBack
+	}, 5*time.Second, 10*time.Millisecond)
+	cancel()
+	require.NoError(t, <-done)
+	assert.Equal(t, "v1.37.3+k3s1", c.version)
 }

@@ -43,6 +43,15 @@ type Node struct {
 	BootID  string
 }
 
+// Server is the cluster's server among nodes.
+func Server(nodes []Node) (Node, bool) {
+	i := slices.IndexFunc(nodes, func(n Node) bool { return n.Server })
+	if i < 0 {
+		return Node{}, false
+	}
+	return nodes[i], true
+}
+
 // Cluster is what an upgrade does to the machines.
 type Cluster interface {
 	Nodes() ([]Node, error)
@@ -87,15 +96,15 @@ func (u *Upgrader) Upgrade(st *State, r Release) error {
 	if err != nil {
 		return u.fail(st, err)
 	}
-	server := slices.IndexFunc(nodes, func(n Node) bool { return n.Server })
-	if server < 0 {
+	server, ok := Server(nodes)
+	if !ok {
 		return u.fail(st, errors.New("the cluster has no server"))
 	}
 	apps, err := u.Cluster.Apps()
 	if err != nil {
 		return u.fail(st, err)
 	}
-	st.State, st.From, st.To = Running, nodes[server].Version, r.K3s
+	st.State, st.From, st.To = Running, server.Version, r.K3s
 	due := NeedsReboot(*st, nodes)
 	maps.DeleteFunc(st.Reboot, func(name, _ string) bool { return !slices.Contains(due, name) })
 	st.RebootBefore = maps.Clone(st.Reboot)
@@ -111,13 +120,13 @@ func (u *Upgrader) Upgrade(st *State, r Release) error {
 	u.step(st, "Updating the server")
 	apparmor, err := u.Cluster.SwapServer(r)
 	if err == nil {
-		err = u.settle(st, nodes[server], r.K3s, apparmor)
+		err = u.settle(st, server, r.K3s, apparmor)
 	}
 	if err == nil {
 		err = u.healthy(apps)
 	}
 	if err != nil {
-		st.FailedOn = nodes[server].Name
+		st.FailedOn = server.Name
 		return u.TakeBack(st, fmt.Errorf("the server: %w", err))
 	}
 
@@ -159,9 +168,16 @@ func (u *Upgrader) move(st *State, n Node, r Release, apps map[string]int) error
 	return err
 }
 
-// CatchUp brings a machine that was off during the upgrade st to the release
-// it moved to. One that fails goes back alone, and stays among those left
-// behind: the rest of the cluster has been running on the new release since.
+// BeginCatchUp makes st say that one machine moves, and that it goes back to
+// the release to when it is cut short.
+func BeginCatchUp(st *State, machine, to string) {
+	st.CatchUp = &hostagent.K3sCatchUp{Machine: machine, To: to, State: st.State, Reboot: st.Reboot[machine]}
+	st.State = Running
+}
+
+// CatchUp brings n, which BeginCatchUp named, to the release the cluster moved
+// to. One that fails goes back alone, and stays among those left behind: the
+// rest of the cluster has been running on the new release since.
 func (u *Upgrader) CatchUp(st *State, n Node, r Release) error {
 	u.step(st, "Updating %s, back online", n.Name)
 	apps, err := u.Cluster.Apps()
@@ -169,21 +185,48 @@ func (u *Upgrader) CatchUp(st *State, n Node, r Release) error {
 		err = u.move(st, n, r, apps)
 	}
 	if err != nil {
-		u.step(st, "Going back to %s on %s", n.Version, n.Name)
-		told := u.Cluster.RevertNode(n.Name, n.Version)
-		if back := u.ready(n.Name, n.Version, nil); back != nil {
-			err = errors.Join(err, back, told)
-		}
-		err = fmt.Errorf("%s stays on %s: %w", n.Name, n.Version, err)
-		st.Error, st.FailedOn = err.Error(), n.Name
-	} else {
-		caughtUp(st, n.Name)
-		if st.State == Succeeded {
-			st.Error, st.FailedOn = "", ""
-		}
+		return u.SendBack(st, err)
 	}
-	u.step(st, "")
+	caughtUp(st, n.Name)
+	if st.CatchUp.State == Succeeded {
+		st.Error, st.FailedOn = "", ""
+	}
+	u.endCatchUp(st)
+	return nil
+}
+
+// SendBack returns the machine BeginCatchUp named to the release it says. A
+// nil cause is a machine meant to go back, any other why it could not follow.
+func (u *Upgrader) SendBack(st *State, cause error) error {
+	c := st.CatchUp
+	u.step(st, "Going back to %s on %s", c.To, c.Machine)
+	u.awaitServer()
+	told := u.Cluster.RevertNode(c.Machine, c.To)
+	err := cause
+	if back := u.ready(c.Machine, c.To, nil); back != nil {
+		err = errors.Join(cause, back, told)
+	}
+	if c.Reboot != "" {
+		st.Reboot[c.Machine] = c.Reboot
+	} else {
+		delete(st.Reboot, c.Machine)
+	}
+	if err != nil {
+		err = fmt.Errorf("%s stays on %s: %w", c.Machine, c.To, err)
+		st.Error, st.FailedOn = err.Error(), c.Machine
+	}
+	u.endCatchUp(st)
 	return err
+}
+
+func (u *Upgrader) endCatchUp(st *State) {
+	st.State, st.CatchUp = st.CatchUp.State, nil
+	u.step(st, "")
+}
+
+// awaitServer waits for k3s to answer, which after a restart takes a while.
+func (u *Upgrader) awaitServer() {
+	_ = u.until(func() error { _, err := u.Cluster.Nodes(); return err })
 }
 
 func caughtUp(st *State, machines ...string) {
@@ -191,13 +234,16 @@ func caughtUp(st *State, machines ...string) {
 }
 
 // TakeBack returns every machine that moved to the release it had, the server
-// last so that none is ever newer than it, and returns cause.
+// last so that none is ever newer than it, and returns cause. Of a catch-up,
+// only its own machine moved.
 func (u *Upgrader) TakeBack(st *State, cause error) error {
+	if st.CatchUp != nil {
+		return u.SendBack(st, cause)
+	}
 	st.Error = cause.Error()
 	u.step(st, "Going back to %s", st.From)
 	if len(st.Moved) > 0 {
-		// After the server restarted, its k3s may not answer yet.
-		_ = u.until(func() error { _, err := u.Cluster.Nodes(); return err })
+		u.awaitServer()
 	}
 	var failed []error
 	for _, name := range slices.Backward(st.Moved) {
@@ -292,9 +338,15 @@ func (u *Upgrader) healthy(before map[string]int) error {
 	})
 }
 
+// until asks Tries times, or for as long as Tries waits take: a cluster slow to
+// answer must not make it last longer, past nodeSwap's timer.
 func (u *Upgrader) until(check func() error) (err error) {
+	start := time.Now()
 	for i := range u.Tries {
 		if i > 0 {
+			if time.Since(start) > time.Duration(u.Tries-1)*u.Wait && u.Wait > 0 {
+				return err
+			}
 			time.Sleep(u.Wait)
 		}
 		if err = check(); err == nil {

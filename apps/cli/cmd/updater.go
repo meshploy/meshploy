@@ -152,6 +152,10 @@ The API cannot touch the host, so it only queues a request. The host agent
 updates the CLI, runs server-upgrade with the new binary on the server's current
 channel, and waits for the API to come back healthy.
 
+It switches the console's upgrades of k3s too: with the updater off, the server
+also takes no patch of k3s at night, and leaves a machine that missed an upgrade
+as it is. sudo meshploy k3s upgrade works all the same.
+
   start    let the console start upgrades, and make sure the host agent runs
   stop     stop taking requests; an upgrade already running finishes
   status   whether the watcher is on, and the last run with its log
@@ -333,7 +337,7 @@ func runUpgrade(ctx context.Context, out io.Writer, opts upgradeOptions) error {
 	if err := os.MkdirAll(upgradeStateDir(), 0755); err != nil {
 		return err
 	}
-	unlock, locked, err := lockUpgrade(filepath.Join(upgradeDir, "lock"))
+	unlock, locked, err := lockUpgrades(updaterLock)
 	if err != nil {
 		return err
 	}
@@ -598,6 +602,35 @@ func clip(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// The locks under upgradeDir. server-upgrade has its own, since the updater
+// holds its lock while it runs it. What must not run beside either takes both.
+const (
+	updaterLock       = "lock"
+	serverUpgradeLock = "server-upgrade.lock"
+)
+
+// lockUpgrades takes every lock named, or none.
+func lockUpgrades(names ...string) (unlock func(), ok bool, err error) {
+	if err := os.MkdirAll(upgradeDir, 0o755); err != nil {
+		return nil, false, err
+	}
+	var held []func()
+	unlock = func() {
+		for _, u := range held {
+			u()
+		}
+	}
+	for _, name := range names {
+		u, ok, err := lockUpgrade(filepath.Join(upgradeDir, name))
+		if !ok {
+			unlock()
+			return nil, false, err
+		}
+		held = append(held, u)
+	}
+	return unlock, true, nil
 }
 
 // lockUpgrade takes the lock that keeps two runs from overlapping. ok is false

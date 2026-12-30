@@ -108,9 +108,10 @@ func (h *Host) Apps() (map[string]int, error) {
 }
 
 // Busy says what Meshploy is doing in the cluster that moving a machine would
-// cut: a build, a job or a deployment, or a backup, which the API tells of.
-func (h *Host) Busy(backup bool) string {
-	what, err := h.busy(backup)
+// cut: a build, a job or a deployment, or outside, what the cluster does not
+// show, such as a backup.
+func (h *Host) Busy(outside string) string {
+	what, err := h.busy(outside)
 	if err != nil {
 		return "The cluster does not answer."
 	}
@@ -120,9 +121,9 @@ func (h *Host) Busy(backup bool) string {
 	return "Under way: " + what + ". Wait for it to finish."
 }
 
-func (h *Host) busy(backup bool) (string, error) {
-	if backup {
-		return "a backup or a restore", nil
+func (h *Host) busy(outside string) (string, error) {
+	if outside != "" {
+		return outside, nil
 	}
 	var jobs, apps workloads
 	if err := h.get(&jobs, "jobs", "-A", "-l", "managed-by=meshploy"); err != nil {
@@ -147,9 +148,9 @@ func (h *Host) busy(backup bool) (string, error) {
 }
 
 // Blockers is everything that keeps this cluster from moving to r now, in
-// words for the console. meshploy is the version running here, and backup
-// whether its API is backing up or restoring a database.
-func (h *Host) Blockers(r Release, meshploy string, backup bool) []string {
+// words for the console. meshploy is the version running here, and outside as
+// Busy takes it.
+func (h *Host) Blockers(r Release, meshploy, outside string) []string {
 	var why []string
 	if OlderMeshploy(meshploy, r.MinMeshploy) {
 		why = append(why, "Update Meshploy first: this k3s release needs "+r.MinMeshploy+" or later.")
@@ -181,7 +182,7 @@ func (h *Host) Blockers(r Release, meshploy string, backup bool) []string {
 			why = append(why, n.Name+" runs "+n.Version+", too old for "+r.K3s+": "+do+".")
 		}
 	}
-	if what := h.Busy(backup); what != "" {
+	if what := h.Busy(outside); what != "" {
 		why = append(why, what)
 	}
 	if len(why) == 0 {

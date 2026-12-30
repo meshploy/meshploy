@@ -198,7 +198,9 @@ func hostServe(ctx context.Context, logw io.Writer) error {
 		}
 	}()
 
-	// A k3s upgrade cut short leaves the cluster between two releases.
+	// A k3s upgrade cut short leaves the cluster between two releases: it is
+	// taken back. The keeper then reports where k3s stands, and starts what is
+	// due by itself.
 	go func() {
 		var keeper k3sKeeper
 		last := "" // an error that stays is logged once
