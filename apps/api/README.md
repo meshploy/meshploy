@@ -740,7 +740,7 @@ CI jobs on the workspace's machines. A runners GitHub App (Self-hosted runners o
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/health` | public | Health check |
+| GET | `/health` | public | Health check; `holds_for_k3s` says this API holds changes back during an upgrade of k3s |
 | GET | `/install.sh` | public | Install script, with this gateway's address filled in |
 | GET | `/join/macos.sh` | public | Join a Mac as a mesh-only node |
 | GET | `/join/windows.ps1` | public | Join a Windows machine as a mesh-only node |
