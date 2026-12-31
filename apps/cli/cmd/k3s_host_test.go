@@ -98,7 +98,7 @@ func TestKeeperReportsWhereK3sStands(t *testing.T) {
 	assert.Equal(t, hostagent.K3sSettings{Hour: 3}, report.Settings, "off until someone turns it on")
 }
 
-func TestKeeperTakesAPatchAtNightOnce(t *testing.T) {
+func TestKeeperTakesAPatchAtNight(t *testing.T) {
 	night := time.Date(2026, 12, 29, 2, 0, 0, 0, time.Local)
 	started := keeperFixture(t, &k3s.State{State: k3s.Succeeded})
 	// Each on its own: a keeper looks once a minute.
@@ -116,15 +116,17 @@ func TestKeeperTakesAPatchAtNightOnce(t *testing.T) {
 
 	require.NoError(t, setK3sSettings(t, map[string]string{"auto": "true", "hour": "2"}))
 	var k k3sKeeper
-	for i := range 4 {
-		require.NoError(t, k.check(night.Add(time.Duration(2*i)*time.Minute)))
-	}
-	assert.Equal(t, []string{"--patch --requested-by schedule"}, *started, "once a night, never another minor")
+	require.NoError(t, k.check(night))
+	assert.Equal(t, []string{"--patch --requested-by schedule"}, *started, "never another minor")
+	require.NoError(t, k.check(night.Add(2*time.Minute)))
+	assert.Len(t, *started, 2, "a backup that began meanwhile had it refused: tried again")
+	require.NoError(t, k.check(night.Add(time.Hour)))
+	assert.Len(t, *started, 2, "until the hour ends")
 
 	b, _ := json.Marshal(k3s.State{State: k3s.Failed, To: "v1.37.4+k3s1"})
 	require.NoError(t, os.WriteFile(k3sRunPath(), b, 0o644))
 	require.NoError(t, k.check(night.Add(24*time.Hour)))
-	assert.Len(t, *started, 1, "a release that failed here waits for a person")
+	assert.Len(t, *started, 2, "a release that failed here waits for a person")
 }
 
 func TestKeeperSaysWhatKeptThePatchFromStarting(t *testing.T) {

@@ -44,7 +44,6 @@ type k3sKeeper struct {
 	list     []k3s.Release
 	listErr  error
 	listAt   time.Time
-	night    string // the last night an upgrade was started by itself
 	blocked  string // what kept the patch from starting the last time
 	// toldBlocked is the same, reported once that night's hour is over.
 	toldBlocked string
@@ -166,22 +165,19 @@ func (k *k3sKeeper) look(now time.Time) error {
 		k.tried[stray+" "+current] = catchUpTry{now, run.FinishedAt}
 		return nil
 	}
-	if !report.Settings.Auto || patch == nil || local.Hour() != report.Settings.Hour || k.night == local.Format(time.DateOnly) {
+	if !report.Settings.Auto || patch == nil || local.Hour() != report.Settings.Hour {
 		return nil
 	}
 	// One that failed here waits for a person.
 	if run != nil && run.State == k3s.Failed && run.To == patch.K3s || notAllBack(run) {
 		return nil
 	}
-	// Asked again until the hour ends: what blocks it may be over by then.
+	// Asked again until the hour ends: what blocks it may be over by then, and
+	// the upgrade itself refuses what started since.
 	if k.blocked = strings.Join(k3sBlockers(*patch), " "); k.blocked != "" {
 		return nil
 	}
-	if err := launchK3s("--patch", "--requested-by", "schedule"); err != nil {
-		return err
-	}
-	k.night = local.Format(time.DateOnly)
-	return nil
+	return launchK3s("--patch", "--requested-by", "schedule")
 }
 
 // k3sAllowed is the switch only root holds: with the updater off, nothing the
