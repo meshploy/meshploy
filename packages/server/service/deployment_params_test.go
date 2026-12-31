@@ -24,6 +24,8 @@ func TestEveryDeploymentCarriesWhatTheServiceHasAttached(t *testing.T) {
 		"VolumeMounts",
 		"LivenessProbe",
 		"ReadinessProbe",
+		"StartupProbe",
+		"StartSecs",
 		"ImagePullSecretName",
 		"Env",
 		"Ports",

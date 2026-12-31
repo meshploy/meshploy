@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math"
 	"path"
 	"strings"
@@ -898,6 +899,59 @@ type UpdateWorkloadInput struct {
 	PullRegistryIntegrationID *uuid.UUID
 
 	StartCommand *string // nil = no change; "" = the image's own
+
+	// The ready check over HTTP; nil = no change. An empty ReadyPath turns it
+	// off, and the rest with it.
+	ReadyPath      *string
+	ReadyPort      *int
+	ReadyStartSecs *int
+	LivePath       *string
+}
+
+// ErrBadReadyCheck wraps what is wrong with a ready check.
+var ErrBadReadyCheck = errors.New("ready check")
+
+// maxReadyStartSecs is the longest an app may take to load: an hour.
+const maxReadyStartSecs = 3600
+
+// readyCheckUpdates is what a change of the ready check writes, checked as the
+// service will have it.
+func readyCheckUpdates(svc db.Service, in UpdateWorkloadInput) (map[string]any, error) {
+	if in.ReadyPath == nil && in.ReadyPort == nil && in.ReadyStartSecs == nil && in.LivePath == nil {
+		return nil, nil
+	}
+	ready, port, secs, live := svc.ReadyPath, svc.ReadyPort, int(svc.ReadyStartSecs), svc.LivePath
+	if in.ReadyPath != nil {
+		ready = strings.TrimSpace(*in.ReadyPath)
+	}
+	if in.ReadyPort != nil {
+		port = *in.ReadyPort
+	}
+	if in.ReadyStartSecs != nil {
+		secs = *in.ReadyStartSecs
+	}
+	if in.LivePath != nil {
+		live = strings.TrimSpace(*in.LivePath)
+	}
+	switch {
+	case ready == "":
+		if in.LivePath != nil && live != "" {
+			return nil, fmt.Errorf("%w: a path to restart on needs a ready path too", ErrBadReadyCheck)
+		}
+		port, secs, live = 0, 0, ""
+	case svc.Type != db.ServiceTypeApplication:
+		return nil, fmt.Errorf("%w: only an app can have one", ErrBadReadyCheck)
+	case port < 0 || port > 65535:
+		return nil, fmt.Errorf("%w: %d is not a port", ErrBadReadyCheck, port)
+	case secs < 0 || secs > maxReadyStartSecs:
+		return nil, fmt.Errorf("%w: loading may take up to %d seconds", ErrBadReadyCheck, maxReadyStartSecs)
+	}
+	for _, p := range []string{ready, live} {
+		if p != "" && (!strings.HasPrefix(p, "/") || len(p) > 500 || strings.ContainsFunc(p, func(r rune) bool { return r <= ' ' || r == 0x7f })) {
+			return nil, fmt.Errorf("%w: %q is not a path, such as /ready", ErrBadReadyCheck, p)
+		}
+	}
+	return map[string]any{"ready_path": ready, "ready_port": port, "ready_start_secs": secs, "live_path": live}, nil
 }
 
 func (s *WorkloadService) Update(ctx context.Context, serviceID uuid.UUID, in UpdateWorkloadInput) (*db.Service, error) {
@@ -941,6 +995,11 @@ func (s *WorkloadService) Update(ctx context.Context, serviceID uuid.UUID, in Up
 	if in.Replicas != nil {
 		updates["replicas"] = *in.Replicas
 	}
+	ready, err := readyCheckUpdates(before, in)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(updates, ready)
 	if in.StartCommand != nil {
 		updates["start_command"] = strings.TrimSpace(*in.StartCommand)
 	}

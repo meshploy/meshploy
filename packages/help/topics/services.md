@@ -69,6 +69,14 @@ A service made on its own keeps the images of its **last 3** deployments, set un
 
 Removing an image frees its layers only once the built-in registry is garbage-collected, which the gateway does by itself at most weekly, when images were removed and no build is pushing.
 
+## Ready check {#ready-check}
+
+Some apps start at once but need time before they can answer, for example while they load a model. A **ready check** is a path in your app, such as `/ready`, that answers with a success only when it can take requests. Set it on the service's Configuration page.
+
+With one, the new version gets no requests until the path answers, and the old version keeps serving until then. **May take up to** is how long loading may last before the deploy fails. If the app stops answering later, it gets no requests until it answers again. It is not restarted for that, unless you also give a path for it.
+
+Without a ready check, an app counts as ready as soon as its process runs.
+
 ## When a service keeps stopping {#trouble}
 
 A service whose container keeps dying can still say "running", because it is restarted each time. Meshploy reads why from its pods and says so on the service's page, on its card, in the services list and on the workspace overview:

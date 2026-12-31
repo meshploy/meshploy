@@ -44,6 +44,12 @@ export interface ApiService {
   cpu_limit: string
   memory_request: string
   memory_limit: string
+  /** Asked over HTTP before it gets requests; absent when it has no ready check. */
+  ready_path?: string
+  ready_port?: number
+  ready_start_secs?: number
+  /** Restarts it when it stops answering. */
+  live_path?: string
   /** Null when it has never deployed: there is nothing to start yet. */
   deployed_at: string | null
   /** Its latest deployment failed: it runs what it ran before, not the latest build. */
@@ -292,6 +298,10 @@ export interface UpdateServiceBody {
   ports?: PortBody[]   // replaces all ports when set
   pull_registry_integration_id?: string  // "" = clear (public image), UUID = set
   start_command?: string // "" = the image's own
+  ready_path?: string // "" = no ready check
+  ready_port?: number // 0 = the primary port
+  ready_start_secs?: number // 0 = a minute
+  live_path?: string
 }
 
 export interface UpdateBuildConfigBody {

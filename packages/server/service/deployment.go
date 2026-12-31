@@ -25,6 +25,7 @@ import (
 	"gorm.io/gorm"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -316,9 +317,13 @@ func (s *DeploymentService) triggerDirectDeploy(ctx context.Context, svc *db.Ser
 
 		envVars := s.serviceEnv(bgCtx, svc, port, deploymentID)
 		volMounts := resolveServiceVolumeMounts(bgCtx, s.db, svc.ID)
-		probe := buildProbeFromService(svc)
 
+		probes := probesOf(svc)
 		wp := appk8s.WorkloadParams{
+			LivenessProbe:       probes.live,
+			ReadinessProbe:      probes.ready,
+			StartupProbe:        probes.startup,
+			StartSecs:           probes.startSecs,
 			ConfigFiles:         s.configMountsFor(bgCtx, svc.ID, appK8sName(svc), namespace),
 			Name:                appK8sName(svc),
 			Namespace:           namespace,
@@ -332,8 +337,6 @@ func (s *DeploymentService) triggerDirectDeploy(ctx context.Context, svc *db.Ser
 			MemoryLimit:         svc.MemoryLimit,
 			NodeName:            nodeName,
 			VolumeMounts:        volMounts,
-			LivenessProbe:       probe,
-			ReadinessProbe:      probe,
 			ImagePullSecretName: pullSecretName,
 			Command:             containerCommand(svc.StartCommand, svc.Command),
 			Args:                containerArgs(svc.StartCommand, svc.Args),
@@ -561,9 +564,13 @@ func (s *DeploymentService) followBuild(ctx context.Context, a runPipelineArgs) 
 	}
 
 	// Apply K8s Deployment + Service.
-	probe := buildProbeFromService(&a.svc)
 	volMounts := resolveServiceVolumeMounts(ctx, s.db, a.svc.ID)
+	probes := probesOf(&a.svc)
 	wp := appk8s.WorkloadParams{
+		LivenessProbe:       probes.live,
+		ReadinessProbe:      probes.ready,
+		StartupProbe:        probes.startup,
+		StartSecs:           probes.startSecs,
 		ConfigFiles:         s.configMountsFor(ctx, a.svc.ID, appK8sName(&a.svc), a.namespace),
 		Name:                appK8sName(&a.svc),
 		Namespace:           a.namespace,
@@ -577,8 +584,6 @@ func (s *DeploymentService) followBuild(ctx context.Context, a runPipelineArgs) 
 		MemoryLimit:         a.svc.MemoryLimit,
 		NodeName:            nodeName,
 		VolumeMounts:        volMounts,
-		LivenessProbe:       probe,
-		ReadinessProbe:      probe,
 		ImagePullSecretName: pullSecretName,
 		Command:             containerCommand(a.svc.StartCommand, a.svc.Command),
 		Args:                containerArgs(a.svc.StartCommand, a.svc.Args),
@@ -874,7 +879,6 @@ func (s *DeploymentService) workloadParams(ctx context.Context, svc *db.Service,
 			nodeName = node.Name
 		}
 	}
-	probe := buildProbeFromService(svc)
 
 	pullSecretName := ""
 	if svc.PullRegistryIntegrationID != nil {
@@ -885,7 +889,12 @@ func (s *DeploymentService) workloadParams(ctx context.Context, svc *db.Service,
 		}
 	}
 
-	return appk8s.WorkloadParams{
+	probes := probesOf(svc)
+	wp := appk8s.WorkloadParams{
+		LivenessProbe:       probes.live,
+		ReadinessProbe:      probes.ready,
+		StartupProbe:        probes.startup,
+		StartSecs:           probes.startSecs,
 		Name:                appK8sName(svc),
 		Namespace:           svc.Project.Slug,
 		Image:               image,
@@ -899,12 +908,65 @@ func (s *DeploymentService) workloadParams(ctx context.Context, svc *db.Service,
 		MemoryLimit:         svc.MemoryLimit,
 		NodeName:            nodeName,
 		VolumeMounts:        resolveServiceVolumeMounts(ctx, s.db, svc.ID),
-		LivenessProbe:       probe,
-		ReadinessProbe:      probe,
 		ImagePullSecretName: pullSecretName,
 		Command:             containerCommand(svc.StartCommand, svc.Command),
 		Args:                containerArgs(svc.StartCommand, svc.Args),
 	}
+	return wp
+}
+
+// defaultStartSecs is how long an app with a ready check has to answer it the
+// first time when it says nothing itself.
+const defaultStartSecs = 60
+
+// startSecs is how long a deploy waits for an app to answer its ready check for
+// the first time; 0 without one.
+func startSecs(svc *db.Service) int32 {
+	if svc.ReadyPath == "" {
+		return 0
+	}
+	if svc.ReadyStartSecs > 0 {
+		return svc.ReadyStartSecs
+	}
+	return defaultStartSecs
+}
+
+// probes is an app's checks as its workload carries them.
+type probes struct {
+	live, ready, startup *corev1.Probe
+	startSecs            int32
+}
+
+// probesOf is the checks an app's workload carries. A command check judges both
+// whether the app gets requests and whether it is restarted. A ready check over
+// HTTP takes over the first, and holds the second back until the app has
+// answered once, so one that loads for minutes is not restarted for it.
+func probesOf(svc *db.Service) (p probes) {
+	p.live = buildProbeFromService(svc)
+	p.ready = p.live
+	if svc.ReadyPath == "" {
+		return p
+	}
+	port := svc.ReadyPort
+	if port == 0 {
+		port = int(primaryPort(svc.Ports))
+	}
+	get := func(path string, period, failures int32) *corev1.Probe {
+		return &corev1.Probe{
+			ProbeHandler: corev1.ProbeHandler{
+				HTTPGet: &corev1.HTTPGetAction{Path: path, Port: intstr.FromInt32(int32(port))},
+			},
+			PeriodSeconds: period, TimeoutSeconds: 5, FailureThreshold: failures,
+		}
+	}
+	const every = 5
+	p.startSecs = startSecs(svc)
+	p.startup = get(svc.ReadyPath, every, (p.startSecs+every-1)/every)
+	p.ready = get(svc.ReadyPath, 10, 3)
+	if svc.LivePath != "" {
+		p.live = get(svc.LivePath, 10, 6)
+	}
+	return p
 }
 
 // buildProbeFromService constructs a K8s exec probe from the healthcheck fields
@@ -2272,7 +2334,7 @@ func (s *DeploymentService) startWorkload(ctx context.Context, svc *db.Service, 
 func (s *DeploymentService) awaitWorkload(ctx context.Context, svc *db.Service, namespace string, onLine func(string)) appk8s.RolloutResult {
 	name := appK8sName(svc)
 	if !svc.RunOnce {
-		return appk8s.WatchRollout(ctx, s.k8s, name, namespace, rolloutTimeout, onLine)
+		return appk8s.WatchRollout(ctx, s.k8s, name, namespace, rolloutTimeout+time.Duration(startSecs(svc))*time.Second, onLine)
 	}
 	onLine("Running once…")
 	r := appk8s.WaitForJobWith(ctx, s.k8s, namespace, name, appk8s.JobWaitOptions{Timeout: runOnceTimeout, Unschedulable: buildUnschedulableGrace, Container: name})
@@ -2307,7 +2369,7 @@ func buildArgLines(args db.EnvVarsMap) string {
 
 // applyInClusterService publishes a workload under its name inside the
 // cluster. A stack's service is reached the way its compose file reaches it:
-// by name, on any port, before it is ready, and under its container_name and
+// by name, on any port, before it is ready unless it has a ready check, and under its container_name and
 // network aliases too, so it gets headless Services (ApplyNameService). Any
 // other service keeps its ClusterIP Service on its declared ports.
 func (s *DeploymentService) applyInClusterService(ctx context.Context, svc *db.Service, namespace string, specs []appk8s.PortSpec) error {
@@ -2315,7 +2377,7 @@ func (s *DeploymentService) applyInClusterService(ctx context.Context, svc *db.S
 	if svc.StackID == nil {
 		return appk8s.ApplyService(ctx, s.k8s, name, namespace, specs)
 	}
-	if err := appk8s.ApplyNameService(ctx, s.k8s, name, name, namespace, specs, false); err != nil {
+	if err := appk8s.ApplyNameService(ctx, s.k8s, name, name, namespace, specs, false, svc.ReadyPath != ""); err != nil {
 		return err
 	}
 	var keep []string
@@ -2323,7 +2385,7 @@ func (s *DeploymentService) applyInClusterService(ctx context.Context, svc *db.S
 		if alias == name {
 			continue
 		}
-		if err := appk8s.ApplyNameService(ctx, s.k8s, alias, name, namespace, specs, true); err != nil {
+		if err := appk8s.ApplyNameService(ctx, s.k8s, alias, name, namespace, specs, true, svc.ReadyPath != ""); err != nil {
 			return err
 		}
 		keep = append(keep, alias)

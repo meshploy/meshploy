@@ -560,6 +560,10 @@ type PatchWorkloadInput struct {
 		// pull_registry_integration_id: omit = no change, "" = clear (public image), UUID = set
 		PullRegistryIntegrationID *string `json:"pull_registry_integration_id,omitempty"`
 		StartCommand              *string `json:"start_command,omitempty" doc:"Run through the image's /bin/sh at start. Omit: no change; empty: the image's own"`
+		ReadyPath                 *string `json:"ready_path,omitempty" doc:"Path asked over HTTP before the app gets requests, such as /ready. Empty turns the check off"`
+		ReadyPort                 *int    `json:"ready_port,omitempty" doc:"Port the check asks; 0: the primary port"`
+		ReadyStartSecs            *int    `json:"ready_start_secs,omitempty" doc:"How long the app may take to answer the first time, in seconds; 0: 60"`
+		LivePath                  *string `json:"live_path,omitempty" doc:"Path that restarts the app when it stops answering; empty: nothing does"`
 	}
 }
 
@@ -579,6 +583,9 @@ func (h *Handler) PatchWorkload(ctx context.Context, input *PatchWorkloadInput) 
 		MemoryLimit:   input.Body.MemoryLimit,
 		EnvVars:       input.Body.EnvVars,
 		StartCommand:  input.Body.StartCommand,
+
+		ReadyPath: input.Body.ReadyPath, ReadyPort: input.Body.ReadyPort,
+		ReadyStartSecs: input.Body.ReadyStartSecs, LivePath: input.Body.LivePath,
 	}
 	if input.Body.PullRegistryIntegrationID != nil {
 		in.UpdatePullRegistry = true
@@ -617,6 +624,9 @@ func (h *Handler) PatchWorkload(ctx context.Context, input *PatchWorkloadInput) 
 	}
 
 	service, err := h.svc.Workloads.Update(ctx, serviceID, in)
+	if errors.Is(err, svc.ErrBadReadyCheck) {
+		return nil, huma.Error400BadRequest(err.Error())
+	}
 	if err != nil {
 		return nil, err
 	}

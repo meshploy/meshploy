@@ -279,6 +279,12 @@ type UpdateServiceBody struct {
 	MemoryRequest *string `json:"memory_request,omitempty"`
 	MemoryLimit   *string `json:"memory_limit,omitempty"`
 	EnvVars       *string `json:"env_vars,omitempty"`
+
+	// The ready check over HTTP. An empty ReadyPath turns it off.
+	ReadyPath      *string `json:"ready_path,omitempty"`
+	ReadyPort      *int    `json:"ready_port,omitempty"`
+	ReadyStartSecs *int    `json:"ready_start_secs,omitempty"`
+	LivePath       *string `json:"live_path,omitempty"`
 }
 
 func (c *Client) CreateService(orgID, projectID string, body CreateServiceBody) (*Service, error) {

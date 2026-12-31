@@ -1151,6 +1151,16 @@ type Service struct {
 	HealthcheckRetries         int32  `gorm:"default:0"             json:"healthcheck_retries,omitempty"`
 	HealthcheckStartPeriodSecs int32  `gorm:"default:0"             json:"healthcheck_start_period_secs,omitempty"`
 
+	// ReadyPath is asked over HTTP before an app gets requests, on ReadyPort
+	// (0: the primary port). ReadyStartSecs is how long it may take to answer
+	// the first time (0: a minute); until then it is neither sent requests nor
+	// restarted. LivePath, asked once it has answered, restarts an app that
+	// stops answering it; empty restarts nothing.
+	ReadyPath      string `gorm:"not null;default:''" json:"ready_path,omitempty"`
+	ReadyPort      int    `gorm:"not null;default:0"  json:"ready_port,omitempty"`
+	ReadyStartSecs int32  `gorm:"not null;default:0"  json:"ready_start_secs,omitempty"`
+	LivePath       string `gorm:"not null;default:''" json:"live_path,omitempty"`
+
 	// Command and Args replace the image's ENTRYPOINT and CMD, as compose's
 	// entrypoint: and command: do; empty keeps the image's own. They reach the
 	// container as written.

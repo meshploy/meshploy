@@ -23,7 +23,7 @@ func TestNameServicesAnswerLikeDocker(t *testing.T) {
 	)
 	svcs := client.CoreV1().Services("pi")
 
-	if err := ApplyNameService(ctx, client, "redpanda", "redpanda", "pi", nil, false); err != nil {
+	if err := ApplyNameService(ctx, client, "redpanda", "redpanda", "pi", nil, false, false); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := svcs.Get(ctx, "redpanda", metav1.GetOptions{})
@@ -32,7 +32,7 @@ func TestNameServicesAnswerLikeDocker(t *testing.T) {
 	}
 
 	for _, a := range []string{"pi-redpanda", "taken"} {
-		if err := ApplyNameService(ctx, client, a, "redpanda", "pi", nil, true); err != nil {
+		if err := ApplyNameService(ctx, client, a, "redpanda", "pi", nil, true, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -43,8 +43,16 @@ func TestNameServicesAnswerLikeDocker(t *testing.T) {
 	if taken, _ := svcs.Get(ctx, "taken", metav1.GetOptions{}); taken.Labels["app"] != "other" {
 		t.Fatal("an alias took over another workload's name")
 	}
-	if err := ApplyNameService(ctx, client, "taken", "redpanda", "pi", nil, false); err == nil {
+	if err := ApplyNameService(ctx, client, "taken", "redpanda", "pi", nil, false, false); err == nil {
 		t.Fatal("a workload's own name must not silently take another's Service")
+	}
+
+	// An app that says when it is ready is not found by name before that.
+	if err := ApplyNameService(ctx, client, "redpanda", "redpanda", "pi", nil, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = svcs.Get(ctx, "redpanda", metav1.GetOptions{}); got.Spec.PublishNotReadyAddresses {
+		t.Fatal("a pod still loading would be found by name")
 	}
 
 	if err := DeleteWorkload(ctx, client, "redpanda", "pi"); err != nil {

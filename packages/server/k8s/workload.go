@@ -60,9 +60,15 @@ type WorkloadParams struct {
 	// NodeName pins the pod to a specific node (optional).
 	NodeName string
 
-	// Optional K8s liveness and readiness probes (both use the same spec when set).
+	// Optional probes. A startup probe holds the other two back until it has
+	// passed once.
+	StartupProbe   *corev1.Probe
 	LivenessProbe  *corev1.Probe
 	ReadinessProbe *corev1.Probe
+
+	// StartSecs is how long the app was given to start, on top of what a
+	// rollout is given anyway; 0 when it was given none.
+	StartSecs int32
 
 	// User-managed volume mounts (backed by standalone PVCs).
 	VolumeMounts []VolumeAttachment
@@ -128,7 +134,10 @@ func ApplyDeployment(ctx context.Context, client kubernetes.Interface, p Workloa
 		Spec: appsv1.DeploymentSpec{
 			Replicas: &replicas,
 			Strategy: rolloutStrategy(p),
-			Selector: &metav1.LabelSelector{MatchLabels: labels},
+			// The cluster's own patience is ten minutes, which an app given
+			// longer to start would use up before it was ready.
+			ProgressDeadlineSeconds: progressDeadline(p),
+			Selector:                &metav1.LabelSelector{MatchLabels: labels},
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: labels, Annotations: podAnnotations(p)},
 				Spec:       podSpec,
@@ -213,6 +222,7 @@ func workloadPod(p WorkloadParams) (map[string]string, corev1.PodSpec) {
 		Command:         literalArgs(p.Command),
 		Args:            literalArgs(p.Args),
 		Resources:       resources,
+		StartupProbe:    p.StartupProbe,
 		LivenessProbe:   p.LivenessProbe,
 		ReadinessProbe:  p.ReadinessProbe,
 	}
@@ -281,6 +291,14 @@ func workloadPod(p WorkloadParams) (map[string]string, corev1.PodSpec) {
 	withRuntime(&podSpec, p.RuntimeClass)
 
 	return labels, podSpec
+}
+
+func progressDeadline(p WorkloadParams) *int32 {
+	if p.StartSecs <= 0 {
+		return nil
+	}
+	secs := 600 + p.StartSecs
+	return &secs
 }
 
 // rolloutStrategy decides how a new version replaces the old one.
@@ -447,10 +465,13 @@ func ApplyAliasService(ctx context.Context, client kubernetes.Interface, aliasNa
 // each other like this, since a compose file never has to declare the ports
 // one service uses to reach another.
 //
+// whenReady keeps a pod out of the name until it is ready, for an app that
+// says when that is.
+//
 // alias marks a further name for the same pods, which PruneAliasServices can
 // later remove. A Service already under this name that is not headless is
 // replaced: its cluster IP cannot be taken away in place.
-func ApplyNameService(ctx context.Context, client kubernetes.Interface, name, target, namespace string, ports []PortSpec, alias bool) error {
+func ApplyNameService(ctx context.Context, client kubernetes.Interface, name, target, namespace string, ports []PortSpec, alias, whenReady bool) error {
 	labels := map[string]string{"app": target, "managed-by": "meshploy"}
 	if alias {
 		labels["meshploy-alias"] = "true"
@@ -465,7 +486,7 @@ func ApplyNameService(ctx context.Context, client kubernetes.Interface, name, ta
 			Selector:                 map[string]string{"app": target},
 			Ports:                    svcPorts,
 			ClusterIP:                corev1.ClusterIPNone,
-			PublishNotReadyAddresses: true,
+			PublishNotReadyAddresses: !whenReady,
 		},
 	}
 	services := client.CoreV1().Services(namespace)
@@ -1022,6 +1043,7 @@ func RunOnce(ctx context.Context, client kubernetes.Interface, p WorkloadParams,
 	for i := range podSpec.Containers {
 		// Probes judge something meant to stay up; a run judges itself by its
 		// exit code.
+		podSpec.Containers[i].StartupProbe = nil
 		podSpec.Containers[i].LivenessProbe = nil
 		podSpec.Containers[i].ReadinessProbe = nil
 	}

@@ -100,6 +100,10 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 			mcp.WithString("cpu_limit", mcp.Description("CPU limit, e.g. 500m")),
 			mcp.WithString("memory_request", mcp.Description("Memory request, e.g. 128Mi")),
 			mcp.WithString("memory_limit", mcp.Description("Memory limit, e.g. 512Mi")),
+			mcp.WithString("ready_path", mcp.Description("Path asked over HTTP before the app gets requests, e.g. /ready. Takes effect at the next deploy. \"none\" turns the check off")),
+			mcp.WithNumber("ready_port", mcp.Description("Port the ready check asks (0: the primary port)")),
+			mcp.WithNumber("ready_start_secs", mcp.Description("Seconds the app may take to answer the first time (0: 60, at most 3600). Raise it for an app that loads a model")),
+			mcp.WithString("live_path", mcp.Description("Path that restarts the app when it stops answering. \"none\" removes it")),
 		),
 		s.handleUpdateService,
 	)
@@ -1258,6 +1262,26 @@ func (s *srv) handleUpdateService(_ context.Context, req mcp.CallToolRequest) (*
 		fmt.Sscanf(v, "%d", &r)
 		body.Replicas = &r
 	}
+	args := req.GetArguments()
+	path := func(name string) *string {
+		v := mcp.ParseString(req, name, "")
+		if v == "" {
+			return nil
+		}
+		if v == "none" {
+			v = ""
+		}
+		return &v
+	}
+	number := func(name string) *int {
+		if _, ok := args[name]; !ok {
+			return nil
+		}
+		v := mcp.ParseInt(req, name, 0)
+		return &v
+	}
+	body.ReadyPath, body.LivePath = path("ready_path"), path("live_path")
+	body.ReadyPort, body.ReadyStartSecs = number("ready_port"), number("ready_start_secs")
 
 	svc, err := s.c.UpdateService(s.orgID, projectID, existing.ID, body)
 	if err != nil {
