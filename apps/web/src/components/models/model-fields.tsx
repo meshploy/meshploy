@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useMutation } from "@tanstack/react-query"
-import { Loader2, Plus, Search, Trash2 } from "lucide-react"
+import { Loader2, Plus, Search, Trash2, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -11,7 +11,7 @@ import { ModelPicker } from "./model-picker"
 import type { ModelPick } from "./model-picks"
 import { ModelTokensDialog } from "./model-tokens"
 import { useModelTokens } from "@/components/models/use-model-tokens"
-import { type UrlFile, emptyFile, type ModelDraft } from "@/components/models/model-draft"
+import { type UrlFile, emptyFile, type ModelDraft, canRunCode } from "@/components/models/model-draft"
 
 /** The last part of an address, as a file's name to start from. */
 function nameFrom(url: string) {
@@ -20,6 +20,20 @@ function nameFrom(url: string) {
   } catch {
     return ""
   }
+}
+
+export function RunsCode({ files }: { files: string[] }) {
+  return (
+    <div role="note" className="flex items-start gap-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2.5" data-testid="runs-code">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-400" />
+      <div className="min-w-0 text-xs">
+        <p className="text-sm font-medium text-amber-300">{files.length === 1 ? "This file can run code" : "These files can run code"}</p>
+        <p className="mt-0.5 text-muted-foreground">
+          <span className="break-all font-mono">{files.slice(0, 3).join(", ")}{files.length > 3 && ` and ${files.length - 3} more`}</span>. Code put in {files.length === 1 ? "it" : "them"} runs when your app loads {files.length === 1 ? "it" : "them"}. Choose a safetensors, ONNX or GGUF file if there is one, or use {files.length === 1 ? "it" : "them"} only if you trust who published {files.length === 1 ? "it" : "them"}.
+        </p>
+      </div>
+    </div>
+  )
 }
 
 export function ModelFields({ draft, onChange, orgId, projectId, token, editing }: {
@@ -49,6 +63,9 @@ export function ModelFields({ draft, onChange, orgId, projectId, token, editing 
   })
   const shown = draft.found?.files.filter((f) => f.path.toLowerCase().includes(filter.trim().toLowerCase())) ?? []
   const chosenSize = draft.found?.files.filter((f) => draft.chosen.includes(f.path)).reduce((n, f) => n + f.size, 0) ?? 0
+  const runCode = draft.source === "huggingface"
+    ? draft.found?.files.filter((f) => f.runs_code && draft.chosen.includes(f.path)).map((f) => f.path) ?? []
+    : draft.files.map((f) => f.path.trim()).filter(canRunCode)
   const setFile = (i: number, p: Partial<UrlFile>) => patch({ files: draft.files.map((f, j) => (j === i ? { ...f, ...p } : f)) })
   const badName = draft.name !== "" && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(draft.name)
 
@@ -74,7 +91,7 @@ export function ModelFields({ draft, onChange, orgId, projectId, token, editing 
               <Field label="Branch or commit" term="models.revision">
                 <input value={draft.revision} onChange={(e) => patch({ revision: e.target.value, found: null })} placeholder="main" className={cn(inputCls, "font-mono text-xs")} spellCheck={false} />
               </Field>
-              <Button type="submit" variant="outline" className="h-9 gap-1.5" disabled={!draft.repo.trim() || lookup.isPending}>
+              <Button type="submit" variant="outline" className="h-9.5 gap-1.5" disabled={!draft.repo.trim() || lookup.isPending}>
                 {lookup.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
                 Show files
               </Button>
@@ -91,7 +108,7 @@ export function ModelFields({ draft, onChange, orgId, projectId, token, editing 
                   </Select>
                 </Field>
               </div>
-              <ModelTokensDialog orgId={orgId} projectId={projectId} label="Add a token" onAdded={(id) => { lookup.reset(); patch({ credential: id }) }} />
+              <ModelTokensDialog orgId={orgId} projectId={projectId} label="Add a token" className="h-9.5" onAdded={(id) => { lookup.reset(); patch({ credential: id }) }} />
             </div>
             {lookup.isError && <p role="alert" className="text-xs text-destructive">{(lookup.error as Error).message}</p>}
             {draft.found?.gated && !draft.credential && (
@@ -142,7 +159,7 @@ export function ModelFields({ draft, onChange, orgId, projectId, token, editing 
                   <Field label="SHA-256" term="models.checksum">
                     <input value={f.sha256} onChange={(e) => setFile(i, { sha256: e.target.value })} placeholder="Optional" className={cn(inputCls, "font-mono text-xs")} spellCheck={false} />
                   </Field>
-                  <Button type="button" size="icon" variant="ghost" className="h-9 w-9 text-muted-foreground hover:text-destructive" aria-label={`Remove file ${i + 1}`} disabled={draft.files.length === 1} onClick={() => patch({ files: draft.files.filter((_, j) => j !== i) })}>
+                  <Button type="button" size="icon" variant="ghost" className="size-9.5 text-muted-foreground hover:text-destructive" aria-label={`Remove file ${i + 1}`} disabled={draft.files.length === 1} onClick={() => patch({ files: draft.files.filter((_, j) => j !== i) })}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 </div>
@@ -154,6 +171,7 @@ export function ModelFields({ draft, onChange, orgId, projectId, token, editing 
           </div>
         )}
       </Section>
+      {runCode.length > 0 && <RunsCode files={runCode} />}
       <Section title="Details">
         <Field label="Name" required>
           <input value={draft.name} onChange={(e) => patch({ name: e.target.value })} placeholder="auraface" className={cn(inputCls, "font-mono text-xs")} spellCheck={false} />

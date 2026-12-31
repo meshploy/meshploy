@@ -142,6 +142,7 @@ func Migrate(db *gorm.DB) error {
 		&ModelFile{},
 		&ServiceModel{},
 		&ModelCopy{},
+		&ModelAPI{},
 
 		// Discovery
 		&IgnoredEndpoint{},

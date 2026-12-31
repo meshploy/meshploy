@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { services as servicesApi, type ApiService } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 
-export type Notes = Awaited<ReturnType<typeof servicesApi.deployCheck>>["notes"]
+export type Notes = { kind: string; message: string }[]
 
 /** Whether a machine has the memory the service's next deploy asks for. */
 export function useMemoryNotes(service: ApiService | undefined, orgId: string | undefined, projectId: string): Notes {

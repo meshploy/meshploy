@@ -36,7 +36,7 @@ export function ModelPicker({ selected, pending, onPick }: {
               {pending === p.repo ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" /> : <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatBytes(p.files.reduce((n, f) => n + f[1], 0))}</span>}
             </span>
             <span className="mt-1.5 block text-xs text-muted-foreground">{p.about}</span>
-            <span className="mt-2 block text-[11px] text-muted-foreground/70">Your app reads it with {p.runsWith}</span>
+            <span className="mt-2 block text-[11px] text-muted-foreground/70">{p.files.some((f) => f[0].endsWith(".gguf")) ? "Runs as an API your apps call" : `Your app reads it with ${p.runsWith}`}</span>
           </button>
         ))}
       </div>

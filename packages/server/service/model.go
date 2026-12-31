@@ -33,9 +33,13 @@ type ModelService struct {
 	sandbox   *SandboxService
 	hub       *modelHub
 	image     string // of the fetcher; empty is this channel's
+	// deployments starts again the apps that call a model whose key changed.
+	deployments *DeploymentService
 
 	// readLog stands in for reading a download's output, in tests.
 	readLog func(ctx context.Context, namespace, job string) string
+	// ask stands in for asking a running model, in tests.
+	ask func(ctx context.Context, namespace, app string, body []byte) (string, error)
 }
 
 // Limits on what one model may hold.
@@ -165,7 +169,7 @@ func (s *ModelService) resolve(ctx context.Context, projectID uuid.UUID, in Mode
 			if u.User != nil {
 				return nil, fmt.Errorf("%s: its address cannot carry a name or a password", f.Path)
 			}
-			file.URL = u.String()
+			file.URL = db.EncryptedString(u.String())
 		}
 		total += file.SizeBytes
 		m.Files = append(m.Files, file)
@@ -194,7 +198,7 @@ func (s *ModelService) resolve(ctx context.Context, projectID uuid.UUID, in Mode
 func specHash(m *db.Model) string {
 	parts := []string{m.Source, m.Repo, m.Revision}
 	for _, f := range m.Files {
-		parts = append(parts, f.Path, f.URL, f.SHA256)
+		parts = append(parts, f.Path, string(f.URL), f.SHA256)
 	}
 	b, _ := json.Marshal(parts)
 	sum := sha256.Sum256(b)
@@ -265,7 +269,19 @@ func (s *ModelService) Update(ctx context.Context, projectID, modelID uuid.UUID,
 		if err := nameFree(tx, projectID, modelID, m.Name); err != nil {
 			return err
 		}
-		if more := m.StorageGB - old.StorageGB; more > 0 {
+		more := m.StorageGB - old.StorageGB
+		if m.SpecHash != old.SpecHash {
+			// The copies of what it was stay until nothing runs with them, and
+			// are counted beside what it is now.
+			var before int64
+			if err := tx.Model(&db.ModelCopy{}).Where("model_id = ? AND spec_hash = ?", modelID, old.SpecHash).Count(&before).Error; err != nil {
+				return err
+			}
+			if before > 0 {
+				more = m.StorageGB
+			}
+		}
+		if more > 0 {
 			if err := checkProjectQuota(ctx, tx, projectID, QuotaVolume, more); err != nil {
 				return err
 			}
@@ -677,3 +693,24 @@ func (s *ModelService) removeCopy(ctx context.Context, c *db.ModelCopy) error {
 // modelIdle is how long a copy nothing runs with is kept: long enough that a
 // rollback, or a service stopped for the weekend, finds it there.
 const modelIdle = 7 * 24 * time.Hour
+
+// modelOutdated is how long a copy of what a model was made of before a change
+// is kept once nothing runs with it. No deploy, a rollback included, starts
+// with it again.
+const modelOutdated = time.Hour
+
+// RunsCode reports whether loading a model's file can run code that was put in
+// it: Python's pickle format, by the names it goes under. Other kinds of .bin
+// file are only read.
+func RunsCode(p string) bool {
+	name := strings.ToLower(path.Base(p))
+	switch path.Ext(name) {
+	case ".pt", ".pth", ".ckpt", ".pkl", ".pickle", ".joblib", ".dill":
+		return true
+	case ".bin":
+		return pickledBin.MatchString(name)
+	}
+	return false
+}
+
+var pickledBin = regexp.MustCompile(`^(diffusion_)?(pytorch|adapter|training|optimizer|scheduler)`)

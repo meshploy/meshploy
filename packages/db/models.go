@@ -1040,7 +1040,8 @@ type ModelFile struct {
 	Base
 	ModelID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_model_file,priority:1" json:"model_id"`
 	Path    string    `gorm:"not null;uniqueIndex:idx_model_file,priority:2" json:"path"` // inside the model
-	URL     string    `gorm:"not null;default:''" json:"url,omitempty"`                   // for ModelURL
+	// URL is where a ModelURL file is. It can carry a signature that opens it.
+	URL EncryptedString `gorm:"type:text;not null;default:''" json:"-"`
 	// SizeBytes and SHA256 are empty until they are known.
 	SizeBytes      int64  `gorm:"not null;default:0" json:"size_bytes"`
 	SHA256         string `gorm:"column:sha256;not null;default:''" json:"sha256"`
@@ -1078,7 +1079,9 @@ type ModelCopy struct {
 	ProjectID uuid.UUID `gorm:"type:uuid;not null;index;uniqueIndex:idx_model_copy,priority:3" json:"project_id"`
 	NodeID    uuid.UUID `gorm:"type:uuid;not null;index;uniqueIndex:idx_model_copy,priority:4" json:"node_id"`
 	ClaimName string    `gorm:"not null" json:"-"`
-	Status    string    `gorm:"type:varchar(15);not null" json:"status"`
+	// StorageGB is what this copy may take, whatever its model is changed to.
+	StorageGB int    `gorm:"not null;default:0" json:"storage_gb"`
+	Status    string `gorm:"type:varchar(15);not null" json:"status"`
 	// Attempt numbers its downloads: each is a job of its own.
 	Attempt int `gorm:"not null;default:1" json:"-"`
 	// Recheck has the files on the machine hashed again.
@@ -1094,6 +1097,24 @@ type ModelCopy struct {
 }
 
 func (ModelCopy) TableName() string { return "model_copies" }
+
+// ModelAPI marks an app as made to run a model as an API, with the variable
+// group that tells other apps how to call it.
+type ModelAPI struct {
+	Base
+	ServiceID uuid.UUID  `gorm:"type:uuid;not null;uniqueIndex" json:"service_id"`
+	ModelID   *uuid.UUID `gorm:"type:uuid;index" json:"model_id"`
+	GroupID   *uuid.UUID `gorm:"type:uuid;index" json:"group_id"`
+	// KeyChangedAt is set from a change of its key until the apps that call it
+	// have been started again with the new one.
+	KeyChangedAt *time.Time `json:"-"`
+
+	Service Service        `gorm:"foreignKey:ServiceID;constraint:OnDelete:CASCADE" json:"-"`
+	Model   *Model         `gorm:"foreignKey:ModelID;constraint:OnDelete:SET NULL"  json:"-"`
+	Group   *VariableGroup `gorm:"foreignKey:GroupID;constraint:OnDelete:SET NULL"  json:"-"`
+}
+
+func (ModelAPI) TableName() string { return "model_apis" }
 
 // ServiceVariableGroup is the join between a service and a variable group.
 // All items in the group are injected as env vars on the next deploy.
@@ -1284,6 +1305,9 @@ type Service struct {
 	MaxConcurrent int `gorm:"not null;default:0" json:"max_concurrent,omitempty"`
 	MaxWaiting    int `gorm:"not null;default:0" json:"max_waiting,omitempty"`
 	MaxWaitSecs   int `gorm:"not null;default:0" json:"max_wait_secs,omitempty"`
+	// Restricted runs its container without root, without privileges and with a
+	// read-only disk. It is set for an image known to work that way.
+	Restricted bool `gorm:"not null;default:false" json:"-"`
 
 	// Command and Args replace the image's ENTRYPOINT and CMD, as compose's
 	// entrypoint: and command: do; empty keeps the image's own. They reach the

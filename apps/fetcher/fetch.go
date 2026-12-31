@@ -148,6 +148,22 @@ func (f *fetcher) room(need int64) error {
 	return nil
 }
 
+// roomEvery is how much is written between two looks at the disk.
+var roomEvery = int64(256 << 20)
+
+// stillRoom refuses to go on once the disk's last tenth is reached: another
+// download, or anything else, may be filling it meanwhile.
+func (f *fetcher) stillRoom() error {
+	free, total, err := f.space(f.spec.Dir)
+	if err != nil {
+		return fmt.Errorf("read the machine's disk: %w", err)
+	}
+	if free < total/10 {
+		return errRefused{fmt.Sprintf("the machine's disk filled up meanwhile, with %s free of %s. A tenth of it is kept free", size(free), size(total))}
+	}
+	return nil
+}
+
 // attempts is how many times a file is asked for before giving up.
 const attempts = 5
 
@@ -282,7 +298,7 @@ func (f *fetcher) attempt(ctx context.Context, w File, most int64) error {
 	defer timer.Stop()
 	body := io.LimitReader(resp.Body, limit-have+1)
 	buf := make([]byte, 1<<20)
-	written := have
+	written, looked := have, int64(0)
 	for {
 		n, rerr := body.Read(buf)
 		if n > 0 {
@@ -292,6 +308,15 @@ func (f *fetcher) attempt(ctx context.Context, w File, most int64) error {
 				return errRefused{"write to the machine's disk: " + err.Error()}
 			}
 			written += int64(n)
+			if looked += int64(n); looked >= roomEvery {
+				looked = 0
+				if err := f.stillRoom(); err != nil {
+					f.done = before
+					file.Close()
+					_ = os.Remove(f.partial(w.Path))
+					return err
+				}
+			}
 			f.done += int64(n)
 			f.progress()
 		}

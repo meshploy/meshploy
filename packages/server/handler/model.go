@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -29,17 +30,26 @@ func (h *Handler) registerModelRoutes(api huma.API) {
 	huma.Register(api, op("update-model", "PATCH", base+"/{modelId}", "Change what a model is made of; services take it at their next deploy"), h.UpdateModel)
 	huma.Register(api, op("delete-model", "DELETE", base+"/{modelId}", "Delete a model no service uses, with its files on every machine"), h.DeleteModel)
 	huma.Register(api, op("download-model", "POST", base+"/{modelId}/download", "Download a model to a machine ahead of a deploy"), h.DownloadModel)
+	run := op("run-model", "POST", base+"/{modelId}/run", "Run a chat model as an API your other apps can call")
+	run.DefaultStatus = 201
+	huma.Register(api, run, h.RunModel)
+	huma.Register(api, op("check-run-model", "GET", base+"/{modelId}/run", "What running a chat model as an API takes, and whether a machine has the memory for it"), h.CheckRunModel)
 	huma.Register(api, op("check-model", "POST", base+"/{modelId}/check", "Hash a model's files again on every machine they are on"), h.CheckModel)
 
 	const attached = "/api/v1/orgs/{orgId}/projects/{projectId}/services/{serviceId}/models"
 	huma.Register(api, op("list-service-models", "GET", attached, "List the models a service uses"), h.ListServiceModels)
 	huma.Register(api, op("attach-model", "PUT", attached+"/{modelId}", "Mount a model in a service, read-only, from its next deploy"), h.AttachModel)
+	const served = "/api/v1/orgs/{orgId}/projects/{projectId}/services/{serviceId}"
+	huma.Register(api, op("ask-model", "POST", served+"/ask-model", "Send one message to a model a service runs as an API, to try it out"), h.AskModel)
+	huma.Register(api, op("list-model-callers", "GET", served+"/model-key/callers", "List what has the key of a model a service runs as an API"), h.ListModelCallers)
+	huma.Register(api, op("change-model-key", "POST", served+"/model-key", "Give a model a service runs as an API a new key, and give it to what calls it"), h.ChangeModelKey)
 	huma.Register(api, op("detach-model", "DELETE", attached+"/{modelId}", "Take a model out of a service, from its next deploy"), h.DetachModel)
 }
 
 type modelFileDTO struct {
 	Path           string `json:"path"`
-	URL            string `json:"url,omitempty"`
+	URL            string `json:"url,omitempty" doc:"Its host alone for whoever may not change the model: an address can carry the right to read the file"`
+	RunsCode       bool   `json:"runs_code" doc:"Loading it can run code that was put in it, as with Python's pickle files"`
 	SizeBytes      int64  `json:"size_bytes" doc:"0 until it is known"`
 	SHA256         string `json:"sha256" doc:"Empty until it is known"`
 	CheckedAgainst string `json:"checked_against" enum:",publisher,given,first_download" doc:"How the checksum is known"`
@@ -59,6 +69,18 @@ type modelCopyDTO struct {
 	LastUsedAt string `json:"last_used_at"`
 }
 
+// modelRunDTO is an app a model runs as.
+type modelRunDTO struct {
+	ServiceID       string  `json:"service_id"`
+	Name            string  `json:"name"`
+	LevelID         string  `json:"level_id"`
+	Status          string  `json:"status"`
+	URL             string  `json:"url" doc:"Where your other apps call it"`
+	Model           string  `json:"model" doc:"The model name to send"`
+	VariableGroupID *string `json:"variable_group_id"`
+	VariableGroup   string  `json:"variable_group"`
+}
+
 type modelDTO struct {
 	ID           string              `json:"id"`
 	Name         string              `json:"name"`
@@ -76,12 +98,31 @@ type modelDTO struct {
 	Files        []modelFileDTO      `json:"files"`
 	Copies       []modelCopyDTO      `json:"copies"`
 	Services     []service.ModelUser `json:"services"`
+	Elsewhere    int                 `json:"services_elsewhere" doc:"How many more services use it, in levels the caller may not see"`
+	APIs         []modelRunDTO       `json:"apis" doc:"The apps it runs as, answering as OpenAI's API does"`
 	CreatedAt    string              `json:"created_at"`
 	UpdatedAt    string              `json:"updated_at"`
 }
 
-// modelDTOs is models with the services using them and where they are.
-func (h *Handler) modelDTOs(ctx context.Context, models []service.UsableModel) ([]modelDTO, error) {
+// modelDTOs is models with the services using them and where they are, as far
+// as the caller may see: a model is shared by levels a person may be kept out
+// of, and its addresses can carry a signature.
+func (h *Handler) modelDTOs(ctx context.Context, orgID, userID uuid.UUID, models []service.UsableModel) ([]modelDTO, error) {
+	type right struct {
+		level  uuid.UUID
+		action db.ResourceAction
+	}
+	asked := map[right]bool{}
+	may := func(level uuid.UUID, action db.ResourceAction) bool {
+		r := right{level, action}
+		yes, known := asked[r]
+		if !known {
+			_, _, _, _, err := h.checkInside(ctx, orgID.String(), level.String(), action)
+			yes = err == nil
+			asked[r] = yes
+		}
+		return yes
+	}
 	ids := make([]uuid.UUID, len(models))
 	at := map[uuid.UUID]int{}
 	out := make([]modelDTO, len(models))
@@ -90,7 +131,7 @@ func (h *Handler) modelDTOs(ctx context.Context, models []service.UsableModel) (
 		d := modelDTO{
 			ID: m.ID.String(), Name: m.Name, Source: m.Source, Repo: m.Repo, Revision: m.Revision, License: m.License, StorageGB: m.StorageGB,
 			ProjectID: m.ProjectID.String(), LevelName: m.LevelName, Inherited: m.Inherited,
-			Files: []modelFileDTO{}, Copies: []modelCopyDTO{}, Services: []service.ModelUser{},
+			Files: []modelFileDTO{}, Copies: []modelCopyDTO{}, Services: []service.ModelUser{}, APIs: []modelRunDTO{},
 			CreatedAt: m.CreatedAt.Format(time.RFC3339), UpdatedAt: m.UpdatedAt.Format(time.RFC3339),
 		}
 		if m.StackID != nil {
@@ -103,7 +144,11 @@ func (h *Handler) modelDTOs(ctx context.Context, models []service.UsableModel) (
 		}
 		for _, f := range m.Files {
 			d.SizeBytes += f.SizeBytes
-			d.Files = append(d.Files, modelFileDTO{Path: f.Path, URL: f.URL, SizeBytes: f.SizeBytes, SHA256: f.SHA256, CheckedAgainst: f.CheckedAgainst})
+			at := string(f.URL)
+			if at != "" && !may(m.ProjectID, db.ActionUpdate) {
+				at = hostOf(at)
+			}
+			d.Files = append(d.Files, modelFileDTO{Path: f.Path, URL: at, SizeBytes: f.SizeBytes, SHA256: f.SHA256, CheckedAgainst: f.CheckedAgainst, RunsCode: service.RunsCode(f.Path)})
 		}
 		out[i] = d
 	}
@@ -112,17 +157,48 @@ func (h *Handler) modelDTOs(ctx context.Context, models []service.UsableModel) (
 		return nil, err
 	}
 	for _, c := range copies {
-		i := at[c.ModelID]
-		out[i].Copies = append(out[i].Copies, copyDTO(c, models[i].SpecHash))
+		if i := at[c.ModelID]; may(c.ProjectID, db.ActionView) {
+			out[i].Copies = append(out[i].Copies, copyDTO(c, models[i].SpecHash))
+		}
 	}
 	users, err := h.svc.Models.Users(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	for _, u := range users {
-		out[at[u.ModelID]].Services = append(out[at[u.ModelID]].Services, u)
+		d := &out[at[u.ModelID]]
+		if may(u.LevelID, db.ActionView) {
+			d.Services = append(d.Services, u)
+		} else {
+			d.Elsewhere++
+		}
+	}
+	apis, err := h.svc.Models.APIs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range apis {
+		if !may(a.LevelID, db.ActionView) {
+			continue
+		}
+		d := &out[at[a.ModelID]]
+		r := modelRunDTO{ServiceID: a.ServiceID.String(), Name: a.Name, LevelID: a.LevelID.String(), Status: string(a.Status), URL: a.URL, Model: d.Name, VariableGroup: a.GroupName}
+		if a.GroupID != nil {
+			id := a.GroupID.String()
+			r.VariableGroupID = &id
+		}
+		d.APIs = append(d.APIs, r)
 	}
 	return out, nil
+}
+
+// hostOf is an address without what may open it.
+func hostOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func copyDTO(c db.ModelCopy, spec string) modelCopyDTO {
@@ -159,7 +235,7 @@ func (h *Handler) ListModels(ctx context.Context, input *ModelListInput) (*Model
 	if err != nil {
 		return nil, err
 	}
-	out.Body.Models, err = h.modelDTOs(ctx, models)
+	out.Body.Models, err = h.modelDTOs(ctx, r.orgID, r.userID, models)
 	return out, err
 }
 
@@ -174,7 +250,7 @@ type ModelOutput struct {
 }
 
 func (h *Handler) GetModel(ctx context.Context, input *ModelIDInput) (*ModelOutput, error) {
-	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
+	userID, orgID, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionView)
 	if err != nil {
 		return nil, err
 	}
@@ -182,15 +258,15 @@ func (h *Handler) GetModel(ctx context.Context, input *ModelIDInput) (*ModelOutp
 	if err != nil {
 		return nil, huma.Error400BadRequest("invalid model id")
 	}
-	return h.modelOutput(ctx, projectID, modelID)
+	return h.modelOutput(ctx, orgID, userID, projectID, modelID)
 }
 
-func (h *Handler) modelOutput(ctx context.Context, projectID, modelID uuid.UUID) (*ModelOutput, error) {
+func (h *Handler) modelOutput(ctx context.Context, orgID, userID, projectID, modelID uuid.UUID) (*ModelOutput, error) {
 	m, err := h.svc.Models.Get(ctx, projectID, modelID)
 	if err != nil {
 		return nil, err
 	}
-	dtos, err := h.modelDTOs(ctx, []service.UsableModel{*m})
+	dtos, err := h.modelDTOs(ctx, orgID, userID, []service.UsableModel{*m})
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +308,7 @@ type CreateModelInput struct {
 }
 
 func (h *Handler) CreateModel(ctx context.Context, input *CreateModelInput) (*ModelOutput, error) {
-	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
+	userID, orgID, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +320,7 @@ func (h *Handler) CreateModel(ctx context.Context, input *CreateModelInput) (*Mo
 	if err != nil {
 		return nil, err
 	}
-	return h.modelOutput(ctx, projectID, m.ID)
+	return h.modelOutput(ctx, orgID, userID, projectID, m.ID)
 }
 
 type UpdateModelInput struct {
@@ -255,7 +331,7 @@ type UpdateModelInput struct {
 }
 
 func (h *Handler) UpdateModel(ctx context.Context, input *UpdateModelInput) (*ModelOutput, error) {
-	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
+	userID, orgID, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +346,7 @@ func (h *Handler) UpdateModel(ctx context.Context, input *UpdateModelInput) (*Mo
 	if _, err := h.svc.Models.Update(ctx, projectID, modelID, in); err != nil {
 		return nil, err
 	}
-	return h.modelOutput(ctx, projectID, modelID)
+	return h.modelOutput(ctx, orgID, userID, projectID, modelID)
 }
 
 type ModelMessageOutput struct {
@@ -389,6 +465,167 @@ func (h *Handler) CheckModel(ctx context.Context, input *ModelIDInput) (*CheckMo
 	out := &CheckModelOutput{}
 	out.Body.Copies, err = h.svc.Models.Check(ctx, projectID, modelID)
 	return out, err
+}
+
+type RunModelInput struct {
+	OrgID     string `path:"orgId"`
+	ProjectID string `path:"projectId"`
+	ModelID   string `path:"modelId"`
+	Body      struct {
+		Name string `json:"name,omitempty" maxLength:"63" doc:"The app's name; default <model>-api"`
+		File string `json:"file,omitempty" maxLength:"500" doc:"Which of the model's GGUF files to run; needed when it has several"`
+	}
+}
+
+type RunModelOutput struct {
+	Body struct {
+		ServiceID       string `json:"service_id"`
+		Name            string `json:"name"`
+		DeploymentID    string `json:"deployment_id"`
+		URL             string `json:"url" doc:"Where your other apps call it, as they would OpenAI's API"`
+		Model           string `json:"model" doc:"The model name to send"`
+		VariableGroupID string `json:"variable_group_id" doc:"OPENAI_BASE_URL, OPENAI_API_KEY and OPENAI_MODEL, for the apps that call it"`
+		VariableGroup   string `json:"variable_group"`
+	}
+}
+
+// RunModel makes and deploys an app, so it takes both rights.
+func (h *Handler) RunModel(ctx context.Context, input *RunModelInput) (*RunModelOutput, error) {
+	userID, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, _, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionDeploy); err != nil {
+		return nil, err
+	}
+	modelID, err := parseUUID(input.ModelID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("invalid model id")
+	}
+	ran, err := h.svc.ServeModel(ctx, service.ServeModelInput{ProjectID: projectID, ModelID: modelID, Name: input.Body.Name, File: input.Body.File, By: userID})
+	if err != nil {
+		return nil, err
+	}
+	out := &RunModelOutput{}
+	b := &out.Body
+	b.ServiceID, b.Name, b.DeploymentID = ran.Service.ID.String(), ran.Service.Name, ran.Deployment.ID.String()
+	b.URL, b.Model = ran.URL, ran.Model
+	b.VariableGroupID, b.VariableGroup = ran.Group.ID.String(), ran.Group.Name
+	return out, nil
+}
+
+type CheckRunModelInput struct {
+	OrgID     string `path:"orgId"`
+	ProjectID string `path:"projectId"`
+	ModelID   string `path:"modelId"`
+	File      string `query:"file" maxLength:"500" doc:"Which of the model's GGUF files; needed when it has several"`
+}
+
+type CheckRunModelOutput struct {
+	Body struct {
+		MemoryRequest string               `json:"memory_request" doc:"The memory the app would be given"`
+		MemoryLimit   string               `json:"memory_limit" doc:"The most it could use"`
+		Notes         []service.MemoryNote `json:"notes" doc:"What is in the way; empty when there is room"`
+	}
+}
+
+func (h *Handler) CheckRunModel(ctx context.Context, input *CheckRunModelInput) (*CheckRunModelOutput, error) {
+	_, _, projectID, _, err := h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionCreate)
+	if err != nil {
+		return nil, err
+	}
+	modelID, err := parseUUID(input.ModelID)
+	if err != nil {
+		return nil, huma.Error400BadRequest("invalid model id")
+	}
+	check, err := h.svc.CheckServe(ctx, projectID, modelID, input.File)
+	if err != nil {
+		return nil, err
+	}
+	out := &CheckRunModelOutput{}
+	out.Body.MemoryRequest, out.Body.MemoryLimit, out.Body.Notes = check.MemoryRequest, check.MemoryLimit, check.Notes
+	return out, nil
+}
+
+type AskModelInput struct {
+	OrgID     string `path:"orgId"`
+	ProjectID string `path:"projectId"`
+	ServiceID string `path:"serviceId"`
+	Body      struct {
+		Message string `json:"message" minLength:"1" maxLength:"4000"`
+	}
+}
+
+type AskModelOutput struct {
+	Body *service.ModelAnswer
+}
+
+func (h *Handler) AskModel(ctx context.Context, input *AskModelInput) (*AskModelOutput, error) {
+	_, _, serviceID, _, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionUpdate, input.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := h.svc.Models.Ask(ctx, serviceID, input.Body.Message)
+	if err != nil {
+		return nil, err
+	}
+	return &AskModelOutput{Body: answer}, nil
+}
+
+type ModelCallersOutput struct {
+	Body struct {
+		Callers []service.ModelCaller `json:"callers"`
+	}
+}
+
+func (h *Handler) ListModelCallers(ctx context.Context, input *ServiceModelsInput) (*ModelCallersOutput, error) {
+	serviceID, _, err := h.modelKey(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	out := &ModelCallersOutput{}
+	out.Body.Callers, err = h.svc.Models.Callers(ctx, serviceID)
+	return out, err
+}
+
+type ChangeModelKeyOutput struct {
+	Body struct {
+		DeploymentID string                `json:"deployment_id" doc:"The app starting again with the new key; empty when it is stopped"`
+		Callers      []service.ModelCaller `json:"callers"`
+	}
+}
+
+func (h *Handler) ChangeModelKey(ctx context.Context, input *ServiceModelsInput) (*ChangeModelKeyOutput, error) {
+	serviceID, projectID, err := h.modelKey(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.allow(ctx, changeDatabasePassword, projectID); err != nil {
+		return nil, err
+	}
+	d, callers, err := h.svc.Models.ChangeKey(ctx, serviceID)
+	if err != nil {
+		return nil, err
+	}
+	out := &ChangeModelKeyOutput{}
+	out.Body.Callers = callers
+	if d != nil {
+		out.Body.DeploymentID = d.ID.String()
+	}
+	return out, nil
+}
+
+// modelKey checks the right to change a model's key. It is written in a
+// variable group of the project and starts the apps that call it again, so the
+// right is the project's.
+func (h *Handler) modelKey(ctx context.Context, input *ServiceModelsInput) (serviceID, projectID uuid.UUID, err error) {
+	if _, _, projectID, _, err = h.checkInside(ctx, input.OrgID, input.ProjectID, db.ActionUpdate); err != nil {
+		return
+	}
+	if _, _, serviceID, _, err = h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionUpdate, input.ProjectID); err != nil {
+		return
+	}
+	return serviceID, projectID, nil
 }
 
 type ServiceModelsInput struct {

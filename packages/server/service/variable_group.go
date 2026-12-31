@@ -642,6 +642,19 @@ func (s *VariableGroupService) Dependents(ctx context.Context, serviceID uuid.UU
 	if err := s.db.WithContext(ctx).First(&svc, "id = ?", serviceID).Error; err != nil {
 		return nil, err
 	}
+	var api db.ModelAPI
+	if err := s.db.WithContext(ctx).Preload("Service").First(&api, "service_id = ?", serviceID).Error; err == nil {
+		// The group made with it goes with it (forgetModelAPI).
+		callers, err := (&ModelService{db: s.db}).callers(ctx, s.db, &api)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range callers {
+			out = append(out, Dependent{ID: c.ID, Kind: c.Kind, Name: c.Name, Level: c.Level})
+		}
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
 	var own db.VariableGroup
 	if err := s.db.WithContext(ctx).Where("service_id = ? AND system_managed = ?", serviceID, true).First(&own).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

@@ -85,6 +85,10 @@ type WorkloadParams struct {
 	// RuntimeClass runs the pod on another container runtime, such as
 	// SandboxRuntimeClass; empty is the cluster's default.
 	RuntimeClass string
+
+	// Restricted runs the container as a user of its own, without privileges
+	// and with a read-only disk but for what is mounted.
+	Restricted bool
 }
 
 // literalArgs doubles every $, so Kubernetes passes the arguments through as
@@ -227,6 +231,16 @@ func workloadPod(p WorkloadParams) (map[string]string, corev1.PodSpec) {
 		StartupProbe:    p.StartupProbe,
 		LivenessProbe:   p.LivenessProbe,
 		ReadinessProbe:  p.ReadinessProbe,
+	}
+	if p.Restricted {
+		user := fetcherUser // reads a model's files as the one that wrote them
+		container.SecurityContext = &corev1.SecurityContext{
+			RunAsNonRoot: boolPtr(true), RunAsUser: &user, RunAsGroup: &user,
+			AllowPrivilegeEscalation: boolPtr(false),
+			ReadOnlyRootFilesystem:   boolPtr(true),
+			Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
+			SeccompProfile:           &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+		}
 	}
 	var podVolumes []corev1.Volume
 	for i, va := range p.VolumeMounts {

@@ -1,4 +1,6 @@
 import { http, HttpResponse } from "msw"
+import { demoServiceApi } from "../data"
+import { canRunCode } from "@/components/models/model-draft"
 import { modelCategories } from "@/components/models/model-picks"
 import { db, record, now, type DemoRecord } from "../state"
 
@@ -20,6 +22,7 @@ const repos: Record<string, { license: string; gated?: boolean; files: { path: s
     license: "mit",
     files: [{ path: "README.md", size: 3120 }, { path: "face_detection_yunet_2023mar.onnx", size: 232589, sha256: "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4" }],
   },
+  "example/old-detector": { license: "agpl-3.0", files: [{ path: "detector.pt", size: 6549796, sha256: "7".repeat(64) }, { path: "detector.onnx", size: 12851047, sha256: "8".repeat(64) }] },
   "example/gated-model": { license: "other", gated: true, files: [{ path: "weights.safetensors", size: 734003200, sha256: "5".repeat(64) }] },
 }
 for (const p of modelCategories.flatMap((c) => c.picks)) {
@@ -34,7 +37,11 @@ function advance(m: DemoRecord) {
     c.bytes_done = Math.min(c.bytes_total, c.bytes_done + Math.ceil(c.bytes_total / 4))
     if (c.bytes_done === c.bytes_total) c.status = "ready"
   }
-  return { level_name: "production", inherited: false, ...m, size_bytes: m.files.reduce((n: number, f: DemoRecord) => n + f.size_bytes, 0) }
+  return {
+    level_name: "production", inherited: false, ...m,
+    apis: (m.apis ?? []).flatMap((a: DemoRecord) => { const s = db.services.find((x) => x.id === a.service_id); return s ? [{ ...a, status: s.status }] : [] }),
+    files: m.files.map((f: DemoRecord) => ({ ...f, runs_code: canRunCode(f.path) })),
+    size_bytes: m.files.reduce((n: number, f: DemoRecord) => n + f.size_bytes, 0) }
 }
 const find = (id: unknown) => db.models.find((m) => m.id === id)
 
@@ -48,6 +55,8 @@ function made(b: any) {
     }),
   }
 }
+
+const callers = [{ kind: "service", name: "web", level: "production", restarted: true }, { kind: "service", name: "web", level: "staging", restarted: false }]
 
 let tokens: { id: string; name: string; account: string; every_project: boolean; created_at: string }[] = []
 
@@ -76,7 +85,7 @@ export const modelHandlers = [
     const b = (await request.json()) as { repo: string }
     const r = repos[b.repo.replace("https://huggingface.co/", "")]
     if (!r) return fail("Hugging Face will not show this repository without a token: it is private, its terms have to be accepted there first, or it does not exist")
-    return json({ repo: b.repo.replace("https://huggingface.co/", ""), revision: commit, license: r.license, gated: !!r.gated, files: r.files })
+    return json({ repo: b.repo.replace("https://huggingface.co/", ""), revision: commit, license: r.license, gated: !!r.gated, files: r.files.map((f) => ({ ...f, runs_code: canRunCode(f.path) })) })
   }),
   http.post(`${P}/models`, async ({ request, params }) => {
     const b = (await request.json()) as any
@@ -107,6 +116,39 @@ export const modelHandlers = [
     }
     return json(c)
   }),
+  http.post(`${P}/models/:id/run`, async ({ params, request }) => {
+    const m = find(params.id)
+    if (!m) return fail("model not found", 404)
+    const b = (await request.json()) as { name?: string }
+    const name = b.name || `${m.name}-api`
+    if (db.services.some((x) => x.project_id === params.projectId && x.name === name)) return fail("That name is already in use", 409)
+    const url = `http://${name}.demo-project.svc.cluster.local:8080`
+    const svc = record({
+      ...structuredClone(demoServiceApi), id: crypto.randomUUID(), project_id: params.projectId, name, type: "application", image: "ghcr.io/ggml-org/llama.cpp:server-v1.2.0",
+      status: "running", deployed_at: now(), ready_path: "/health", ready_start_secs: 900, max_concurrent: 2, max_waiting: 10, max_wait_secs: 120,
+    })
+    svc.ports = [record({ service_id: svc.id, name: "http", port: 8080, is_http: true, is_primary: true, is_public: false, node_port: 0 })]
+    db.services.push(svc)
+    const d = record({ service_id: svc.id, status: "success", image: svc.image, build_job_name: "", log: `[demo] Downloaded ${m.name} and checked it`, deployed_at: now() })
+    db.deployments.unshift(d)
+    m.services.push({ service_id: svc.id, service_name: name, level_id: params.projectId, level_name: "", mount_path: `/models/${m.name}` })
+    const group = record({ id: crypto.randomUUID(), project_id: params.projectId, name: `${name} access`, description: `How your apps call ${m.name}. Attach it to an app that does.`, system_managed: false })
+    group.items = [["OPENAI_BASE_URL", `${url}/v1`], ["OPENAI_API_KEY", "sk-demo"], ["OPENAI_MODEL", m.name]].map(([key, value]) => record({ group_id: group.id, key, value, is_secret: key === "OPENAI_API_KEY" }))
+    db["variable-groups"].push(group)
+    m.apis = [...(m.apis ?? []), { service_id: svc.id, name, level_id: params.projectId, url: `${url}/v1`, model: m.name, variable_group_id: group.id, variable_group: group.name }]
+    return json({ service_id: svc.id, name, deployment_id: d.id, url: `${url}/v1`, model: m.name, variable_group_id: group.id, variable_group: group.name }, 201)
+  }),
+  http.get(`${P}/models/:id/run`, ({ params }) => {
+    const size = (find(params.id)?.files ?? []).reduce((n: number, f: DemoRecord) => n + f.size_bytes, 0) / 2 ** 20
+    const request = Math.floor(size) + 1024
+    return json({ memory_request: `${request}Mi`, memory_limit: `${Math.floor(size * 1.25) + 2560}Mi`, notes: request < 8192 ? [] : [{ kind: "no_room", message: "It asks for more memory than any machine has left to give." }] })
+  }),
+  http.post(`${P}/services/:serviceId/ask-model`, async ({ request }) => {
+    const b = (await request.json()) as { message: string }
+    return json({ text: `The demo has no model. You said: ${b.message}`, tokens: 12, per_second: 31.4, cut: false })
+  }),
+  http.get(`${P}/services/:serviceId/model-key/callers`, () => json({ callers })),
+  http.post(`${P}/services/:serviceId/model-key`, () => json({ deployment_id: crypto.randomUUID(), callers })),
   http.post(`${P}/models/:id/check`, ({ params }) => {
     const ready = (find(params.id)?.copies ?? []).filter((c: DemoRecord) => c.status === "ready" && !c.outdated)
     for (const c of ready) Object.assign(c, { status: "downloading", bytes_done: 0 })

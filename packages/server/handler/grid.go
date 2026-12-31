@@ -38,8 +38,8 @@ var (
 		"Destroy a stack that holds a database, or with its volumes", "Remove a workload no service owns, with its data (admin)"}}
 	writeDatabase = GridRule{Label: "Write to a database", Needs: "update", Agent: true, Confirm: confirmInProduction, Holds: []string{
 		"Run a query that may write, from the Explorer"}}
-	changeDatabasePassword = GridRule{Label: "Change a database's password", Needs: "update", Agent: true, App: true, Confirm: confirmInProduction, Holds: []string{
-		"Give a database a new password, and restart it and what connects to it"}}
+	changeDatabasePassword = GridRule{Label: "Change a database's password, or a model's key", Needs: "update", Agent: true, App: true, Confirm: confirmInProduction, Holds: []string{
+		"Give a database a new password, and restart it and what connects to it", "Give a model that runs as an API a new key, and restart it and what calls it"}}
 	cutBackups = GridRule{Label: "Cut back backups", Needs: "update", Agent: true, App: true, Confirm: confirmInProduction, Holds: []string{
 		"Delete or pause the backups of a database or a volume, or keep them for fewer days"}}
 	openServiceTerminal = GridRule{Label: "Open a terminal in a service", Needs: "update", Agent: true, Confirm: confirmInProduction, Holds: []string{

@@ -52,3 +52,9 @@ export function modelBody(d: ModelDraft): ModelBody | null {
     ...(Number(d.storageGb) > 0 ? { storage_gb: Math.ceil(Number(d.storageGb)) } : {}),
   }
 }
+
+/** Files of Python's pickle format, by name, as the API decides it. */
+export function canRunCode(path: string) {
+  const name = path.split("/").pop()!.toLowerCase()
+  return /\.(pt|pth|ckpt|pkl|pickle|joblib|dill)$/.test(name) || /^(diffusion_)?(pytorch|adapter|training|optimizer|scheduler).*\.bin$/.test(name)
+}

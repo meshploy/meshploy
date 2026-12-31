@@ -814,6 +814,7 @@ func (s *DeploymentService) ReapplyService(ctx context.Context, serviceID uuid.U
 		return err
 	}
 	wp.RuntimeClass = runtime
+	wp.Restricted = svc.Restricted && isLlamaServer(wp.Image)
 	if err := appk8s.ApplyDeployment(ctx, s.k8s, wp); err != nil {
 		return err
 	}
@@ -2353,6 +2354,7 @@ func (s *DeploymentService) startWorkload(ctx context.Context, svc *db.Service, 
 		return err
 	}
 	wp.RuntimeClass = runtime
+	wp.Restricted = svc.Restricted && isLlamaServer(wp.Image)
 	if s.placement != nil {
 		// Advice: what cannot be read here fails nothing.
 		notes, err := s.placement.MemoryNotes(ctx, svc, wp.NodeName)

@@ -101,10 +101,17 @@ var modelFilesCmd = &cobra.Command{
 		fmt.Printf("%s at %s, license: %s\n\n", rev.Repo, rev.Revision, license)
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		for _, f := range rev.Files {
-			fmt.Fprintf(w, "%s\t%s\n", f.Path, modelSize(f.Size))
+			fmt.Fprintf(w, "%s\t%s\t%s\n", f.Path, modelSize(f.Size), codeMark(f.RunsCode))
 		}
 		return w.Flush()
 	},
+}
+
+func codeMark(runsCode bool) string {
+	if runsCode {
+		return "can run code"
+	}
+	return ""
 }
 
 // modelFiles reads --file values: a path in a repository, or path=address.
@@ -162,6 +169,11 @@ var modelAddCmd = &cobra.Command{
 				license = "not stated"
 			}
 			fmt.Printf("   Kept at commit %s. License: %s.\n", m.Revision, license)
+		}
+		for _, f := range m.Files {
+			if f.RunsCode {
+				fmt.Printf("   ! %s can run code that was put in it when your app loads it. Use it only if you trust its publisher.\n", f.Path)
+			}
 		}
 		fmt.Printf("   Use it with: meshploy model attach %s --service <name>\n", m.Name)
 		return nil
@@ -239,6 +251,103 @@ var modelDownloadCmd = &cobra.Command{
 	},
 }
 
+var modelRunCmd = &cobra.Command{
+	Use:   "run <model>",
+	Short: "Run a chat model (GGUF) as an API your other apps can call",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		c, pid := apiClient(), resolveProjectID(modelProject)
+		m, err := c.GetModelByName(orgID(), pid, args[0])
+		if err != nil {
+			return err
+		}
+		name, _ := cmd.Flags().GetString("name")
+		file, _ := cmd.Flags().GetString("file")
+		check, err := c.CheckRunModel(orgID(), pid, m.ID, file)
+		if err != nil {
+			return err
+		}
+		for _, n := range check.Notes {
+			fmt.Printf("!  %s\n", n.Message)
+		}
+		r, err := c.RunModel(orgID(), pid, m.ID, name, file)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("✔  %q is deploying. It downloads the model first, if its machine does not have it.\n", r.Name)
+		fmt.Printf("   Address: %s\n   Model:   %s\n", r.URL, r.Model)
+		fmt.Printf("   Attach the variable group %q to the apps that call it: it has the address and the key.\n", r.VariableGroup)
+		fmt.Printf("   Try it once it runs: meshploy model ask %s \"Say hello\"\n", r.Name)
+		return nil
+	},
+}
+
+// servedModel is the app named on the command line.
+func servedModel(name string) (*client.Client, string, *client.Service, error) {
+	c, pid := apiClient(), resolveProjectID(modelProject)
+	svc, err := c.GetServiceByName(orgID(), pid, name)
+	return c, pid, svc, err
+}
+
+var modelAskCmd = &cobra.Command{
+	Use:   "ask <app> <message>",
+	Short: "Send one message to a model that runs as an API, to try it out",
+	Args:  cobra.ExactArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		c, pid, svc, err := servedModel(args[0])
+		if err != nil {
+			return err
+		}
+		a, err := c.AskModel(orgID(), pid, svc.ID, args[1])
+		if err != nil {
+			return err
+		}
+		fmt.Println(a.Text)
+		if a.Cut {
+			fmt.Println("(cut here: a try is kept short)")
+		}
+		fmt.Fprintf(os.Stderr, "\n%d tokens, %.1f a second\n", a.Tokens, a.PerSecond)
+		return nil
+	},
+}
+
+var modelNewKeyCmd = &cobra.Command{
+	Use:   "new-key <app>",
+	Short: "Give a model that runs as an API a new key, and restart what calls it",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		c, pid, svc, err := servedModel(args[0])
+		if err != nil {
+			return err
+		}
+		if yes, _ := cmd.Flags().GetBool("yes"); !yes {
+			fmt.Printf("Give %q a new key? It starts again, and the old key stops working. [y/N]: ", svc.Name)
+			var answer string
+			fmt.Scanln(&answer)
+			if answer != "y" && answer != "Y" {
+				fmt.Println("Aborted.")
+				return nil
+			}
+		}
+		callers, err := c.ChangeModelKey(orgID(), pid, svc.ID)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("✔  %q has a new key.\n", svc.Name)
+		for _, who := range callers {
+			when := "deploy it again to give it the new key"
+			if who.Restarted {
+				when = "started again with the new key once the model answers"
+			} else if who.Kind == "job" {
+				when = "takes it at its next run"
+			}
+			fmt.Printf("   %s in %s: %s\n", who.Name, who.Level, when)
+		}
+		fmt.Println("   Anything else that calls it needs the new key from its variable group.")
+		return nil
+	},
+}
+
 var modelRemoveCmd = &cobra.Command{
 	Use:     "rm <model>",
 	Aliases: []string{"delete"},
@@ -269,6 +378,7 @@ var modelRemoveCmd = &cobra.Command{
 
 func init() {
 	modelCmd.PersistentFlags().StringVarP(&modelProject, "project", "p", "", "Project or level, by ID or slug")
+	modelNewKeyCmd.Flags().BoolP("yes", "y", false, "Skip confirmation")
 	modelRemoveCmd.Flags().BoolP("yes", "y", false, "Skip confirmation")
 	modelFilesCmd.Flags().String("revision", "", "Branch, tag or commit (default main)")
 	modelAddCmd.Flags().String("repo", "", "Hugging Face repository, e.g. fal/AuraFace-v1")
@@ -283,7 +393,9 @@ func init() {
 		_ = c.MarkFlagRequired("service")
 	}
 	modelAttachCmd.Flags().String("mount", "", "Folder in the container (default /models/<name>)")
+	modelRunCmd.Flags().String("name", "", "The app's name (default <model>-api)")
+	modelRunCmd.Flags().String("file", "", "Which GGUF file to run, when the model has several")
 	modelDownloadCmd.Flags().String("node", "", "Node ID (default the machine with the most memory free)")
-	modelCmd.AddCommand(modelListCmd, modelFilesCmd, modelAddCmd, modelAttachCmd, modelDetachCmd, modelDownloadCmd, modelRemoveCmd, modelTokenCmd)
+	modelCmd.AddCommand(modelListCmd, modelFilesCmd, modelAddCmd, modelAttachCmd, modelDetachCmd, modelDownloadCmd, modelRunCmd, modelAskCmd, modelNewKeyCmd, modelRemoveCmd, modelTokenCmd)
 	rootCmd.AddCommand(modelCmd)
 }

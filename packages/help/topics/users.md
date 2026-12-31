@@ -24,19 +24,19 @@ An agent has a role too, admin or member, and a connected app acts as whoever ap
 | See, deploy, create, change | yes | yes | if granted | yes | if granted | as who it acts as |
 | Delete what holds no data | yes | yes | if granted | yes | if granted | as who it acts as |
 | Erase data, or cut back backups, below production | yes | yes | if granted | yes | if granted | as who it acts as |
-| Change a database's password, below production | yes | yes | if granted | yes | if granted | as who it acts as |
+| Change a database's password or a model's key, below production | yes | yes | if granted | yes | if granted | as who it acts as |
 | Open a service's terminal, or write to a database, below production | yes | yes | if granted | yes | if granted | no |
 | Create a project, manage integrations | yes | yes | no | yes | no | as who it acts as |
 | Add or remove a machine | yes | yes | no | yes | no | no |
 | Join a computer to the network only | yes | yes | no | yes | no | as who it acts as |
-| Erase data, write to a database, change its password, cut back backups or open a service's terminal in production | confirms | confirms | if granted, confirms | no | no | no |
+| Erase data, write to a database, change its password or a model's key, cut back backups or open a service's terminal in production | confirms | confirms | if granted, confirms | no | no | no |
 | Open a machine's terminal | confirms | confirms | no | no | no | no |
 | Invite a member, give a member access, create an agent or its keys, open the network | yes | yes | no | no | no | no |
 | Remove a member | confirms | confirms | no | no | no | no |
 | Make an admin, or give an agent access | confirms | confirms | no | no | no | no |
 | Remove an admin, delete the workspace | confirms | no | no | no | no | no |
 
-**Confirms** means the person must [confirm it's them](#confirm). **If granted** takes the right on the project: **delete** to erase data, **update** for backups, terminals, writing to a database and changing its password. Restoring the system database, turning the mesh policy on or off and migrating from another platform are the server's owner's alone, who confirms. A member can also leave, and add their own computer to a project they deploy in.
+**Confirms** means the person must [confirm it's them](#confirm). **If granted** takes the right on the project: **delete** to erase data, **update** for backups, terminals, writing to a database and changing its password or a model's key. Restoring the system database, turning the mesh policy on or off and migrating from another platform are the server's owner's alone, who confirms. A member can also leave, and add their own computer to a project they deploy in.
 
 ## Granting access {#grants}
 
@@ -94,7 +94,7 @@ Some actions have a lasting impact, so the console asks you to **confirm it's yo
 - deleting the workspace;
 - turning the mesh policy on or off;
 - removing a storage integration, where backups go, restoring the system backup, no longer making it or pausing it, or keeping its backups for fewer days;
-- in **production** only: opening a service's terminal, wiping a database, writing to it from the Explorer, changing its password, restoring a backup over it, no longer backing up a database or a volume, pausing its backups or keeping them for fewer days, removing a workload that no service owns with its data, deleting a database, a volume or a project, and destroying a stack that holds a database, or with its volumes. In a level below, these go through without asking, and so does deleting the level itself.
+- in **production** only: opening a service's terminal, wiping a database, writing to it from the Explorer, changing its password, changing the key of a model that runs as an API, restoring a backup over it, no longer backing up a database or a volume, pausing its backups or keeping them for fewer days, removing a workload that no service owns with its data, deleting a database, a volume or a project, and destroying a stack that holds a database, or with its volumes. In a level below, these go through without asking, and so does deleting the level itself.
 
 If you use two-factor sign-in and lost your phone, sign out and in again with a recovery code: that counts as confirming. An account that signs in by a link only, with no password, confirms by opening the console from its link again, and does these in the console, not in the CLI.
 

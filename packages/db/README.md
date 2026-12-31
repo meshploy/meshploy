@@ -88,7 +88,8 @@ Shared GORM models and database utilities. Imported by `apps/api` and `apps/prox
 | `model_credentials` | Saved Hugging Face tokens (`EncryptedString`), of one project and its levels or of every project |
 | `model_files` | A model's files, each with its size and SHA-256 and how that checksum is known |
 | `service_models` | Service ↔ Model join, with the read-only mount path |
-| `model_copies` | A model's files on one machine for one project or level: status, progress, last use |
+| `model_copies` | A model's files on one machine for one project or level: size, status, progress, last use |
+| `model_apis` | An app made to run a model as an API, with the variable group its callers attach |
 
 ### Traffic
 

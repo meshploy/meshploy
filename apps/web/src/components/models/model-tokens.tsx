@@ -13,7 +13,7 @@ import { useIsAdmin } from "@/store/org-store"
 import { useModelTokens } from "@/components/models/use-model-tokens"
 
 /** Saved Hugging Face tokens: add one, replace it, delete it. onAdded gives a new one's id. */
-export function ModelTokensDialog({ orgId, projectId, label = "Tokens", onAdded }: { orgId: string; projectId: string; label?: string; onAdded?: (id: string) => void }) {
+export function ModelTokensDialog({ orgId, projectId, label = "Tokens", className, onAdded }: { orgId: string; projectId: string; label?: string; className?: string; onAdded?: (id: string) => void }) {
   const token = useAuthStore((s) => s.token)!
   const isAdmin = useIsAdmin()
   const qc = useQueryClient()
@@ -41,7 +41,7 @@ export function ModelTokensDialog({ orgId, projectId, label = "Tokens", onAdded 
 
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { startReplacing(null); setName("") } }}>
-      <DialogTrigger render={<Button type="button" size="sm" variant="outline" className="shrink-0 gap-1.5" />}>
+      <DialogTrigger render={<Button type="button" size="sm" variant="outline" className={cn("shrink-0 gap-1.5", className)} />}>
         <KeyRound className="h-3.5 w-3.5" /> {label}
       </DialogTrigger>
       <DialogContent>

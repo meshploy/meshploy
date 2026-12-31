@@ -41,7 +41,7 @@ type modelFetchFile struct {
 func (s *ModelService) fetchSpec(m *db.Model, recheck bool) string {
 	spec := modelFetch{Dir: appk8s.ModelDir, MaxBytes: int64(m.StorageGB) << 30, Recheck: recheck}
 	for _, f := range m.Files {
-		from := f.URL
+		from := string(f.URL)
 		if m.Source == db.ModelHuggingFace {
 			from = s.hub.fileURL(m.Repo, m.Revision, f.Path)
 		}
@@ -65,7 +65,7 @@ func (s *ModelService) begin(ctx context.Context, m *db.Model, project *db.Proje
 		// The model itself counts as its first copy's storage; each further
 		// one takes as much again.
 		var others int64
-		if err := s.db.WithContext(ctx).Model(&db.ModelCopy{}).Where("model_id = ?", m.ID).Count(&others).Error; err != nil {
+		if err := s.db.WithContext(ctx).Model(&db.ModelCopy{}).Where("model_id = ? AND spec_hash = ?", m.ID, m.SpecHash).Count(&others).Error; err != nil {
 			return nil, err
 		}
 		if others > 0 {
@@ -76,6 +76,7 @@ func (s *ModelService) begin(ctx context.Context, m *db.Model, project *db.Proje
 		c = key
 		c.ID = uuid.New()
 		c.ClaimName = "model-" + strings.ReplaceAll(c.ID.String(), "-", "")[:12]
+		c.StorageGB = m.StorageGB
 		c.Status, c.Attempt, c.LastUsedAt = db.ModelDownloading, 1, time.Now()
 		if err := s.db.WithContext(ctx).Create(&c).Error; err != nil {
 			// Another deploy made it a moment ago.
@@ -93,6 +94,14 @@ func (s *ModelService) begin(ctx context.Context, m *db.Model, project *db.Proje
 			return nil, err
 		}
 		again = !claim.Exists || claim.Phase == "Lost"
+	}
+	if more := m.StorageGB - c.StorageGB; again && more > 0 {
+		if err := checkProjectQuota(ctx, s.db.WithContext(ctx), project.ID, QuotaVolume, more); err != nil {
+			return nil, err
+		}
+		if err := s.db.WithContext(ctx).Model(&db.ModelCopy{}).Where("id = ?", c.ID).Update("storage_gb", m.StorageGB).Error; err != nil {
+			return nil, err
+		}
 	}
 	if again {
 		if err := s.restart(ctx, &c, false); err != nil {
@@ -184,6 +193,7 @@ func (s *ModelService) start(ctx context.Context, c *db.ModelCopy) error {
 	if m.SpecHash != c.SpecHash {
 		return s.settle(ctx, c, db.ModelFailed, "the model was changed while it downloaded")
 	}
+	m.StorageGB = c.StorageGB
 	var node db.Node
 	if err := s.db.WithContext(ctx).First(&node, "id = ?", c.NodeID).Error; err != nil {
 		return err
@@ -654,6 +664,7 @@ func (s *ModelService) StartReconciler(ctx context.Context) {
 	tidied := time.Time{}
 	for {
 		s.reconcile(ctx)
+		s.tellCallers(ctx)
 		if time.Since(tidied) > time.Hour {
 			tidied = time.Now()
 			if err := s.tidy(ctx, time.Now()); err != nil {
@@ -685,7 +696,7 @@ func (s *ModelService) reconcile(ctx context.Context) {
 // for modelIdle. A namespace that cannot be read has nothing removed.
 func (s *ModelService) tidy(ctx context.Context, now time.Time) error {
 	var copies []db.ModelCopy
-	if err := s.db.WithContext(ctx).Preload("Project").Where("status <> ?", db.ModelDownloading).Find(&copies).Error; err != nil {
+	if err := s.db.WithContext(ctx).Preload("Project").Preload("Model").Where("status <> ?", db.ModelDownloading).Find(&copies).Error; err != nil {
 		return err
 	}
 	inUse := map[string]map[string]bool{}
@@ -705,7 +716,7 @@ func (s *ModelService) tidy(ctx context.Context, now time.Time) error {
 			if err := s.db.WithContext(ctx).Model(&db.ModelCopy{}).Where("id = ?", c.ID).Update("last_used_at", now).Error; err != nil {
 				return err
 			}
-		case now.Sub(c.LastUsedAt) > modelIdle:
+		case now.Sub(c.LastUsedAt) > modelIdle, c.SpecHash != c.Model.SpecHash && now.Sub(c.LastUsedAt) > modelOutdated:
 			if err := s.removeCopy(ctx, c); err != nil {
 				return err
 			}

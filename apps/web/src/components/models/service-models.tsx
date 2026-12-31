@@ -79,7 +79,7 @@ export function ServiceModels({ projectId, serviceId }: { projectId: string; ser
                 </SelectContent>
               </Select>
               {chosen && <input aria-label="Folder" value={path} onChange={(e) => setPath(e.target.value)} placeholder={`/models/${chosen.name}`} className={cn(inputCls, "h-8 min-w-40 flex-1 font-mono text-xs")} spellCheck={false} />}
-              <Button size="sm" className="shrink-0 gap-1.5" onClick={() => attach.mutate()} disabled={!chosen || attach.isPending}>
+              <Button size="sm" className="h-9.5 shrink-0 gap-1.5" onClick={() => attach.mutate()} disabled={!chosen || attach.isPending}>
                 {attach.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
                 Attach
               </Button>

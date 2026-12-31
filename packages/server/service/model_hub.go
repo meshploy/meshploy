@@ -51,7 +51,8 @@ type RepoFile struct {
 	Path string `json:"path"`
 	Size int64  `json:"size"`
 	// SHA256 is listed for large files alone.
-	SHA256 string `json:"sha256,omitempty"`
+	SHA256   string `json:"sha256,omitempty"`
+	RunsCode bool   `json:"runs_code,omitempty" doc:"Loading it can run code that was put in it"`
 }
 
 // RepoRevision is a repository as it was at one commit.
@@ -134,7 +135,7 @@ func (h *modelHub) lookup(ctx context.Context, repo, revision, token string) (*R
 		out.License = license
 	}
 	for _, s := range raw.Siblings {
-		f := RepoFile{Path: s.Name, Size: s.Size}
+		f := RepoFile{Path: s.Name, Size: s.Size, RunsCode: RunsCode(s.Name)}
 		if s.LFS != nil && sha256Hex.MatchString(s.LFS.SHA256) {
 			f.SHA256, f.Size = s.LFS.SHA256, s.LFS.Size
 		}

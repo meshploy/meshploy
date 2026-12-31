@@ -3,7 +3,10 @@ import { apiFetch } from "./core"
 /** One file of a model. A size or checksum is empty until a download finds it out. */
 export interface ApiModelFile {
   path: string
+  /** Its host alone for whoever may not change the model. */
   url?: string
+  /** Loading it can run code that was put in it. */
+  runs_code?: boolean
   size_bytes: number
   sha256: string
   /** How the checksum is known: the source lists it, someone typed it, or the first download set it. */
@@ -42,9 +45,36 @@ export interface ApiModel {
   files: ApiModelFile[]
   copies: ApiModelCopy[]
   services: { service_id: string; service_name: string; level_id: string; level_name: string; mount_path: string }[]
+  /** How many more services use it, in levels the caller may not see. */
+  services_elsewhere?: number
+  /** The apps it runs as. */
+  apis?: ApiModelApi[]
   created_at: string
   updated_at: string
 }
+
+/** An app a model runs as, answering as OpenAI's API does. */
+export interface ApiModelApi {
+  service_id: string
+  name: string
+  level_id: string
+  status: string
+  url: string
+  model: string
+  variable_group_id: string | null
+  variable_group: string
+}
+
+/** Who has the key of a model that runs as an API. */
+export interface ApiModelCaller {
+  kind: "service" | "job"
+  name: string
+  level: string
+  /** Whether a change of the key starts it again by itself. */
+  restarted: boolean
+}
+
+export interface ApiModelAnswer { text: string; tokens: number; per_second: number; cut: boolean }
 
 /** A Hugging Face repository's files at one commit. */
 export interface ApiModelRevision {
@@ -52,7 +82,7 @@ export interface ApiModelRevision {
   revision: string
   license: string
   gated: boolean
-  files: { path: string; size: number; sha256?: string }[]
+  files: { path: string; size: number; sha256?: string; runs_code?: boolean }[]
 }
 
 export interface ModelBody {
@@ -80,6 +110,17 @@ export interface ApiServiceModels {
   deployed: { name: string; source: string; repo?: string; revision?: string; path: string }[]
 }
 
+/** The app a model runs as, and how other apps call it. */
+export interface ApiRunningModel {
+  service_id: string
+  name: string
+  deployment_id: string
+  url: string
+  model: string
+  variable_group_id: string
+  variable_group: string
+}
+
 const base = (orgId: string, projectId: string) => `/api/v1/orgs/${orgId}/projects/${projectId}`
 
 export const models = {
@@ -97,6 +138,16 @@ export const models = {
     apiFetch<{ message: string }>(`${base(orgId, projectId)}/models/${id}`, { method: "DELETE" }, token),
   download: (orgId: string, projectId: string, id: string, nodeId: string, token: string) =>
     apiFetch<ApiModelCopy>(`${base(orgId, projectId)}/models/${id}/download`, { method: "POST", body: JSON.stringify(nodeId ? { node_id: nodeId } : {}) }, token),
+  run: (orgId: string, projectId: string, id: string, body: { name?: string; file?: string }, token: string) =>
+    apiFetch<ApiRunningModel>(`${base(orgId, projectId)}/models/${id}/run`, { method: "POST", body: JSON.stringify(body) }, token),
+  runCheck: (orgId: string, projectId: string, id: string, file: string, token: string) =>
+    apiFetch<{ memory_request: string; memory_limit: string; notes: { kind: string; message: string }[] }>(`${base(orgId, projectId)}/models/${id}/run?file=${encodeURIComponent(file)}`, {}, token),
+  ask: (orgId: string, projectId: string, serviceId: string, message: string, token: string) =>
+    apiFetch<ApiModelAnswer>(`${base(orgId, projectId)}/services/${serviceId}/ask-model`, { method: "POST", body: JSON.stringify({ message }) }, token),
+  callers: (orgId: string, projectId: string, serviceId: string, token: string) =>
+    apiFetch<{ callers: ApiModelCaller[] }>(`${base(orgId, projectId)}/services/${serviceId}/model-key/callers`, {}, token),
+  changeKey: (orgId: string, projectId: string, serviceId: string, token: string) =>
+    apiFetch<{ deployment_id: string; callers: ApiModelCaller[] }>(`${base(orgId, projectId)}/services/${serviceId}/model-key`, { method: "POST" }, token),
   check: (orgId: string, projectId: string, id: string, token: string) =>
     apiFetch<{ copies: number }>(`${base(orgId, projectId)}/models/${id}/check`, { method: "POST" }, token),
   forService: (orgId: string, projectId: string, serviceId: string, token: string) =>

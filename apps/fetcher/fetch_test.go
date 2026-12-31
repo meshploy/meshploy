@@ -278,3 +278,28 @@ func TestAStalledDownloadIsStartedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The disk had room when the download began, and something filled it since.
+func TestADiskThatFillsUpStopsTheDownload(t *testing.T) {
+	old := roomEvery
+	roomEvery = 10
+	defer func() { roomEvery = old }()
+	body := strings.Repeat("x", 100_000)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) }))
+	defer srv.Close()
+	f := newFetch(t, srv, File{Path: "a", URL: srv.URL, Size: int64(len(body)), SHA256: sum(body)})
+	looks := 0
+	f.space = func(string) (int64, int64, error) {
+		if looks++; looks > 1 {
+			return 1 << 20, 1 << 30, nil
+		}
+		return 1 << 30, 1 << 30, nil
+	}
+	_, err := f.fetch(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "filled up meanwhile") {
+		t.Fatalf("got %v after %d looks, %v", err, looks, f.said)
+	}
+	if left, _ := os.ReadDir(f.spec.Dir); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}

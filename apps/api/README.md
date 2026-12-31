@@ -104,6 +104,8 @@ packages/server/
 │   ├── config_file.go      # Config files projected into workloads via Secrets
 │   ├── model.go            # Models: CRUD, attachments, which levels may use one
 │   ├── model_copy.go       # A model's copies on machines: download, check, tidy, where a service runs
+│   ├── model_serve.go      # Running a chat model as an API: an app of llama.cpp's server
+│   ├── model_api.go        # The apps models run as: which, asking one something, changing its key
 │   ├── model_hub.go        # Hugging Face: a repository's files at a commit
 │   ├── exposure.go         # Host-firewall exposure notice + dismissed notices
 │   ├── entitlement.go      # Licence verification + entitlements
@@ -525,6 +527,11 @@ A project is its own production level; each level below it is a project of its o
 | PATCH | `/orgs/{orgId}/projects/{projectId}/models/{modelId}` | ✓ | Replace a model's files, which services take at their next deploy |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/models/{modelId}` | ✓ | Delete a model no service uses, with its files on every machine |
 | POST | `/orgs/{orgId}/projects/{projectId}/models/{modelId}/download` | ✓ | Download it to a machine ahead of a deploy (`node_id` optional) |
+| POST | `/orgs/{orgId}/projects/{projectId}/models/{modelId}/run` | ✓ | Run a chat model as an API: an app that answers like OpenAI's, inside the cluster (`name`, `file` optional) |
+| GET | `/orgs/{orgId}/projects/{projectId}/models/{modelId}/run` | ✓ | What running it takes, and whether a machine has the memory (`file` optional) |
+| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/ask-model` | ✓ | Send one message to a model a service runs as an API |
+| GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/model-key/callers` | ✓ | List what has the key of a model a service runs |
+| POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/model-key` | ✓ | Give it a new key, and restart what calls it (confirms in production) |
 | POST | `/orgs/{orgId}/projects/{projectId}/models/{modelId}/check` | ✓ | Check every downloaded copy against its checksums |
 | GET | `/orgs/{orgId}/projects/{projectId}/model-tokens` | ✓ | List the Hugging Face tokens the project's models may use, without the tokens |
 | POST | `/orgs/{orgId}/projects/{projectId}/model-tokens` | ✓ | Save a token for the project, or for every project (`every_project`, admins) |

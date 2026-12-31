@@ -9,6 +9,8 @@ import { CopyStatus } from "@/components/models/model-copy-status"
 import { modelOrigin } from "@/components/models/model-copy"
 import { ModelFields } from "@/components/models/model-fields"
 import { modelBody, newModelDraft } from "@/components/models/model-draft"
+import { RunAsApi } from "@/components/models/run-as-api"
+import { RunningApi } from "@/components/models/running-api"
 import { Section } from "@/components/services/form-primitives"
 import { StackPill } from "@/components/stacks/stack-pill"
 import { useStackNames } from "@/components/stacks/use-stack-names"
@@ -76,7 +78,7 @@ function Where({ model, orgId, projectId, token }: { model: ApiModel; orgId: str
           <SelectTrigger aria-label="Machine" className="h-8 flex-1 text-xs"><SelectValue placeholder="The machine with the most memory free">{label(node)}</SelectValue></SelectTrigger>
           <SelectContent>{able.map((n) => <SelectItem key={n.id} value={n.id}>{nodeLabel(n)}</SelectItem>)}</SelectContent>
         </Select>
-        <Button size="sm" className="gap-1.5" disabled={download.isPending} onClick={() => download.mutate(node)}>
+        <Button size="sm" className="h-9.5 gap-1.5" disabled={download.isPending} onClick={() => download.mutate(node)}>
           {download.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
           Download now
         </Button>
@@ -119,6 +121,7 @@ function Files({ model, orgId, projectId, token }: { model: ApiModel; orgId: str
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{f.path}</span>
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{f.size_bytes ? formatBytes(f.size_bytes) : "Size not known yet"}</span>
             </div>
+            {f.runs_code && <p className="text-[11px] text-amber-400">Can run code that was put in it when your app loads it</p>}
             <p className="truncate text-[11px] text-muted-foreground/70" title={f.sha256}>{checkedAgainst[f.checked_against]}{f.sha256 && <>. <code className="font-mono">{f.sha256.slice(0, 16)}…</code></>}</p>
           </div>
         ))}
@@ -139,7 +142,7 @@ function ModelPage() {
     queryKey: ["model", orgId, projectId, modelId],
     queryFn: () => modelsApi.get(orgId, projectId, modelId, token),
     enabled: !!orgId,
-    refetchInterval: livePoll<ApiModel>((m) => m.copies.some((c) => c.status === "downloading")),
+    refetchInterval: livePoll<ApiModel>((m) => m.copies.some((c) => c.status === "downloading") || !!m.apis?.some((a) => !["running", "stopped", "failed"].includes(a.status))),
   })
   const remove = useMutation({
     mutationFn: () => modelsApi.delete(orgId, projectId, modelId, token),
@@ -153,6 +156,8 @@ function ModelPage() {
   if (!model) return <div className="console-page p-6 text-sm text-muted-foreground">{error?.message ?? "Model not found."}</div>
 
   const ready = model.copies.filter((c) => c.status === "ready" && !c.outdated)
+  const elsewhere = model.services_elsewhere ?? 0
+  const used = model.services.length + elsewhere
   return (
     <div className="flex min-h-full flex-col pb-12">
       <DetailPageHeader
@@ -165,11 +170,13 @@ function ModelPage() {
         {model.inherited && <p className="rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-xs text-muted-foreground">This model belongs to {model.level_name}. Apps here can use it. Change it there.</p>}
         <div className="resource-metrics">
           <MetricTile icon={Brain} label="Size" value={<span className="text-xl">{model.size_bytes ? formatBytes(model.size_bytes) : "Not known yet"}</span>} detail={`${model.files.length} ${model.files.length === 1 ? "file" : "files"}`} />
-          <MetricTile icon={Box} label="Used by" value={model.services.length} unit={model.services.length === 1 ? "service" : "services"} detail="Read-only, from its folder" />
+          <MetricTile icon={Box} label="Used by" value={used} unit={used === 1 ? "service" : "services"} detail="Read-only, from its folder" />
           <MetricTile icon={HardDrive} label="Ready on" value={ready.length} unit={ready.length === 1 ? "machine" : "machines"} detail="Downloaded and checked" />
         </div>
         <div className="resource-overview-columns">
           <div className="min-w-0 space-y-6">
+            {model.apis?.map((api) => <RunningApi key={api.service_id} api={api} orgId={orgId} token={token} />)}
+            <RunAsApi key={`run-${model.id}`} model={model} orgId={orgId} projectId={projectId} token={token} />
             <Where model={model} orgId={orgId} projectId={projectId} token={token} />
             <Files model={model} orgId={orgId} projectId={projectId} token={token} />
           </div>
@@ -195,6 +202,7 @@ function ModelPage() {
                   ))}
                 </div>
               )}
+              {elsewhere > 0 && <p className="text-xs text-muted-foreground">{elsewhere} more {elsewhere === 1 ? "uses" : "use"} it in an environment you cannot see.</p>}
               <AttachToApp key={model.id} model={model} orgId={orgId} projectId={projectId} token={token} />
             </Section>
           </aside>
@@ -204,9 +212,9 @@ function ModelPage() {
             <div className="flex items-center justify-between gap-4 rounded-lg border border-destructive/20 bg-destructive/5 px-4 py-3">
               <div className="min-w-0">
                 <p className="text-sm text-foreground">Delete this model</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{model.services.length > 0 ? "Detach it from every service first." : "Its files are removed from every machine."}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">{used > 0 ? "Detach it from every service first." : "Its files are removed from every machine."}</p>
               </div>
-              <Button size="sm" variant="destructive" className="shrink-0 gap-1.5" disabled={model.services.length > 0} onClick={() => setDeleting(true)}><Trash2 className="h-3.5 w-3.5" />Delete</Button>
+              <Button size="sm" variant="destructive" className="shrink-0 gap-1.5" disabled={used > 0} onClick={() => setDeleting(true)}><Trash2 className="h-3.5 w-3.5" />Delete</Button>
             </div>
           </Section>
         )}

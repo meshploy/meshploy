@@ -89,7 +89,7 @@ Whatever a level does not have it **borrows** from the nearest level above: a se
 A **pull request preview** (`service/preview.go`) is a project row like a level, with `projects.preview_of` naming the level it copies and `env_level` 1000. It is not in the chain: `Levels` leaves it out, and it cannot be promoted, renamed, copied into or built below (`ErrIsPreview`). `PreviewService.Sync` lists the open pull requests of the services' repositories (every three minutes, and after a push or pull request webhook) and is the only thing that makes and deletes previews; a list that could not be read closes nothing. A fork's pull request gets none. Each keeps one comment on its pull request, edited as what it says changes (`service/preview_comment.go`); our own edit does not count as activity. A preview borrows from the level it copies and up, but never a production database unless `preview_settings.use_production_database` says so: it gets an empty one, and `nearestCopies` and `checkTypedDatabases` refuse a deploy that would reach production's. What it copies of a service (`service/preview_copy.go`) includes its config files, and empty volumes for its volumes. `previews.copies` holds a hash of what each copy was made from: at a push, a copy whose original has changed since takes the change, and one whose watched paths the push did not touch is not built. `PreviewService.ProductionServices` names what else of production previews call, which the settings warn of. Deleting the project deletes the comments too (`PreviewService.forget`). GitHub Apps, GitLab and Gitea/Forgejo (`service/git_pulls.go`); not Bitbucket. Outside GitHub, comments are written as the token's owner. A Gitea pull request without a branch (pushed to `refs/for`, which anyone who can read may do) counts as a fork's.
 
 ### Models
-A **model** (`service/model.go`) is a set of files an app reads, from Hugging Face at a pinned commit or from https addresses, attached to apps and mounted read-only (`/models/<name>` by default). The files are on a machine's own disk: a **copy** (`model_copies`, one per model content, namespace and node) is a volume the fetcher's Job fills and checks by SHA-256, so an app with models runs on one machine that has them (`ModelService.chooseNode`: its pin, its volumes' node, one with the files, the most free memory). A deploy waits for the copy with the running version left up, and an attachment or a change of files takes effect at the next deploy. A copy unused for a week is removed. A level uses its own models and those above it; promotion moves the image only.
+A **model** (`service/model.go`) is a set of files an app reads, from Hugging Face at a pinned commit or from https addresses, attached to apps and mounted read-only (`/models/<name>` by default). The files are on a machine's own disk: a **copy** (`model_copies`, one per model content, namespace and node) is a volume the fetcher's Job fills and checks by SHA-256, so an app with models runs on one machine that has them (`ModelService.chooseNode`: its pin, its volumes' node, one with the files, the most free memory). A deploy waits for the copy with the running version left up, and an attachment or a change of files takes effect at the next deploy. A copy unused for a week is removed. **Run as an API** (`Services.ServeModel`) makes an ordinary app of llama.cpp's server for a GGUF model, set through its environment variables, with a key, no public port, and a variable group for the apps that call it. The image is pinned by digest and runs without root and with a read-only disk (`services.restricted`, for that image only). `model_apis` remembers the app and its group: asking it one message from inside its pod, a new key (its callers in the same level restart once it answers with it, `ModelService.tellCallers`), and the group going with the app (`service/model_api.go`). A file's web address is encrypted and shown whole only to whoever may change the model. A level uses its own models and those above it; promotion moves the image only.
 
 ### Request limit
 A service can take a set number of requests at a time (`services.max_concurrent`, 0 for any), with a line of `max_waiting` that each wait `max_wait_secs`; past that the proxy answers 503 with `Retry-After` (`packages/proxy/limit.go`). It counts what comes through routes, for the service as a whole, and changes without a deploy.
@@ -208,7 +208,7 @@ Required in `.env` at the monorepo root:
 
 ---
 
-## packages/db — schema (77 CE tables)
+## packages/db — schema (78 CE tables)
 
 Full schema documented in `packages/db/README.md`. Key groups:
 
@@ -220,7 +220,7 @@ Full schema documented in `packages/db/README.md`. Key groups:
 | Workloads | `stacks`, `stack_runs`, `services`, `service_ports`, `build_configs`, `database_configs`, `volumes`, `volume_mounts`, `volume_backup_configs` |
 | Variable Groups | `variable_groups`, `variable_group_items`, `service_variable_groups`, `job_variable_groups` |
 | Config Files | `config_files`, `service_config_files` |
-| Models | `models`, `model_credentials`, `model_files`, `service_models`, `model_copies` |
+| Models | `models`, `model_credentials`, `model_files`, `service_models`, `model_copies`, `model_apis` |
 | Traffic | `routes`, `route_targets`, `tcp_routes`, `edge_fallbacks`, `edge_versions` |
 | Discovery | `ignored_endpoints` |
 | History | `deployments`, `jobs`, `job_runs` |
@@ -350,6 +350,8 @@ packages/server/
 │   ├── model.go            # Models: CRUD, attachments, which levels may use one
 │   ├── stack_models.go     # Models, ready checks and request limits written in a stack's file
 │   ├── model_copy.go       # A model's copies on machines: download, check, tidy, the node a service runs on
+│   ├── model_serve.go      # Running a chat model as an API: an app of llama.cpp's server
+│   ├── model_api.go        # The apps models run as: which, asking one something, changing its key
 │   ├── model_hub.go        # Hugging Face: a repository's files at a commit
 │   ├── model_token.go      # Saved Hugging Face tokens, a project's or the organization's
 │   ├── memory_check.go     # Whether a machine has the memory a service's next deploy asks for

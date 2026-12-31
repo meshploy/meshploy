@@ -878,6 +878,9 @@ func (s *WorkloadService) Delete(ctx context.Context, serviceID uuid.UUID) error
 		if err := forgetResourceGrants(ctx, tx, db.ResourceService, serviceID); err != nil {
 			return err
 		}
+		if err := forgetModelAPI(tx, serviceID); err != nil {
+			return err
+		}
 		return tx.Delete(&db.Service{}, "id = ?", serviceID).Error
 	})
 }

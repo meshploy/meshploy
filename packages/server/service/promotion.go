@@ -277,6 +277,7 @@ func serviceCopy(src db.Service, level uuid.UUID) db.Service {
 		MaxConcurrent:              src.MaxConcurrent,
 		MaxWaiting:                 src.MaxWaiting,
 		MaxWaitSecs:                src.MaxWaitSecs,
+		Restricted:                 src.Restricted,
 		Command:                    src.Command,
 		Args:                       src.Args,
 		StartCommand:               src.StartCommand,
@@ -329,7 +330,7 @@ var (
 	copiedServiceFields = []string{
 		"PullRegistryIntegrationID", "Replicas", "CPURequest", "CPULimit", "MemoryRequest", "MemoryLimit", "EnvVars",
 		"HealthcheckCmd", "HealthcheckIntervalSecs", "HealthcheckTimeoutSecs", "HealthcheckRetries", "HealthcheckStartPeriodSecs",
-		"ReadyPath", "ReadyPort", "ReadyStartSecs", "LivePath", "MaxConcurrent", "MaxWaiting", "MaxWaitSecs",
+		"ReadyPath", "ReadyPort", "ReadyStartSecs", "LivePath", "MaxConcurrent", "MaxWaiting", "MaxWaitSecs", "Restricted",
 		"Command", "Args", "StartCommand", "RunOnce", "RunRetries", "DNSAliases",
 	}
 	copiedBuildFields = []string{

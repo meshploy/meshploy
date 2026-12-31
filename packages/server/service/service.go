@@ -313,6 +313,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		models.image = c.FetcherImage
 	}
 	deployments.models = models
+	models.deployments = deployments
 	deployments.placement = placement
 
 	nodes.headscale = headscaleSvc

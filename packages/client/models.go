@@ -1,6 +1,9 @@
 package client
 
-import "fmt"
+import (
+	"fmt"
+	"net/url"
+)
 
 // Model is a project's model files: what they are, who uses them and which
 // machines have them.
@@ -18,6 +21,19 @@ type Model struct {
 	Files     []ModelFile    `json:"files"`
 	Copies    []ModelCopy    `json:"copies"`
 	Services  []ModelService `json:"services"`
+	// ServicesElsewhere counts those in levels the caller may not see.
+	ServicesElsewhere int        `json:"services_elsewhere,omitempty"`
+	APIs              []ModelAPI `json:"apis"`
+}
+
+// ModelAPI is an app a model runs as.
+type ModelAPI struct {
+	ServiceID     string `json:"service_id"`
+	Name          string `json:"name"`
+	Status        string `json:"status"`
+	URL           string `json:"url"`
+	Model         string `json:"model"`
+	VariableGroup string `json:"variable_group"`
 }
 
 type ModelFile struct {
@@ -26,6 +42,8 @@ type ModelFile struct {
 	SizeBytes      int64  `json:"size_bytes"`
 	SHA256         string `json:"sha256"`
 	CheckedAgainst string `json:"checked_against"`
+	// RunsCode is a file that can run code put in it when it is loaded.
+	RunsCode bool `json:"runs_code,omitempty"`
 }
 
 type ModelCopy struct {
@@ -56,6 +74,8 @@ type ModelRevision struct {
 		Path   string `json:"path"`
 		Size   int64  `json:"size"`
 		SHA256 string `json:"sha256,omitempty"`
+		// RunsCode is a file that can run code put in it when it is loaded.
+		RunsCode bool `json:"runs_code,omitempty"`
 	} `json:"files"`
 }
 
@@ -179,6 +199,85 @@ func (c *Client) AttachModel(orgID, projectID, serviceID, modelID, mountPath str
 		MountPath string `json:"mount_path"`
 	}](resp)
 	return out.MountPath, err
+}
+
+// RunningModel is the app a model runs as, and how other apps call it.
+type RunningModel struct {
+	ServiceID     string `json:"service_id"`
+	Name          string `json:"name"`
+	DeploymentID  string `json:"deployment_id"`
+	URL           string `json:"url"`
+	Model         string `json:"model"`
+	VariableGroup string `json:"variable_group"`
+}
+
+// RunModel runs a chat model as an API: name and file may be empty.
+func (c *Client) RunModel(orgID, projectID, modelID, name, file string) (*RunningModel, error) {
+	resp, err := c.do("POST", modelBase(orgID, projectID)+"/"+modelID+"/run", map[string]string{"name": name, "file": file})
+	if err != nil {
+		return nil, err
+	}
+	out, err := decode[RunningModel](resp)
+	return &out, err
+}
+
+// ModelRunCheck is the memory a model run as an API takes, and what is in the
+// way of having it.
+type ModelRunCheck struct {
+	MemoryRequest string `json:"memory_request"`
+	MemoryLimit   string `json:"memory_limit"`
+	Notes         []struct {
+		Message string `json:"message"`
+	} `json:"notes"`
+}
+
+// CheckRunModel says before RunModel whether a machine has the memory for it.
+func (c *Client) CheckRunModel(orgID, projectID, modelID, file string) (*ModelRunCheck, error) {
+	resp, err := c.do("GET", modelBase(orgID, projectID)+"/"+modelID+"/run?file="+url.QueryEscape(file), nil)
+	if err != nil {
+		return nil, err
+	}
+	out, err := decode[ModelRunCheck](resp)
+	return &out, err
+}
+
+// ModelAnswer is what a model said to one message.
+type ModelAnswer struct {
+	Text      string  `json:"text"`
+	Tokens    int     `json:"tokens"`
+	PerSecond float64 `json:"per_second"`
+	Cut       bool    `json:"cut"`
+}
+
+// AskModel sends one message to a model a service runs as an API.
+func (c *Client) AskModel(orgID, projectID, serviceID, message string) (*ModelAnswer, error) {
+	resp, err := c.do("POST", "/api/v1/orgs/"+orgID+"/projects/"+projectID+"/services/"+serviceID+"/ask-model", map[string]string{"message": message})
+	if err != nil {
+		return nil, err
+	}
+	out, err := decode[ModelAnswer](resp)
+	return &out, err
+}
+
+// ModelCaller is an app or a job that has a model's key from its variable
+// group.
+type ModelCaller struct {
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Level     string `json:"level"`
+	Restarted bool   `json:"restarted"`
+}
+
+// ChangeModelKey gives a model a service runs as an API a new key.
+func (c *Client) ChangeModelKey(orgID, projectID, serviceID string) ([]ModelCaller, error) {
+	resp, err := c.do("POST", "/api/v1/orgs/"+orgID+"/projects/"+projectID+"/services/"+serviceID+"/model-key", nil)
+	if err != nil {
+		return nil, err
+	}
+	out, err := decode[struct {
+		Callers []ModelCaller `json:"callers"`
+	}](resp)
+	return out.Callers, err
 }
 
 func (c *Client) DetachModel(orgID, projectID, serviceID, modelID string) error {

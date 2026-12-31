@@ -43,7 +43,7 @@ export function AttachToApp({ model, orgId, projectId, token }: { model: ApiMode
               <SelectTrigger aria-label="App" className="h-8 min-w-0 flex-1 border-border/60 bg-muted/20 text-xs"><SelectValue placeholder="Select an app…">{chosen?.name}</SelectValue></SelectTrigger>
               <SelectContent>{available.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent>
             </Select>
-            <Button size="sm" className="shrink-0 gap-1.5" disabled={!chosen || attach.isPending} onClick={() => chosen && attach.mutate({ id: chosen.id, name: chosen.name })}>
+            <Button size="sm" className="h-9.5 shrink-0 gap-1.5" disabled={!chosen || attach.isPending} onClick={() => chosen && attach.mutate({ id: chosen.id, name: chosen.name })}>
               {attach.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
               Attach
             </Button>

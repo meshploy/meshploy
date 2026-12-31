@@ -411,9 +411,9 @@ func TestANewRevisionIsACopyOfItsOwn(t *testing.T) {
 	require.Len(t, c, 1)
 	require.Equal(t, old.ID, c[0].ID)
 	require.NoError(t, w.client.CoreV1().Pods(w.prod.Slug).Delete(t.Context(), "old", metav1.DeleteOptions{}))
-	require.NoError(t, service.TidyModelsForTest(w.svcs, later.Add(6*24*time.Hour)))
+	require.NoError(t, service.TidyModelsForTest(w.svcs, later.Add(30*time.Minute)))
 	require.Len(t, w.copies(t), 1)
-	require.NoError(t, service.TidyModelsForTest(w.svcs, later.Add(8*24*time.Hour)))
+	require.NoError(t, service.TidyModelsForTest(w.svcs, later.Add(2*time.Hour)))
 	require.Empty(t, w.copies(t))
 	claims, err := w.client.CoreV1().PersistentVolumeClaims(w.prod.Slug).List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err)
@@ -784,4 +784,41 @@ func TestAStackNamesItsModels(t *testing.T) {
 	require.Contains(t, apply(strings.Replace(bare, "mine, mount", "absent, mount", 1)).Errors[0], "no model of this name")
 	taken := strings.Replace(file(strings.Repeat("b", 40), "/m/a", ""), "name: auraface", "name: mine", 1)
 	require.Contains(t, apply(taken).Errors[0], "which this stack did not make")
+}
+
+func TestFilesThatCanRunCode(t *testing.T) {
+	for file, want := range map[string]bool{
+		"yolo.pt": true, "a/pytorch_model.bin": true, "pytorch_model-00001-of-00002.bin": true, "X.PKL": true, "training_args.bin": true,
+		"model.bin": false, "ggml-base.bin": false, "model.safetensors": false, "q4.gguf": false, "a.onnx": false,
+	} {
+		require.Equal(t, want, service.RunsCode(file), file)
+	}
+}
+
+// A copy counts at the size it was made with, however small its model is made
+// afterwards.
+func TestACopyKeepsTheSizeItWasMadeWith(t *testing.T) {
+	w := newModelWorld(t)
+	make := func(url string, gb int) service.ModelInput {
+		return service.ModelInput{Name: "big", Source: db.ModelURL, StorageGB: gb, Files: []service.ModelFileInput{{Path: "small.json", URL: url}}}
+	}
+	m, err := w.svcs.Models.Create(t.Context(), w.prod.ID, make("https://example.com/a?sig=secret", 50))
+	require.NoError(t, err)
+	var stored string
+	require.NoError(t, w.gdb.Raw("SELECT url FROM model_files WHERE model_id = ?", m.ID).Scan(&stored).Error)
+	require.NotContains(t, stored, "secret", "an address can carry the right to read it")
+	_, err = w.svcs.Models.Download(t.Context(), w.prod.ID, m.ID, nil)
+	require.NoError(t, err)
+	service.ReconcileModelsForTest(w.svcs)
+	_, err = w.svcs.Models.Update(t.Context(), w.prod.ID, m.ID, make("https://example.com/b", 1))
+	require.NoError(t, err)
+	c := w.copies(t)
+	require.Len(t, c, 1)
+	require.Equal(t, 50, c[0].StorageGB)
+
+	// Nothing starts with it again, so it does not wait out the week.
+	require.NoError(t, service.TidyModelsForTest(w.svcs, time.Now().Add(30*time.Minute)))
+	require.Len(t, w.copies(t), 1)
+	require.NoError(t, service.TidyModelsForTest(w.svcs, time.Now().Add(2*time.Hour)))
+	require.Empty(t, w.copies(t))
 }

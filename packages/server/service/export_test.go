@@ -336,6 +336,14 @@ func UseModelsForTest(s *Services, client kubernetes.Interface, m ModelsForTest)
 	s.Models.readLog = func(_ context.Context, namespace, job string) string { return m.Log(namespace, job) }
 }
 
+// UseModelAnswersForTest has ask answer in place of a running model.
+func UseModelAnswersForTest(s *Services, ask func(app string, body []byte) (string, error)) {
+	s.Models.ask = func(_ context.Context, _, app string, body []byte) (string, error) { return ask(app, body) }
+}
+
+// TellCallersForTest does what follows a change of a model's key once.
+func TellCallersForTest(s *Services) { s.Models.tellCallers(context.Background()) }
+
 // TidyModelsForTest removes idle copies as if it were now.
 func TidyModelsForTest(s *Services, now time.Time) error {
 	return s.Models.tidy(context.Background(), now)

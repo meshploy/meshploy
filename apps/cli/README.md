@@ -515,6 +515,9 @@ Model files an app reads, downloaded once to the machine it runs on. `-p` names 
 | `model attach <model> --service <svc>` | Mount it read-only in an app from its next deploy (`--mount`, default `/models/<name>`) |
 | `model detach <model> --service <svc>` | Take it out of an app from its next deploy |
 | `model download <model>` | Download it ahead of a deploy (`--node`) |
+| `model run <model>` | Run a chat model (GGUF) as an API your other apps can call (`--name`, `--file`) |
+| `model ask <app> "<message>"` | Send one message to a model that runs as an API, to try it out |
+| `model new-key <app>` | Give it a new key, and restart what calls it (`-y`) |
 | `model rm <model>` | Delete a model no app uses |
 | `model token list` | List the saved Hugging Face tokens the project may use |
 | `model token add <name>` | Save a token, which is asked for (`--every-project` for the whole organization, admins). Use it with `--use-token <name>` on `model add` and `model files` |

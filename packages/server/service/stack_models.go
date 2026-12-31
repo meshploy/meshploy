@@ -240,7 +240,7 @@ func sameModel(m meshdb.Model, in ModelInput) bool {
 	}
 	for _, f := range in.Files {
 		have, ok := files[strings.TrimSpace(f.Path)]
-		if !ok || (m.Source == meshdb.ModelURL && have.URL != strings.TrimSpace(f.URL)) ||
+		if !ok || (m.Source == meshdb.ModelURL && string(have.URL) != strings.TrimSpace(f.URL)) ||
 			(f.SHA256 != "" && !strings.EqualFold(have.SHA256, strings.TrimSpace(f.SHA256))) {
 			return false
 		}
