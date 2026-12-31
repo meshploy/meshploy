@@ -906,6 +906,10 @@ type UpdateWorkloadInput struct {
 	ReadyPort      *int
 	ReadyStartSecs *int
 	LivePath       *string
+
+	// The request limit; nil = no change. A MaxConcurrent of 0 turns it off,
+	// and the rest with it.
+	MaxConcurrent, MaxWaiting, MaxWaitSecs *int
 }
 
 // ErrBadReadyCheck wraps what is wrong with a ready check.
@@ -954,6 +958,46 @@ func readyCheckUpdates(svc db.Service, in UpdateWorkloadInput) (map[string]any, 
 	return map[string]any{"ready_path": ready, "ready_port": port, "ready_start_secs": secs, "live_path": live}, nil
 }
 
+// ErrBadRequestLimit wraps what is wrong with a request limit.
+var ErrBadRequestLimit = errors.New("request limit")
+
+const (
+	maxRequestLimit    = 10000
+	maxRequestWaitSecs = 300
+	// defaultRequestWaitSecs is how long a request waits when the limit has a
+	// line and does not say.
+	defaultRequestWaitSecs = 30
+)
+
+// requestLimitUpdates is what a change of the request limit writes, checked as
+// the service will have it.
+func requestLimitUpdates(svc db.Service, in UpdateWorkloadInput) (map[string]any, error) {
+	if in.MaxConcurrent == nil && in.MaxWaiting == nil && in.MaxWaitSecs == nil {
+		return nil, nil
+	}
+	atOnce, waiting, secs := svc.MaxConcurrent, svc.MaxWaiting, svc.MaxWaitSecs
+	for _, f := range []struct{ to, from *int }{{&atOnce, in.MaxConcurrent}, {&waiting, in.MaxWaiting}, {&secs, in.MaxWaitSecs}} {
+		if f.from != nil {
+			*f.to = *f.from
+		}
+	}
+	switch {
+	case atOnce == 0:
+		waiting, secs = 0, 0
+	case svc.Type != db.ServiceTypeApplication:
+		return nil, fmt.Errorf("%w: only an app can have one", ErrBadRequestLimit)
+	case atOnce < 0 || atOnce > maxRequestLimit || waiting < 0 || waiting > maxRequestLimit:
+		return nil, fmt.Errorf("%w: give numbers up to %d", ErrBadRequestLimit, maxRequestLimit)
+	case secs < 0 || secs > maxRequestWaitSecs:
+		return nil, fmt.Errorf("%w: a request may wait up to %d seconds", ErrBadRequestLimit, maxRequestWaitSecs)
+	case waiting == 0:
+		secs = 0
+	case secs == 0:
+		secs = defaultRequestWaitSecs
+	}
+	return map[string]any{"max_concurrent": atOnce, "max_waiting": waiting, "max_wait_secs": secs}, nil
+}
+
 func (s *WorkloadService) Update(ctx context.Context, serviceID uuid.UUID, in UpdateWorkloadInput) (*db.Service, error) {
 	// A rename changes the K8s object's name, and K8s names are immutable - the
 	// old Deployment and Service cannot follow, they have to be replaced.
@@ -1000,6 +1044,11 @@ func (s *WorkloadService) Update(ctx context.Context, serviceID uuid.UUID, in Up
 		return nil, err
 	}
 	maps.Copy(updates, ready)
+	limit, err := requestLimitUpdates(before, in)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(updates, limit)
 	if in.StartCommand != nil {
 		updates["start_command"] = strings.TrimSpace(*in.StartCommand)
 	}
@@ -1063,6 +1112,12 @@ func (s *WorkloadService) Update(ctx context.Context, serviceID uuid.UUID, in Up
 
 	if len(updates) > 0 {
 		if err := s.db.WithContext(ctx).Model(&db.Service{}).Where("id = ?", serviceID).Updates(updates).Error; err != nil {
+			return nil, err
+		}
+	}
+	if limit != nil {
+		// The proxy applies it, from the routes it follows.
+		if err := db.EdgeChanged(s.db.WithContext(ctx), db.EdgeRoutes); err != nil {
 			return nil, err
 		}
 	}

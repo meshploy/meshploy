@@ -63,7 +63,7 @@ func TestTheEdgeServesWhatItSavedWithoutTheDatabase(t *testing.T) {
 	must(d.Create(&db.OrganizationMember{OrganizationID: org.ID, UserID: member.ID, Role: db.RoleMember}).Error)
 	project := db.Project{OrganizationID: org.ID, Name: "Shop", Slug: "shop"}
 	must(d.Create(&project).Error)
-	app := db.Service{ProjectID: project.ID, Name: "web", Type: db.ServiceTypeApplication}
+	app := db.Service{ProjectID: project.ID, Name: "web", Type: db.ServiceTypeApplication, MaxConcurrent: 3, MaxWaiting: 5, MaxWaitSecs: 10}
 	must(d.Create(&app).Error)
 	must(d.Create(&db.Node{OrganizationID: org.ID, Name: "mia-laptop", TailscaleIP: "100.64.0.5", MeshRole: db.MeshRoleMesh, OwnerID: &member.ID}).Error)
 	must(d.Create(&db.MeshPolicyState{ID: 1, Enforced: true}).Error)
@@ -102,6 +102,12 @@ func TestTheEdgeServesWhatItSavedWithoutTheDatabase(t *testing.T) {
 			t.Errorf("%s was not saved: %v", name, err)
 		}
 	}
+	before, err := db.EdgeVersionOf(d, db.EdgeRoutes)
+	must(err)
+	must(db.EdgeChanged(d, db.EdgeRoutes))
+	if after, _ := db.EdgeVersionOf(d, db.EdgeRoutes); after != before+1 {
+		t.Errorf("a changed limit moves the routes from %d to %d", before, after)
+	}
 	// The database goes away, and the edge with it.
 	if sql, _ := d.DB(); sql != nil {
 		sql.Close()
@@ -126,6 +132,9 @@ func TestTheEdgeServesWhatItSavedWithoutTheDatabase(t *testing.T) {
 	entry, ok := routes.Get("shop.internal.acme.dev", "/")
 	if !ok || entry.TargetPort != 30080 || !entry.Internal {
 		t.Fatalf("saved route: %+v %v", entry, ok)
+	}
+	if entry.Limit == nil || *entry.Limit != (cache.Limit{AtOnce: 3, Waiting: 5, WaitSecs: 10}) {
+		t.Errorf("the service's request limit was not kept: %+v", entry.Limit)
 	}
 	target := meshgate.Target{RouteID: entry.RouteID, ServiceID: entry.ServiceID, ProjectID: entry.ProjectID, OrgID: entry.OrgID}
 	if v := gate.Check("100.64.0.5", target); !v.Allowed {

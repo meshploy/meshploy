@@ -1,4 +1,5 @@
 import { ReadyCheckSection } from "@/components/services/ready-check"
+import { RequestLimitSection } from "@/components/services/request-limit"
 import { CountStepper, CpuStepper, MemoryStepper } from "@/components/forms/steppers"
 import { editorTheme } from "@/lib/theme"
 import { ConfigSaveBar } from "@/components/layout/config-save-bar"
@@ -1817,6 +1818,7 @@ function ConfigTab() {
       <ConfigFilesSection projectId={projectId} serviceId={serviceId} />
       <PortsSection projectId={projectId} serviceId={serviceId} />
       {service && !service.run_once && <ReadyCheckSection service={service} orgId={orgId!} projectId={projectId} />}
+      {service && !service.run_once && <RequestLimitSection service={service} orgId={orgId!} projectId={projectId} />}
       <VolumesSection projectId={projectId} serviceId={serviceId} />
       <SourceDeploySection projectId={projectId} serviceId={serviceId} />
       <RollbackSection projectId={projectId} serviceId={serviceId} />

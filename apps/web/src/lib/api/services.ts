@@ -50,6 +50,10 @@ export interface ApiService {
   ready_start_secs?: number
   /** Restarts it when it stops answering. */
   live_path?: string
+  /** Requests it takes at once through its routes; absent for any number. */
+  max_concurrent?: number
+  max_waiting?: number
+  max_wait_secs?: number
   /** Null when it has never deployed: there is nothing to start yet. */
   deployed_at: string | null
   /** Its latest deployment failed: it runs what it ran before, not the latest build. */
@@ -302,6 +306,9 @@ export interface UpdateServiceBody {
   ready_port?: number // 0 = the primary port
   ready_start_secs?: number // 0 = a minute
   live_path?: string
+  max_concurrent?: number // 0 = any number
+  max_waiting?: number
+  max_wait_secs?: number
 }
 
 export interface UpdateBuildConfigBody {

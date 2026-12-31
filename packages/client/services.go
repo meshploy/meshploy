@@ -285,6 +285,11 @@ type UpdateServiceBody struct {
 	ReadyPort      *int    `json:"ready_port,omitempty"`
 	ReadyStartSecs *int    `json:"ready_start_secs,omitempty"`
 	LivePath       *string `json:"live_path,omitempty"`
+
+	// The request limit. A MaxConcurrent of 0 turns it off.
+	MaxConcurrent *int `json:"max_concurrent,omitempty"`
+	MaxWaiting    *int `json:"max_waiting,omitempty"`
+	MaxWaitSecs   *int `json:"max_wait_secs,omitempty"`
 }
 
 func (c *Client) CreateService(orgID, projectID string, body CreateServiceBody) (*Service, error) {

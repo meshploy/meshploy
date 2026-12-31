@@ -104,6 +104,9 @@ func (s *srv) registerWriteTools(ms *mcpsdk.MCPServer) {
 			mcp.WithNumber("ready_port", mcp.Description("Port the ready check asks (0: the primary port)")),
 			mcp.WithNumber("ready_start_secs", mcp.Description("Seconds the app may take to answer the first time (0: 60, at most 3600). Raise it for an app that loads a model")),
 			mcp.WithString("live_path", mcp.Description("Path that restarts the app when it stops answering. \"none\" removes it")),
+			mcp.WithNumber("max_concurrent", mcp.Description("Requests the app takes at once through its routes, for heavy work such as running a model (0: any number). Applies at once, with no deploy")),
+			mcp.WithNumber("max_waiting", mcp.Description("Further requests that wait for a place. The rest get 503 with Retry-After")),
+			mcp.WithNumber("max_wait_secs", mcp.Description("How long a request waits, in seconds (0: 30, at most 300)")),
 		),
 		s.handleUpdateService,
 	)
@@ -1282,6 +1285,7 @@ func (s *srv) handleUpdateService(_ context.Context, req mcp.CallToolRequest) (*
 	}
 	body.ReadyPath, body.LivePath = path("ready_path"), path("live_path")
 	body.ReadyPort, body.ReadyStartSecs = number("ready_port"), number("ready_start_secs")
+	body.MaxConcurrent, body.MaxWaiting, body.MaxWaitSecs = number("max_concurrent"), number("max_waiting"), number("max_wait_secs")
 
 	svc, err := s.c.UpdateService(s.orgID, projectID, existing.ID, body)
 	if err != nil {

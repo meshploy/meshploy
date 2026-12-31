@@ -564,6 +564,9 @@ type PatchWorkloadInput struct {
 		ReadyPort                 *int    `json:"ready_port,omitempty" doc:"Port the check asks; 0: the primary port"`
 		ReadyStartSecs            *int    `json:"ready_start_secs,omitempty" doc:"How long the app may take to answer the first time, in seconds; 0: 60"`
 		LivePath                  *string `json:"live_path,omitempty" doc:"Path that restarts the app when it stops answering; empty: nothing does"`
+		MaxConcurrent             *int    `json:"max_concurrent,omitempty" doc:"Requests the app takes at once through its routes; 0: any number"`
+		MaxWaiting                *int    `json:"max_waiting,omitempty" doc:"Further requests that wait for a place; the rest are answered 503"`
+		MaxWaitSecs               *int    `json:"max_wait_secs,omitempty" doc:"How long one waits, in seconds, up to 300; 0: 30"`
 	}
 }
 
@@ -586,6 +589,7 @@ func (h *Handler) PatchWorkload(ctx context.Context, input *PatchWorkloadInput) 
 
 		ReadyPath: input.Body.ReadyPath, ReadyPort: input.Body.ReadyPort,
 		ReadyStartSecs: input.Body.ReadyStartSecs, LivePath: input.Body.LivePath,
+		MaxConcurrent: input.Body.MaxConcurrent, MaxWaiting: input.Body.MaxWaiting, MaxWaitSecs: input.Body.MaxWaitSecs,
 	}
 	if input.Body.PullRegistryIntegrationID != nil {
 		in.UpdatePullRegistry = true
@@ -624,7 +628,7 @@ func (h *Handler) PatchWorkload(ctx context.Context, input *PatchWorkloadInput) 
 	}
 
 	service, err := h.svc.Workloads.Update(ctx, serviceID, in)
-	if errors.Is(err, svc.ErrBadReadyCheck) {
+	if errors.Is(err, svc.ErrBadReadyCheck) || errors.Is(err, svc.ErrBadRequestLimit) {
 		return nil, huma.Error400BadRequest(err.Error())
 	}
 	if err != nil {

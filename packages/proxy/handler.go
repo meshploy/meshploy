@@ -30,6 +30,8 @@ type Handler struct {
 	// whether a service that does not answer was stopped; nil shows
 	// Meshploy's brand and says only that it does not answer.
 	pages Pages
+	// limits holds back requests to services that take only so many at once.
+	limits limiter
 	// stopped stands in for the database's answer in tests.
 	stopped func(ctx context.Context, serviceID uuid.UUID) bool
 }
@@ -156,6 +158,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.URL.RawPath != "" {
 			r.URL.RawPath = strings.TrimPrefix(r.URL.RawPath, entry.Path)
 		}
+	}
+
+	if entry.Limit != nil && entry.ServiceID != uuid.Nil {
+		leave, ok := h.limits.enter(r.Context(), entry.ServiceID, *entry.Limit)
+		if !ok {
+			h.busy(w, r, hostname, entry)
+			return
+		}
+		defer leave()
 	}
 
 	scheme := "http"

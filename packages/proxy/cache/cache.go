@@ -32,6 +32,8 @@ type TargetEntry struct {
 	// SharedFrom names whose machine a share is on ("ravi's laptop"); empty
 	// for a route that is not a share. A share that does not answer says so.
 	SharedFrom string `json:",omitempty"`
+	// Limit is how many requests its service takes at once; nil is any number.
+	Limit *Limit `json:",omitempty"`
 
 	// Whose request this is, so a gate needs no lookup of its own. ServiceID
 	// is zero for a node or address target.
@@ -39,6 +41,29 @@ type TargetEntry struct {
 	ServiceID uuid.UUID
 	ProjectID uuid.UUID
 	OrgID     uuid.UUID
+}
+
+// Limit is how many requests a service takes at once, how many more may wait
+// for a place, and for how long.
+type Limit struct {
+	AtOnce, Waiting, WaitSecs int
+}
+
+// limits reads the services that have a limit, among ids when any are given.
+func limits(conn *gorm.DB, ids ...uuid.UUID) (map[uuid.UUID]*Limit, error) {
+	var rows []db.Service
+	q := conn.Select("id", "max_concurrent", "max_waiting", "max_wait_secs").Where("max_concurrent > 0")
+	if len(ids) > 0 {
+		q = q.Where("id IN ?", ids)
+	}
+	if err := q.Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]*Limit, len(rows))
+	for _, s := range rows {
+		out[s.ID] = &Limit{AtOnce: s.MaxConcurrent, Waiting: s.MaxWaiting, WaitSecs: s.MaxWaitSecs}
+	}
+	return out, nil
 }
 
 // entryFor is one target of a route as the proxy serves it.
@@ -210,12 +235,18 @@ func LoadState(database *gorm.DB) (State, error) {
 	if err := database.Preload("Route").Preload("RedirectRoute").Find(&targets).Error; err != nil {
 		return State{}, err
 	}
+	limited, err := limits(database)
+	if err != nil {
+		return State{}, err
+	}
 	m := make(map[string][]TargetEntry, len(targets))
 	for _, t := range targets {
 		if t.Route == nil || t.Route.Hostname == "" || !t.Route.Published {
 			continue // a paused route answers as if it did not exist
 		}
-		m[t.Route.Hostname] = append(m[t.Route.Hostname], entryFor(t, t.Route))
+		entry := entryFor(t, t.Route)
+		entry.Limit = limited[entry.ServiceID]
+		m[t.Route.Hostname] = append(m[t.Route.Hostname], entry)
 	}
 	var fb *Fallback
 	var row db.EdgeFallback
@@ -306,9 +337,23 @@ func (c *Cache) loadHostname(hostname string) []TargetEntry {
 	if err := conn.Preload("RedirectRoute").Where("route_id = ?", route.ID).Find(&targets).Error; err != nil {
 		return nil
 	}
+	var services []uuid.UUID
+	for _, t := range targets {
+		if t.ServiceID != nil {
+			services = append(services, *t.ServiceID)
+		}
+	}
+	limited := map[uuid.UUID]*Limit{}
+	if len(services) > 0 {
+		if limited, err = limits(conn, services...); err != nil {
+			return nil
+		}
+	}
 	entries := make([]TargetEntry, 0, len(targets))
 	for _, t := range targets {
-		entries = append(entries, entryFor(t, &route))
+		entry := entryFor(t, &route)
+		entry.Limit = limited[entry.ServiceID]
+		entries = append(entries, entry)
 	}
 	sortEntries(entries)
 	return entries

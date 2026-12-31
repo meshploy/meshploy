@@ -1161,6 +1161,13 @@ type Service struct {
 	ReadyStartSecs int32  `gorm:"not null;default:0"  json:"ready_start_secs,omitempty"`
 	LivePath       string `gorm:"not null;default:''" json:"live_path,omitempty"`
 
+	// MaxConcurrent is how many requests through its routes an app takes at
+	// once (0: any number), all its replicas together. MaxWaiting more wait
+	// for a place, up to MaxWaitSecs, and the proxy turns the rest away.
+	MaxConcurrent int `gorm:"not null;default:0" json:"max_concurrent,omitempty"`
+	MaxWaiting    int `gorm:"not null;default:0" json:"max_waiting,omitempty"`
+	MaxWaitSecs   int `gorm:"not null;default:0" json:"max_wait_secs,omitempty"`
+
 	// Command and Args replace the image's ENTRYPOINT and CMD, as compose's
 	// entrypoint: and command: do; empty keeps the image's own. They reach the
 	// container as written.

@@ -86,3 +86,34 @@ func TestReadyCheckIsChecked(t *testing.T) {
 		t.Errorf("turning it off leaves some behind: %v %v", got, err)
 	}
 }
+
+func TestRequestLimitIsChecked(t *testing.T) {
+	num := func(n int) *int { return &n }
+	app := db.Service{Type: db.ServiceTypeApplication}
+	for name, c := range map[string]struct {
+		svc db.Service
+		in  UpdateWorkloadInput
+	}{
+		"below zero":    {app, UpdateWorkloadInput{MaxConcurrent: num(-1)}},
+		"too many":      {app, UpdateWorkloadInput{MaxConcurrent: num(10001)}},
+		"a long line":   {app, UpdateWorkloadInput{MaxConcurrent: num(1), MaxWaiting: num(10001)}},
+		"a long wait":   {app, UpdateWorkloadInput{MaxConcurrent: num(1), MaxWaiting: num(1), MaxWaitSecs: num(301)}},
+		"not on an app": {db.Service{Type: db.ServiceTypeDatabase}, UpdateWorkloadInput{MaxConcurrent: num(1)}},
+	} {
+		if _, err := requestLimitUpdates(c.svc, c.in); !errors.Is(err, ErrBadRequestLimit) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got, err := requestLimitUpdates(app, UpdateWorkloadInput{}); got != nil || err != nil {
+		t.Errorf("a change of something else touches it: %v %v", got, err)
+	}
+	limited := db.Service{Type: db.ServiceTypeApplication, MaxConcurrent: 2, MaxWaiting: 8, MaxWaitSecs: 10}
+	got, err := requestLimitUpdates(limited, UpdateWorkloadInput{MaxConcurrent: num(4)})
+	if err != nil || got["max_concurrent"] != 4 || got["max_waiting"] != 8 || got["max_wait_secs"] != 10 {
+		t.Errorf("changing one alone: %v %v", got, err)
+	}
+	got, err = requestLimitUpdates(limited, UpdateWorkloadInput{MaxConcurrent: num(0)})
+	if err != nil || got["max_waiting"] != 0 || got["max_wait_secs"] != 0 {
+		t.Errorf("turning it off leaves some behind: %v %v", got, err)
+	}
+}

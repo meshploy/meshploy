@@ -101,6 +101,16 @@ func bumpEdgeVersions(tx *gorm.DB) {
 	bumpCounts(tx, countsFor(tx.Statement.Table))
 }
 
+// EdgeChanged moves a count by hand, for a change to a table whose every write
+// does not move it: a service's request limit, which the routes carry.
+func EdgeChanged(database *gorm.DB, name string) error {
+	return database.Transaction(func(tx *gorm.DB) error {
+		tx.Statement.RowsAffected = 1
+		bumpCounts(tx, []string{name})
+		return tx.Error
+	})
+}
+
 func bumpCounts(tx *gorm.DB, names []string) {
 	if tx.Error != nil || tx.Statement.RowsAffected == 0 || len(names) == 0 {
 		return

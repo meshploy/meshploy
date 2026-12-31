@@ -77,6 +77,20 @@ With one, the new version gets no requests until the path answers, and the old v
 
 Without a ready check, an app counts as ready as soon as its process runs.
 
+## Request limit {#request-limit}
+
+Heavy work, such as running a model on a photo, can use up an app's memory when too many requests arrive together. A **request limit** on the service's Configuration page sets how many it works on **at once**, how many more **may wait**, and for how long. Whoever comes after that gets a `503` answer with a `Retry-After` header, which says when to try again.
+
+The limit is for all replicas of the service together. It takes effect without a deploy. A connection that stays open, such as a WebSocket or a streamed answer, holds its place until it closes.
+
+It counts only requests that come through a route. Another service that calls this one by its name inside the cluster is not held back, so let it use an internal route, or limit it in the app.
+
+## What Meshploy keeps {#privacy}
+
+Meshploy does not log or store the body of a request or of an answer. When an app cannot be reached, the server's log records the time, the address without its query string, and the error.
+
+What your app **prints** is different. Its last output is kept, so that you can read the log of an app that has stopped. If your app prints what people send it, that is kept too, so leave personal data out of its log.
+
 ## When a service keeps stopping {#trouble}
 
 A service whose container keeps dying can still say "running", because it is restarted each time. Meshploy reads why from its pods and says so on the service's page, on its card, in the services list and on the workspace overview:
