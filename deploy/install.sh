@@ -418,6 +418,7 @@ read_env() {
 validated_k3s() {
   local list release="${K3S_VERSION:-${INSTALL_K3S_VERSION:-}}"
   [[ -n "$release" ]] && { echo "$release"; return; }
+  [[ -n "${INSTALL_K3S_CHANNEL:-}" ]] && warn "INSTALL_K3S_CHANNEL is not used: Meshploy installs a k3s it has validated. Set K3S_VERSION to choose another." >&2
   if command -v k3s &>/dev/null; then
     release="$(k3s --version 2>/dev/null | awk 'NR==1{print $3}' || true)"
     [[ "$release" == v*+k3s* ]] && { echo "$release"; return; }
