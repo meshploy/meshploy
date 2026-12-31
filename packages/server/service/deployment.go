@@ -52,6 +52,9 @@ type DeploymentService struct {
 	// models puts a service's models on the machine it runs on. Assigned in
 	// service.New.
 	models *ModelService
+	// placement says whether there is memory for it. Assigned after
+	// construction.
+	placement *PlacementService
 
 	db        *gorm.DB
 	cfg       *config.Config
@@ -2350,6 +2353,16 @@ func (s *DeploymentService) startWorkload(ctx context.Context, svc *db.Service, 
 		return err
 	}
 	wp.RuntimeClass = runtime
+	if s.placement != nil {
+		// Advice: what cannot be read here fails nothing.
+		notes, err := s.placement.MemoryNotes(ctx, svc, wp.NodeName)
+		if err != nil {
+			log.Printf("deploy: memory of %s: %v", svc.Name, err)
+		}
+		for _, n := range notes {
+			say("Note: " + n.Message)
+		}
+	}
 	if svc.RunOnce {
 		return appk8s.RunOnce(ctx, s.k8s, wp, svc.RunRetries)
 	}

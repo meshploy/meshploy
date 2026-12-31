@@ -431,6 +431,12 @@ export const services = {
     ),
 
   /** Sets one kind of build hint aside for the service, for everyone. */
+  /** What to know before deploying it: whether there is memory for it. */
+  deployCheck: (orgId: string, projectId: string, serviceId: string, token: string) =>
+    apiFetch<{ notes: { kind: "no_room" | "tight"; message: string }[] }>(
+      `/api/v1/orgs/${orgId}/projects/${projectId}/services/${serviceId}/deploy-check`, {}, token
+    ),
+
   dismissHint: (orgId: string, projectId: string, serviceId: string, kind: ApiHint["kind"], token: string) =>
     apiFetch<void>(
       `/api/v1/orgs/${orgId}/projects/${projectId}/services/${serviceId}/hints/${kind}/dismiss`,

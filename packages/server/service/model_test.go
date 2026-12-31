@@ -596,6 +596,34 @@ func TestCheckingAModelReadsItsFilesAgain(t *testing.T) {
 	require.Contains(t, secrets.Items[0].StringData["spec"], `"recheck":true`)
 }
 
+// A deploy says before it starts that there is no memory for it, and goes on.
+// A machine the app does not fit on is not chosen for having the files.
+func TestMemoryIsLookedAtBeforeADeploy(t *testing.T) {
+	w := newModelWorld(t)
+	m := w.model(t, w.prod)
+	_, err := w.svcs.Models.Download(t.Context(), w.prod.ID, m.ID, &w.a.ID)
+	require.NoError(t, err)
+	service.ReconcileModelsForTest(w.svcs)
+	app := w.app(t, w.prod, "face")
+	_, err = w.svcs.Models.Attach(t.Context(), app.ID, m.ID, "")
+	require.NoError(t, err)
+
+	require.NoError(t, w.gdb.Model(&app).Updates(map[string]any{"memory_request": "10Gi", "memory_limit": "12Gi"}).Error)
+	require.Contains(t, w.deploy(t, app).Log, "Downloading auraface to b", "a has the files but not the memory")
+
+	require.NoError(t, w.gdb.Model(&app).Update("node_id", w.a.ID).Error)
+	d := w.deploy(t, app)
+	require.Contains(t, d.Log, "Note: It asks for")
+	require.Equal(t, db.DeploymentSuccess, d.Status, "a note blocks nothing")
+
+	require.NoError(t, w.gdb.First(&app, "id = ?", app.ID).Error)
+	notes, err := w.svcs.Placement.MemoryNotes(t.Context(), &app, "")
+	require.NoError(t, err)
+	require.Len(t, notes, 1)
+	require.Equal(t, service.MemoryNoRoom, notes[0].Kind)
+	require.Contains(t, notes[0].Message, "a, where it has to run")
+}
+
 // A gated repository is read with a saved token its account may read it with.
 // The token goes to the download and is in nothing that comes back.
 func TestAGatedModelNeedsATokenThatOpensIt(t *testing.T) {

@@ -45,6 +45,15 @@ func (h *Handler) registerPlacement(api huma.API) {
 	}, h.NodeWhatIf)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "deploy-check",
+		Method:      "GET",
+		Path:        "/api/v1/orgs/{orgId}/projects/{projectId}/services/{serviceId}/deploy-check",
+		Summary:     "What to know before deploying a service: whether a machine it may run on has the memory it asks for, and may use",
+		Tags:        []string{"Services"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.DeployCheck)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "get-project-map",
 		Method:      "GET",
 		Path:        "/api/v1/orgs/{orgId}/projects/{projectId}/map",
@@ -52,6 +61,39 @@ func (h *Handler) registerPlacement(api huma.API) {
 		Tags:        []string{"Projects"},
 		Security:    []map[string][]string{{"bearer": {}}},
 	}, h.GetProjectMap)
+}
+
+type DeployCheckInput struct {
+	OrgID     string `path:"orgId"`
+	ProjectID string `path:"projectId"`
+	ServiceID string `path:"serviceId"`
+}
+
+type DeployCheckOutput struct {
+	Body struct {
+		Notes []service.MemoryNote `json:"notes"`
+	}
+}
+
+// DeployCheck says what to know before a service is deployed.
+func (h *Handler) DeployCheck(ctx context.Context, input *DeployCheckInput) (*DeployCheckOutput, error) {
+	_, _, serviceID, projectID, err := h.checkAccess(ctx, input.OrgID, input.ServiceID, db.ResourceService, db.ActionView, input.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	svc, err := h.svc.Workloads.Get(ctx, serviceID, *projectID)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	out := &DeployCheckOutput{}
+	out.Body.Notes, err = h.svc.Placement.MemoryNotes(ctx, svc, "")
+	if err != nil {
+		return nil, huma.Error502BadGateway("the cluster could not be read", err)
+	}
+	if out.Body.Notes == nil {
+		out.Body.Notes = []service.MemoryNote{}
+	}
+	return out, nil
 }
 
 type ProjectMapOutput struct {

@@ -91,6 +91,13 @@ Meshploy does not log or store the body of a request or of an answer. When an ap
 
 What your app **prints** is different. Its last output is kept, so that you can read the log of an app that has stopped. If your app prints what people send it, that is kept too, so leave personal data out of its log.
 
+## Memory before a deploy {#memory}
+
+The service's page warns you before a deploy when no machine has the memory the service asks for, or when it may use more than the machine has free now. The deploy's log says the same. It is a warning and stops nothing.
+
+- **Memory request** is what a machine sets aside for the service. A machine without that much left cannot take it.
+- **Memory limit** is the most it may use. Above it, it is stopped and restarted.
+
 ## When a service keeps stopping {#trouble}
 
 A service whose container keeps dying can still say "running", because it is restarted each time. Meshploy reads why from its pods and says so on the service's page, on its card, in the services list and on the workspace overview:

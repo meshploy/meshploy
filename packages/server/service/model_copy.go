@@ -374,7 +374,16 @@ func (s *ModelService) chooseNode(ctx context.Context, svc *db.Service, attached
 		}
 		return PlacementNode{}, errors.New("no online machine takes apps")
 	}
+	// Having the files is worth nothing where the app itself does not fit.
+	request := memoryBytes(svc.MemoryRequest)
+	short := func(n PlacementNode) bool { return n.AllocatableMemory-n.RequestedMemory < request }
 	slices.SortStableFunc(fits, func(a, b PlacementNode) int {
+		if short(a) != short(b) {
+			if short(a) {
+				return 1
+			}
+			return -1
+		}
 		if d := has[b.ID] - has[a.ID]; d != 0 {
 			return sign(d)
 		}

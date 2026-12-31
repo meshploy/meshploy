@@ -15,6 +15,8 @@ import { livePoll } from "@/lib/live-poll"
 import { OriginStrip } from "@/components/services/deployment-origin"
 import { TroubleBanner } from "@/components/services/trouble"
 import { HintsPanel } from "@/components/services/hints"
+import { MemoryNotes } from "@/components/services/memory-notes"
+import { useMemoryNotes } from "@/components/services/use-memory-notes"
 import { useDeployGuard } from "@/components/services/deploy-guard"
 
 export const Route = createFileRoute("/_app/projects/$id/services/$serviceId")({
@@ -121,6 +123,7 @@ function ServiceLayout() {
   })
   const trouble = health?.services[serviceId]
   const hints = health?.hints?.[serviceId] ?? []
+  const memoryNotes = useMemoryNotes(service, orgId, projectId)
 
   // The addresses a browser can open: the service's routes, internal ones
   // aside. Shares the overview's query.
@@ -190,10 +193,11 @@ function ServiceLayout() {
         badge={<><StatusPill status={service.status} /><NotLatestTag service={service} /></>}
         help={service.type === "database" ? { topic: "databases", label: "How databases work" } : { topic: "services", label: "How services and builds work" }}
         highlight={
-          (trouble || current || hints.length > 0) && (
+          (trouble || current || hints.length > 0 || memoryNotes.length > 0) && (
             <>
               {trouble && <TroubleBanner trouble={trouble} projectId={projectId} serviceId={serviceId} />}
               {orgId && <HintsPanel hints={hints} service={service} orgId={orgId} projectId={projectId} />}
+              <MemoryNotes notes={memoryNotes} />
               {current && <OriginStrip origin={current} image={current.image} repoUrl={buildConfig?.repo_url} />}
             </>
           )

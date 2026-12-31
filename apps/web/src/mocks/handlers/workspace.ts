@@ -2212,6 +2212,12 @@ function environmentHandlers() {
           }))
       )
     }),
+    // One demo machine is all there is, with 6 GiB left to give.
+    http.get(`${S}/deploy-check`, ({ params }) => {
+      const s = db.services.find((x) => x.id === params.serviceId)
+      const asks = memoryBytes(s?.memory_request ?? "") ?? 0
+      return json({ notes: asks > 6 * 1024 ** 3 ? [{ kind: "no_room", message: `It asks for ${asks / 1024 ** 3} GiB of memory, and no machine has that left to give. worker-1 has the most, 6.0 GiB. Lower its memory request, or make room there first.` }] : [] })
+    }),
     http.get(`${S}/database-password/uses`, () => json(demoPasswordUses)),
     http.post(`${S}/database-password`, async ({ params, request }) => {
       const b = await body(request)

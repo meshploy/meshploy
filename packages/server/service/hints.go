@@ -29,7 +29,7 @@ import (
 // Hint kinds.
 const (
 	HintStartCommand = "start_command" // the builder found nothing to run
-	HintMemory       = "memory"        // dependencies known to need more than the limit
+	HintMemory       = "memory"        // dependencies or models known to need more than the limit
 	HintPort         = "port"          // the app listens somewhere the service does not send traffic
 	HintSecurity     = "security"      // its image has a hole a newer version closes; stays until it is gone
 )
@@ -179,8 +179,9 @@ func entryFile(f StackFacts) string {
 // $PORT: --port 8080, -p 8080, --bind 0.0.0.0:8080, -b :8080.
 var hardPort = regexp.MustCompile(`(?:--port[= ]|-p |--bind[= ]|-b )(?:[0-9.]*:)?([0-9]{2,5})\b`)
 
-// hintsFor is the advice for one service, from its last build's facts.
-func hintsFor(svc db.Service, bc *db.BuildConfig, f StackFacts, from *uuid.UUID) []Hint {
+// hintsFor is the advice for one service, from its last build's facts and the
+// size of the model files it reads.
+func hintsFor(svc db.Service, bc *db.BuildConfig, f StackFacts, from *uuid.UUID, modelFiles int64) []Hint {
 	var out []Hint
 	builder := db.BuilderType("")
 	if bc != nil {
@@ -207,7 +208,12 @@ func hintsFor(svc db.Service, bc *db.BuildConfig, f StackFacts, from *uuid.UUID)
 		out = append(out, h)
 	}
 
-	if need, pkgs := memoryNeed(f.Heavy); need != "" {
+	need, pkgs := memoryNeed(f.Heavy)
+	if load := modelMemory(modelFiles); modelFiles > memoryBytes(svc.MemoryLimit) && memoryBytes(svc.MemoryLimit) > 0 && memoryBytes(load) > memoryBytes(need) {
+		out = append(out, Hint{Kind: HintMemory, Title: "Its models are larger than its memory limit",
+			Detail: fmt.Sprintf("Its model files are %s and its memory limit is %s. An app that loads them whole is stopped for using too much.", humanBytes(modelFiles), humanQuantity(svc.MemoryLimit)),
+			Fixes:  []HintFix{{Action: HintFixMemory, Label: "Set limit to " + humanQuantity(load), Value: load}}})
+	} else if need != "" {
 		limit, err := resource.ParseQuantity(svc.MemoryLimit)
 		want := resource.MustParse(need)
 		if svc.MemoryLimit == "" || (err == nil && limit.Cmp(want) < 0) {
@@ -298,6 +304,21 @@ func (s *WorkloadService) Hints(ctx context.Context, projectID uuid.UUID) (map[u
 		Find(&services).Error; err != nil {
 		return nil, err
 	}
+	var sizes []struct {
+		ServiceID uuid.UUID
+		Bytes     int64
+	}
+	if err := s.db.WithContext(ctx).Model(&db.ServiceModel{}).
+		Select("service_models.service_id, SUM(model_files.size_bytes) AS bytes").
+		Joins("JOIN services ON services.id = service_models.service_id").
+		Joins("JOIN model_files ON model_files.model_id = service_models.model_id").
+		Where("services.project_id = ?", projectID).Group("service_models.service_id").Scan(&sizes).Error; err != nil {
+		return nil, err
+	}
+	files := map[uuid.UUID]int64{}
+	for _, r := range sizes {
+		files[r.ServiceID] = r.Bytes
+	}
 	security, err := s.securityHints(ctx, projectID, services)
 	if err != nil {
 		return nil, err
@@ -318,7 +339,7 @@ func (s *WorkloadService) Hints(ctx context.Context, projectID uuid.UUID) (map[u
 			_ = json.Unmarshal([]byte(dep.StackFacts), &f)
 			from = &dep.ID
 		}
-		if hs := append(security[svc.ID], hintsFor(svc, bc, f, from)...); len(hs) > 0 {
+		if hs := append(security[svc.ID], hintsFor(svc, bc, f, from, files[svc.ID])...); len(hs) > 0 {
 			out[svc.ID] = hs
 		}
 	}

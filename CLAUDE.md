@@ -352,6 +352,7 @@ packages/server/
 │   ├── model_copy.go       # A model's copies on machines: download, check, tidy, the node a service runs on
 │   ├── model_hub.go        # Hugging Face: a repository's files at a commit
 │   ├── model_token.go      # Saved Hugging Face tokens, a project's or the organization's
+│   ├── memory_check.go     # Whether a machine has the memory a service's next deploy asks for
 │   ├── template.go         # One-click template deploy: resolve, stack, routes
 │   ├── entitlement.go      # Licence verification + entitlements
 │   ├── brand.go            # An org's brand; Meshploy's until an edition registers a source

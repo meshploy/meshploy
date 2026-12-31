@@ -25,6 +25,17 @@ test("a ready check is set, kept and turned off", async ({ page }) => {
   await expect(check).toBeHidden()
 })
 
+test("a service says when no machine has the memory it asks for", async ({ page }) => {
+  await loginAsDemo(page)
+  await goto(page, `/projects/${DEMO_PROJECT_ID}/services/${DEMO_SVC_API}/config`)
+  await expect(page.getByTestId("memory-notes")).toBeHidden()
+  await page.getByRole("button", { name: "Resource limits" }).click()
+  await page.getByRole("combobox", { name: "Memory request", exact: true }).click()
+  await page.getByRole("option", { name: "8 GiB", exact: true }).click()
+  await page.getByRole("region", { name: "Unsaved configuration changes" }).getByRole("button", { name: "Save" }).click()
+  await expect(page.getByTestId("memory-notes")).toContainText("It asks for 8 GiB of memory")
+})
+
 test("a request limit is set and turned off", async ({ page }) => {
   await loginAsDemo(page)
   await goto(page, `/projects/${DEMO_PROJECT_ID}/services/${DEMO_SVC_API}/config`)
