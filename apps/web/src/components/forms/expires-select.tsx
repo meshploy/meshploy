@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { defaultExpiry, DEFAULT_DAYS, day } from "@/components/forms/default-expiry"
 
 const PRESETS = [
   { value: "30", label: "30 days" },
@@ -10,13 +11,6 @@ const PRESETS = [
   { value: "custom", label: "Custom date…" },
 ]
 
-const day = 864e5
-
-/** How long a new key lasts unless told otherwise. */
-const DEFAULT_DAYS = 90
-
-/** The end a new key gets unless told otherwise. */
-export const defaultExpiry = () => new Date(Date.now() + DEFAULT_DAYS * day).toISOString()
 const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
 
 /**

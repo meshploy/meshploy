@@ -1,12 +1,13 @@
 import { CountStepper, CpuStepper, MemoryStepper } from "@/components/forms/steppers"
 import { editorTheme } from "@/lib/theme"
-import { ConfigSaveBar, useConfigDraft, useConfigSave } from "@/components/layout/config-save-bar"
+import { ConfigSaveBar } from "@/components/layout/config-save-bar"
+import { useConfigDraft, useConfigSave } from "@/components/layout/config-draft"
 import { GroupAttachments } from "@/components/variables/group-attachments"
 import { ResourceIntro } from "@/components/layout/resource-workbench"
 import { FormLayout } from "@/components/layout/form-layout"
 import { createFileRoute, Link, useParams, useRouterState } from "@tanstack/react-router"
 import { cn } from "@/lib/utils"
-import { createContext, useContext, useState, useEffect, useMemo } from "react"
+import { createContext, useCallback, useContext, useState, useEffect, useMemo } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, Check, ChevronDown, Copy, Eye, EyeOff, ExternalLink, HardDrive, Layers, Loader2, Plus, Server, Trash2, X, Zap } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -79,7 +80,7 @@ function EnvVarsSection({ projectId, serviceId }: { projectId: string; serviceId
   const orgId = useOrgStore((s) => s.currentOrg?.id)!
   const queryClient = useQueryClient()
   const draft = useConfigDraft("")
-  const { value: envVars, setValue: setEnvVars } = draft
+  const { value: envVars, setValue: setEnvVars, sync } = draft
 
   const { data, isLoading } = useQuery({
     queryKey: ["service-env-vars", orgId, projectId, serviceId],
@@ -88,8 +89,8 @@ function EnvVarsSection({ projectId, serviceId }: { projectId: string; serviceId
   })
 
   useEffect(() => {
-    if (data !== undefined) draft.sync(data.env_vars)
-  }, [data])
+    if (data !== undefined) sync(data.env_vars)
+  }, [data, sync])
 
   const mutation = useMutation({
     mutationFn: () => servicesApi.update(orgId, projectId, serviceId, { env_vars: envVars }, token),
@@ -811,7 +812,7 @@ function BuildEnvVarsSection({ projectId, serviceId }: { projectId: string; serv
   const orgId = useOrgStore((s) => s.currentOrg?.id)!
   const queryClient = useQueryClient()
   const draft = useConfigDraft("")
-  const { value: envVars, setValue: setEnvVars } = draft
+  const { value: envVars, setValue: setEnvVars, sync } = draft
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["build-env-vars", orgId, projectId, serviceId],
@@ -821,8 +822,8 @@ function BuildEnvVarsSection({ projectId, serviceId }: { projectId: string; serv
   })
 
   useEffect(() => {
-    if (data !== undefined) draft.sync(data.build_env_vars)
-  }, [data])
+    if (data !== undefined) sync(data.build_env_vars)
+  }, [data, sync])
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -1196,15 +1197,16 @@ function RollbackSection({ projectId, serviceId }: { projectId: string; serviceI
   })
 
   const draft = useConfigDraft({ enabled: true, retention: "3" })
+  const { sync } = draft
   const { enabled, retention } = draft.value
   const setEnabled = (enabled: boolean) => draft.setValue(v => ({ ...v, enabled }))
   const setRetention = (retention: string) => draft.setValue(v => ({ ...v, retention }))
 
   useEffect(() => {
     if (bc) {
-      draft.sync({ enabled: bc.rollback_enabled ?? false, retention: String(bc.image_retention || 3) })
+      sync({ enabled: bc.rollback_enabled ?? false, retention: String(bc.image_retention || 3) })
     }
-  }, [bc])
+  }, [bc, sync])
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -1290,13 +1292,13 @@ function PortsSection({ projectId, serviceId }: { projectId: string; serviceId: 
   })
 
   const draft = useConfigDraft<PortRow[]>([])
-  const { value: rows, setValue: setRows } = draft
+  const { value: rows, setValue: setRows, sync } = draft
 
   useEffect(() => {
     if (service) {
-      draft.sync((service.ports ?? []).map(mkPortRow))
+      sync((service.ports ?? []).map(mkPortRow))
     }
-  }, [service])
+  }, [service, sync])
 
   const patchRow = (key: number, patch: Partial<PortRow>) =>
     setRows((rs) => rs.map((r) => r.key === key ? { ...r, ...patch } : r))
@@ -1490,7 +1492,7 @@ function DatabaseNetworkSection({ projectId, serviceId, dbPort, serviceName }: {
   const draft = useConfigDraft<{ reach: DBReach; port: string; gatewayPort: string; allowFrom: string }>({
     reach: "cluster", port: "", gatewayPort: "", allowFrom: "",
   })
-  const { value, setValue } = draft
+  const { value, setValue, sync } = draft
 
   const { data: dc, isLoading } = useQuery({
     queryKey,
@@ -1523,21 +1525,21 @@ function DatabaseNetworkSection({ projectId, serviceId, dbPort, serviceName }: {
 
   // The database's own port is what a client expects to type, so it is offered
   // first; otherwise the first free port above 10000.
-  const freePort = () => {
+  const freePort = useCallback(() => {
     if (dbPort && !inUse.has(dbPort)) return dbPort
     for (let p = 10000; p < 65536; p++) if (!inUse.has(p)) return p
     return dbPort
-  }
+  }, [dbPort, inUse])
 
   useEffect(() => {
     if (!dc || !usage) return
-    draft.sync({
+    sync({
       reach: route ? "internet" : dc.mesh_exposed ? "mesh" : "cluster",
       port: dc.node_port ? String(dc.node_port) : "",
       gatewayPort: String(route?.gateway_port ?? freePort() ?? ""),
       allowFrom: (route?.allowed_cidrs ?? []).join(", "),
     })
-  }, [dc, route, usage])
+  }, [dc, route, usage, freePort, sync])
 
   const gatewayPortNum = Number(value.gatewayPort)
   const gatewayPortError = (() => {

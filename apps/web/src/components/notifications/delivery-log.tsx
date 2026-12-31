@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { Check, ChevronRight, Loader2, RotateCw, Send } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { useMe } from "@/components/auth/use-me"
-import { useNotificationEvents } from "@/components/notifications/event-picker"
+import { useNotificationEvents } from "@/components/notifications/notification-events"
 import {
   notifications as notificationsApi,
   emailConfig as emailConfigApi,
@@ -91,7 +91,11 @@ export function DeliveryLogDialog({ channel, open, onOpenChange, focus }: {
   const [expanded, setExpanded] = useState<string | undefined>(focus)
   const { data: catalogue = [] } = useNotificationEvents()
 
-  useEffect(() => { if (open) setExpanded(focus) }, [open, focus])
+  const [last, setLast] = useState({ open, focus })
+  if (open !== last.open || focus !== last.focus) {
+    setLast({ open, focus })
+    if (open) setExpanded(focus)
+  }
 
   const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ["notification-deliveries", channel.id, status],
@@ -208,7 +212,7 @@ export function TestEmailProviderButton() {
   const [to, setTo] = useState("")
   const { data: me } = useMe()
 
-  useEffect(() => { if (open && !to && me?.email) setTo(me.email) }, [open, me?.email, to])
+  if (open && !to && me?.email) setTo(me.email)
 
   const test = useMutation({ mutationFn: () => emailConfigApi.test(orgId, to.trim(), token) })
 

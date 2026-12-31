@@ -39,7 +39,7 @@ function RunnersPage() {
       qc.invalidateQueries({ queryKey: ["runner-apps", orgId] })
       navigate({ to: "/runners", replace: true })
     }
-  }, [search.github_setup, search.github])
+  }, [search.github_setup, search.github, orgId, qc, navigate])
 
   const apps = useQuery({ queryKey: ["runner-apps", orgId], queryFn: () => runners.apps(orgId!, token), enabled: !!orgId })
   const pools = useQuery({ queryKey: ["runner-pools", orgId], queryFn: () => runners.pools(orgId!, token), enabled: !!orgId, refetchInterval: 10_000 })

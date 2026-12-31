@@ -1,6 +1,7 @@
 import { CpuStepper, MemoryStepper } from "@/components/forms/steppers"
 import { editorTheme } from "@/lib/theme"
-import { ConfigSaveBar, useConfigDraft, useConfigSave } from "@/components/layout/config-save-bar"
+import { ConfigSaveBar } from "@/components/layout/config-save-bar"
+import { useConfigDraft, useConfigSave } from "@/components/layout/config-draft"
 import { GroupAttachments } from "@/components/variables/group-attachments"
 import { FormLayout } from "@/components/layout/form-layout"
 import { ResourceIntro } from "@/components/layout/resource-workbench"
@@ -63,7 +64,7 @@ function ConfigForm({ job, orgId, projectId, token }: { job: ApiJob; orgId: stri
     historyLimit: String(job.history_limit ?? 5),
     envVars: job.env_vars,
   })
-  const { value: form } = draft
+  const { value: form, sync } = draft
   // The most a job's pod can be given: the largest node that could run it.
   const { data: rawNodes = [] } = useQuery<ApiNode[]>({
     queryKey: ["nodes", orgId],
@@ -74,7 +75,7 @@ function ConfigForm({ job, orgId, projectId, token }: { job: ApiJob; orgId: stri
   const patch = (p: Partial<typeof form>) => draft.setValue((v) => ({ ...v, ...p }))
 
   useEffect(() => {
-    draft.sync({
+    sync({
       image: job.image,
       command: job.command,
       cpuRequest: job.cpu_request,
@@ -87,7 +88,7 @@ function ConfigForm({ job, orgId, projectId, token }: { job: ApiJob; orgId: stri
       historyLimit: String(job.history_limit ?? 5),
       envVars: job.env_vars,
     })
-  }, [job])
+  }, [job, sync])
 
   const updateMut = useMutation({
     mutationFn: () => {

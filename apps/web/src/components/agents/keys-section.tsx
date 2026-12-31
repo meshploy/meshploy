@@ -1,7 +1,8 @@
-import { AgentAccessTable, useFreshProjects } from "@/components/agents/agent-access"
+import { AgentAccessTable } from "@/components/agents/agent-access"
+import { useFreshProjects } from "@/components/agents/use-fresh-projects"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Link } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Bot, ChevronRight, Key, Loader2, Plus, Shield, User } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -15,7 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { defaultExpiry, ExpiresSelect } from "@/components/forms/expires-select"
+import { ExpiresSelect } from "@/components/forms/expires-select"
+import { defaultExpiry } from "@/components/forms/default-expiry"
 import {
   agents as agentsApi,
   isTokenActive,
@@ -23,7 +25,7 @@ import {
   type AgentRole,
 } from "@/lib/api"
 import { TokenRevealDialog } from "@/components/agents/token-reveal-dialog"
-import { mcpAddress } from "@/components/auth/connected-sessions"
+import { mcpAddress } from "@/components/auth/mcp-address"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { formatRelativeTime } from "@/lib/utils"
@@ -138,11 +140,14 @@ function CreateAgentDialog({ open, onOpenChange, orgId, token, onCreated }: {
   const [expiresAt, setExpiresAt] = useState<string | undefined | null>(defaultExpiry)
   const projects = useFreshProjects(orgId, token)
 
-  useEffect(() => {
+  // Each opening starts from an empty form.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) {
       setName(""); setRole("member"); setTokenName(""); setExpiresAt(defaultExpiry())
     }
-  }, [open])
+  }
 
   const { mutate, isPending, error } = useMutation({
     mutationFn: () => agentsApi.create(orgId, {

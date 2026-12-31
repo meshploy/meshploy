@@ -26,8 +26,10 @@ import { Switch } from "@/components/ui/switch"
 import { nodes as nodesApi, cluster as clusterApi, toNode, ApiError } from "@/lib/api"
 import type { MeshHealth, MeshRelay, OrphanWorkload } from "@/lib/api/cluster"
 import type { MeshRole } from "@/types"
-import { AllowPhone, usePhoneAllowance } from "@/components/nodes/allow-phone"
-import { NODE_ROLES, RolePicker } from "@/components/nodes/role-picker"
+import { AllowPhone } from "@/components/nodes/allow-phone"
+import { usePhoneAllowance } from "@/components/nodes/use-phone-allowance"
+import { RolePicker } from "@/components/nodes/role-picker"
+import { NODE_ROLES } from "@/components/nodes/node-roles"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { formatRelativeTime } from "@/lib/utils"
 import { MeshGraph } from "@/routes/_app/index"
@@ -82,7 +84,7 @@ function ClusterPage() {
 
   useEffect(() => {
     if (role === "member") navigate({ to: "/" })
-  }, [role])
+  }, [role, navigate])
 
   const { data: rawNodes = [] } = useQuery({
     queryKey: ["nodes", orgId],

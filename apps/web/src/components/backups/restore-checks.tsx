@@ -1,29 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CheckCircle2, Loader2, ShieldCheck, XCircle } from "lucide-react"
-import {
-  ApiError,
-  backups as backupsApi,
-  type ApiBackupConfig,
-  type ApiDatabaseConfig,
-  type RestoreCheck,
-  type RestoreCheckEvery,
-} from "@/lib/api"
+import { ApiError, backups as backupsApi, type ApiBackupConfig, type RestoreCheck, type RestoreCheckEvery } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn, formatBytes, formatRelativeTime } from "@/lib/utils"
-
-type Engine = ApiDatabaseConfig["engine"]
-
-/** What a restored copy holds, in its engine's words. */
-export function heldText(c: RestoreCheck, engine?: Engine) {
-  if (c.rows == null) return null
-  const n = (v: number) => v.toLocaleString("en")
-  if (c.tables == null) return `${n(c.rows)} ${c.rows === 1 ? "key" : "keys"}`
-  const [table, row] = engine === "mongodb" ? ["collection", "document"] : ["table", "row"]
-  // SQL engines estimate their rows; a collection's documents are counted.
-  const about = engine === "mongodb" ? "" : "about "
-  return `${n(c.tables)} ${c.tables === 1 ? table : table + "s"}, ${about}${n(c.rows)} ${c.rows === 1 ? row : row + "s"}`
-}
+import { heldText, type Engine } from "@/components/backups/held-text"
 
 function seconds(s: number) {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`

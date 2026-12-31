@@ -5,7 +5,7 @@ import { activity as activityApi, type ApiActivityEntry } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { formatRelativeTime } from "@/lib/utils"
-import { originTitle } from "@/components/services/deployment-origin"
+import { originTitle } from "@/components/services/origin-title"
 
 /**
  * What has happened in this workspace lately.

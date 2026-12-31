@@ -19,7 +19,8 @@ import {
 import { inputCls } from "@/components/services/form-primitives"
 import { BackupCard } from "@/components/backups/backup-card"
 import { RestoreAccordion } from "@/components/backups/restore-accordion"
-import { RestoreChecks, heldText } from "@/components/backups/restore-checks"
+import { RestoreChecks } from "@/components/backups/restore-checks"
+import { heldText } from "@/components/backups/held-text"
 import { cn, formatRelativeTime } from "@/lib/utils"
 
 export const Route = createFileRoute("/_app/projects/$id/services/$serviceId/backups")({

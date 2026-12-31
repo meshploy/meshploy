@@ -5,6 +5,7 @@ import { CheckCircle2, Loader2, TerminalSquare, XCircle } from "lucide-react"
 import { ApiError, cliLogins } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { Button } from "@/components/ui/button"
+import { cliLoginHref } from "@/components/auth/cli-login-href"
 
 const card = "rounded-xl border border-border/60 bg-card p-6 space-y-5"
 const inputCls =
@@ -18,11 +19,6 @@ const inputCls =
  */
 export function CliLoginApproval({ code, path, signIn }: { code?: string; path: string; signIn: string }) {
   return code ? <Approve code={code} path={path} signIn={signIn} /> : <EnterCode path={path} />
-}
-
-/** This page's address with a code, for a sign-in to return to. */
-export function cliLoginHref(path: string, code?: string) {
-  return code ? `${path}?code=${encodeURIComponent(code)}` : path
 }
 
 /** Reached without a code: the person types the one their terminal shows. */

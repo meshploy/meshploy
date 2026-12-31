@@ -76,6 +76,7 @@ function DeploymentLogsPage() {
   // once the deployment has loaded, a window is resized. While following, keep
   // the bottom pinned, or the last lines slide out of view with nothing new
   // arriving to bring them back.
+  const hasLines = logLines.length > 0
   useEffect(() => {
     const el = logRef.current
     if (!el) return
@@ -88,7 +89,7 @@ function DeploymentLogsPage() {
     observer.observe(el)
     if (el.firstElementChild) observer.observe(el.firstElementChild)
     return () => observer.disconnect()
-  }, [logLines.length > 0])
+  }, [hasLines])
 
   // Colour codes stripped, and each line tagged by level for display.
   const lines = useMemo(

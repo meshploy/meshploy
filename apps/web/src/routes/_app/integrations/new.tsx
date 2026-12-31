@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router"
-import React, { useEffect, useState } from "react"
+import React, { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Bell, Box, ChevronLeft, GitBranch, Globe, HardDrive, Mail,
@@ -7,7 +7,8 @@ import {
 } from "lucide-react"
 import { SiGithub, SiGitlab, SiGitea, SiBitbucket } from "@icons-pack/react-simple-icons"
 import { z } from "zod"
-import { EventPicker, defaultEvents, useNotificationEvents } from "@/components/notifications/event-picker"
+import { EventPicker } from "@/components/notifications/event-picker"
+import { defaultEvents, useNotificationEvents } from "@/components/notifications/notification-events"
 import { Button } from "@/components/ui/button"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -988,7 +989,7 @@ function NotificationsForm({ onSuccess }: { onSuccess: () => void }) {
   const [url,     setUrl]     = useState("")
   const [secret,  setSecret]  = useState("")
   const [address, setAddress] = useState("")
-  const [events,  setEvents]  = useState<string[]>([])
+  const [picked,  setPicked]  = useState<string[] | null>(null)
   const [error,   setError]   = useState<string | null>(null)
 
   // A new channel starts on the failures preset, once the catalogue says what
@@ -1003,10 +1004,7 @@ function NotificationsForm({ onSuccess }: { onSuccess: () => void }) {
   const hasEmailProvider = !!emailProvider?.host
 
   const { data: catalogue } = useNotificationEvents()
-  const [touched, setTouched] = useState(false)
-  useEffect(() => {
-    if (!touched && catalogue?.length) setEvents(defaultEvents(catalogue))
-  }, [catalogue, touched])
+  const events = picked ?? defaultEvents(catalogue ?? [])
 
   const config: Record<string, string> =
     type === "email" ? { address }
@@ -1109,7 +1107,7 @@ function NotificationsForm({ onSuccess }: { onSuccess: () => void }) {
 
         {/* Events */}
         <Field label="Notify on">
-          <EventPicker events={events} onChange={(next) => { setTouched(true); setEvents(next) }} />
+          <EventPicker events={events} onChange={setPicked} />
         </Field>
         </>
         )}
@@ -1153,15 +1151,16 @@ function EmailProviderForm({ onSuccess }: { onSuccess: () => void }) {
   })
 
   const prefilled = existing != null
-  useEffect(() => {
-    if (!existing) return
+  const [filled, setFilled] = useState<typeof existing>()
+  if (existing && existing !== filled) {
+    setFilled(existing)
     setHost(existing.host)
     setPort(String(existing.port))
     setUsername(existing.username)
     setFromAddress(existing.from_address)
     setFromName(existing.from_name)
     setUseTLS(existing.use_tls)
-  }, [existing])
+  }
 
   const mutation = useMutation({
     mutationFn: (body: SaveEmailConfigBody) => emailConfigApi.save(orgId, body, token),

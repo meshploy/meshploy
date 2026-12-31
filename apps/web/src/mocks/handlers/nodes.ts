@@ -7,7 +7,6 @@ let dbReach: boolean | undefined
 // Whether the demo's mesh "enforces" its policy: nothing is enforced in a demo.
 let meshEnforced = false
 // Network rules added on the demo's Access page.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let networkRules: any[] = []
 
 const nodes = [demoNodeGateway, demoNodeWorker, demoLaptop, demoPhone]

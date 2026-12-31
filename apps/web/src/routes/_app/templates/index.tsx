@@ -27,7 +27,7 @@ function TemplatesPage() {
     queryKey: ["templates"],
     queryFn: () => templatesApi.list(token),
   })
-  const list = data ?? []
+  const list = useMemo(() => data ?? [], [data])
 
   const qc = useQueryClient()
   const refreshCatalog = useMutation({

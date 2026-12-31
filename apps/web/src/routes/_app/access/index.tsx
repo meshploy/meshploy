@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -287,18 +287,21 @@ function AddRule({ orgId, token, open, editing, onOpenChange, onAdded }: {
   const [ports, setPorts] = useState("")
   const [note, setNote] = useState("")
   const [reach, setReach] = useState<boolean | null>(null)
-  useEffect(() => {
-    if (!open) return
-    setProject(""); setItem(""); setReach(null)
-    if (editing) {
-      // A network rule, as it stands: its machine, source, ports and note.
-      setDest("machine")
-      setFrom(editing.from.kind === "all" ? "all" : `${editing.from.kind}:${editing.from.id}`)
-      setMachine(editing.to.id ?? ""); setPorts(editing.ports.join(", ")); setNote(editing.note ?? "")
-    } else {
-      setDest("resource"); setFrom(""); setMachine(""); setPorts(""); setNote("")
+  const [last, setLast] = useState<{ open: boolean; editing: AccessRule | null }>({ open: false, editing: null })
+  if (open !== last.open || editing !== last.editing) {
+    setLast({ open, editing })
+    if (open) {
+      setProject(""); setItem(""); setReach(null)
+      if (editing) {
+        // A network rule, as it stands: its machine, source, ports and note.
+        setDest("machine")
+        setFrom(editing.from.kind === "all" ? "all" : `${editing.from.kind}:${editing.from.id}`)
+        setMachine(editing.to.id ?? ""); setPorts(editing.ports.join(", ")); setNote(editing.note ?? "")
+      } else {
+        setDest("resource"); setFrom(""); setMachine(""); setPorts(""); setNote("")
+      }
     }
-  }, [open, editing])
+  }
 
   const members = useQuery({ queryKey: ["members", orgId], queryFn: () => orgsApi.listMembers(orgId, token), enabled: open })
   const machines = useQuery({ queryKey: ["nodes", orgId], queryFn: () => nodesApi.list(orgId, token), enabled: open })
@@ -450,9 +453,11 @@ function GrantEditor({ orgId, token, rule, onClose, onChanged }: {
 }) {
   const [actions, setActions] = useState<Set<string>>(new Set())
   const [reach, setReach] = useState<boolean | undefined>(undefined)
-  useEffect(() => {
+  const [shown, setShown] = useState<AccessRule | null>(null)
+  if (rule !== shown) {
+    setShown(rule)
     if (rule) { setActions(new Set(rule.actions ?? [])); setReach(rule.reach) }
-  }, [rule])
+  }
   const toggle = useMutation({
     mutationFn: async (action: ResourceAction) => {
       const body = { resource_type: rule!.to.kind as never, resource_id: rule!.to.id!, action }

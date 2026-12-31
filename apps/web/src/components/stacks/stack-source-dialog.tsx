@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { Loader2 } from "lucide-react"
@@ -32,14 +32,19 @@ export function StackSourceDialog({ open, onOpenChange, stack, orgId, projectId,
   const [path, setPath] = useState(stack.git_path)
   const [mode, setMode] = useState<StackGitMode>(stack.git_mode || "file")
 
-  useEffect(() => {
-    if (!open) return
-    setIntegration(stack.git_integration_id ?? NONE)
-    setRepo(stack.git_repo)
-    setBranch(stack.git_branch)
-    setPath(stack.git_path)
-    setMode(stack.git_mode || "file")
-  }, [open, stack])
+  // Each opening, and a change to the stack while open, starts from its source.
+  const source = open ? stack : null
+  const [shown, setShown] = useState(source)
+  if (source !== shown) {
+    setShown(source)
+    if (source) {
+      setIntegration(source.git_integration_id ?? NONE)
+      setRepo(source.git_repo)
+      setBranch(source.git_branch)
+      setPath(source.git_path)
+      setMode(source.git_mode || "file")
+    }
+  }
 
   const { data: integrations = [], isLoading } = useQuery({
     queryKey: ["git-integrations", orgId],

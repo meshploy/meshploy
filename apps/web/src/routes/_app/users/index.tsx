@@ -44,7 +44,7 @@ function UsersPage() {
 
   useEffect(() => {
     if (role === "member") navigate({ to: "/" })
-  }, [role])
+  }, [role, navigate])
 
   const [search, setSearch] = useState("")
   const [roleFilter, setRoleFilter] = useState("all")
@@ -163,11 +163,15 @@ function InviteDialog({ open, onOpenChange, emails, orgId, token }: {
     },
   })
 
-  useEffect(() => {
+  // Each opening starts from an empty form.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) {
-      setEmail(""); setRole("member"); setLink(null); setSentTo(null); setCopied(false); reset()
+      setEmail(""); setRole("member"); setLink(null); setSentTo(null); setCopied(false)
     }
-  }, [open, reset])
+  }
+  useEffect(() => { if (open) reset() }, [open, reset])
 
   function copyLink() {
     if (!link) return

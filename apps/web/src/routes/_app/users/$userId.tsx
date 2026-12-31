@@ -34,7 +34,7 @@ function UserDetailPage() {
 
   useEffect(() => {
     if (role === "member") navigate({ to: "/" })
-  }, [role])
+  }, [role, navigate])
 
   const { data: members = [] } = useQuery({
     queryKey: ["org-members", orgId],

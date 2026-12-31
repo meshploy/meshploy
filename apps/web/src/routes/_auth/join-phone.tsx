@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useAuthStore } from "@/store/auth-store"
-import { JoinPhoneConfirm, JoinPhoneGuide, joinPhoneSignIn } from "@/components/auth/join-phone"
+import { JoinPhoneConfirm, JoinPhoneGuide } from "@/components/auth/join-phone"
+import { joinPhoneSignIn } from "@/components/auth/join-phone-sign-in"
 
 // The link an admin sends opens the steps, for anyone. Tailscale's app then
 // opens the same page with a key, which needs the person signed in.

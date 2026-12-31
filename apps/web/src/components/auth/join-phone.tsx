@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { useMe } from "./use-me"
 import { useSignOut } from "./use-sign-out"
+import { joinPhoneSignIn } from "@/components/auth/join-phone-sign-in"
 
 // Made for a phone first: no box around the page, text at reading size and
 // controls a thumb can hit. From sm up it is the sign-in pages' card.
@@ -25,11 +26,6 @@ function Title({ icon, title, text }: { icon: React.ReactNode; title: string; te
       <p className={`${body} text-muted-foreground`}>{text}</p>
     </div>
   )
-}
-
-/** The sign-in page, returning to the confirmation with the same key. */
-export function joinPhoneSignIn(key: string) {
-  return `/login?next=${encodeURIComponent(`/join-phone?key=${encodeURIComponent(key)}`)}`
 }
 
 type Phone = "android" | "iphone"

@@ -79,7 +79,8 @@ import type { TCPZone } from "@/lib/api/routes"
 import { TermInfo } from "@/help/term"
 import { SourceFields, type SourceState } from "@/components/services/source-fields"
 import type { PackedFolder } from "@/lib/pack-folder"
-import { StackDetection, useStackDetection, type DetectionApplied } from "@/components/services/stack-detection"
+import { StackDetection, type DetectionApplied } from "@/components/services/stack-detection"
+import { useStackDetection } from "@/components/services/use-stack-detection"
 
 // ─── Route ───────────────────────────────────────────────────────────────────
 
@@ -607,10 +608,15 @@ function ServiceForm({
   // Everything one service needs from the form except its own name.
   const canCreateEach = form.gitRepo.length > 0 && form.gitBranch.length > 0 && form.registryIntegrationId.length > 0 &&
     (form.gitVisibility === "public" || form.gitIntegrationId.length > 0)
-  const [applied, setApplied] = useState<DetectionApplied>({})
+  const [{ applied, suggested }, setLook] = useState<{ applied: DetectionApplied; suggested: Partial<FormState> | null }>({ applied: {}, suggested: null })
   const d = form.source === "git" ? detection.data : undefined
-  useEffect(() => {
-    if (form.source !== "git") return
+  // Runs when a look finishes, not on every keystroke in the form.
+  const [seen, setSeen] = useState<{ d: typeof d; source: FormState["source"] } | null>(null)
+  if (!seen || seen.d !== d || seen.source !== form.source) {
+    setSeen({ d, source: form.source })
+    if (form.source === "git") setLook(look())
+  }
+  function look() {
     const next: Partial<FormState> = {}
     const got: DetectionApplied = {}
     const free = <K extends "builder" | "startCommand" | "memoryLimit" | "buildCommand">(k: K, prev: FormState[K] | undefined) =>
@@ -657,11 +663,13 @@ function ServiceForm({
       got.folder = applied.folder
     }
     const changed = (Object.keys(next) as (keyof FormState)[]).some((k) => JSON.stringify(next[k]) !== JSON.stringify(form[k]))
-    if (changed) patch(next)
-    setApplied(got)
-    // Runs when a look finishes, not on every keystroke in the form.
+    return { applied: got, suggested: changed ? next : null }
+  }
+  useEffect(() => {
+    if (suggested) patch(suggested)
+    // Once per look: patch is a new function on every render of the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [d, form.source])
+  }, [suggested])
 
   function attachVolume() {
     if (!pendingVolumeId || !pendingMountPath.trim()) return
@@ -1380,11 +1388,9 @@ function RouteForm({ projectId, serviceId }: { projectId: string; serviceId?: st
   // first. Also when a restored draft names one that is no longer usable: a
   // domain may have started retiring since the draft was saved, and the form
   // would otherwise hold a choice it no longer offers, and fail on submit.
-  useEffect(() => {
-    if (verifiedDomains.length > 0 && !verifiedDomains.some((d) => d.id === rf.domainId)) {
-      patchRf({ domainId: verifiedDomains[0].id })
-    }
-  }, [verifiedDomains.map((d) => d.id).join()]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (verifiedDomains.length > 0 && !verifiedDomains.some((d) => d.id === rf.domainId)) {
+    patchRf({ domainId: verifiedDomains[0].id })
+  }
 
   const selectedDomain = verifiedDomains.find((d) => d.id === rf.domainId)
 
@@ -1770,10 +1776,11 @@ function TCPRouteFields({ projectId }: { projectId: string }) {
 
   // Default the gateway port to the service's own, which is what a client
   // expects to type, unless something already answers there.
-  useEffect(() => {
-    if (!servicePort || gatewayPort) return
-    if (!taken.some((r) => r.gateway_port === servicePort)) setGatewayPort(String(servicePort))
-  }, [servicePort]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [offeredPort, setOfferedPort] = useState<number>()
+  if (servicePort !== offeredPort) {
+    setOfferedPort(servicePort)
+    if (servicePort && !gatewayPort && !taken.some((r) => r.gateway_port === servicePort)) setGatewayPort(String(servicePort))
+  }
 
   const onlineNodes = rawNodes.filter((n) => n.status === "online")
   const port = parseInt(gatewayPort, 10)
@@ -2547,9 +2554,11 @@ function StackForm({ projectId, initialTemplateId }: { projectId: string; initia
   })
 
   // Prefill the editor with the template's compose when a template is selected.
-  useEffect(() => {
-    if (templateDetail) setSpec(templateDetail.compose)
-  }, [templateDetail])
+  const [prefilled, setPrefilled] = useState<typeof templateDetail>()
+  if (templateDetail && templateDetail !== prefilled) {
+    setPrefilled(templateDetail)
+    setSpec(templateDetail.compose)
+  }
 
   const promptVars = templateDetail?.manifest.variables?.filter((v) => v.prompt) ?? []
   const generatedVars = templateDetail?.manifest.variables?.filter((v) => v.generate) ?? []

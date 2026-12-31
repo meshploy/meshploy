@@ -35,7 +35,8 @@ import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore, useIsAdmin } from "@/store/org-store"
 import { useTabStore } from "@/store/tab-store"
 import { useMetricsStore, type RawSample } from "@/store/metrics-store"
-import { MetricsHistory, formatBytes, type HistorySeries, type LiveTail } from "@/components/metrics/metrics-history"
+import { MetricsHistory, type HistorySeries, type LiveTail } from "@/components/metrics/metrics-history"
+import { formatBytes } from "@/components/metrics/format-bytes"
 import { metrics as metricsApi, type ApiNodeMetricSample } from "@/lib/api"
 
 const NODE_HISTORY: HistorySeries<ApiNodeMetricSample>[] = [
@@ -44,7 +45,8 @@ const NODE_HISTORY: HistorySeries<ApiNodeMetricSample>[] = [
   { label: "Disk", icon: <HardDrive className="h-4 w-4" />, color: "oklch(0.72 0.18 70)", value: (p) => (p.disk_total ? (100 * p.disk_used) / p.disk_total : null), format: (v) => `${v.toFixed(0)}%`, domain: [0, 100] },
   { label: "Network", icon: <Network className="h-4 w-4" />, color: "oklch(0.65 0.18 200)", value: (p) => p.net_rx_bps + p.net_tx_bps, format: (v) => `${formatBytes(v)}/s` },
 ]
-import { CLUSTER_ROLES, RolePicker } from "@/components/nodes/role-picker"
+import { RolePicker } from "@/components/nodes/role-picker"
+import { CLUSTER_ROLES } from "@/components/nodes/node-roles"
 import { RoleChangeDialog } from "@/components/nodes/role-change-dialog"
 import { formatRelativeTime } from "@/lib/utils"
 import { useState, useEffect, useRef, useMemo } from "react"
@@ -670,13 +672,14 @@ function ServerBuildToggle({ node, orgId, token }: { node: ReturnType<typeof toN
   })
 
   // Arriving from the overview's row opens the change once, then forgets it.
-  const asked = useRef(false)
-  useEffect(() => {
-    if (build !== "off" || asked.current || !nodesLoaded) return
-    asked.current = true
+  const [asked, setAsked] = useState(false)
+  if (build === "off" && !asked && nodesLoaded) {
+    setAsked(true)
     if (isBuilder) setProposed("workload")
-    navigate({ to: ".", search: {}, replace: true })
-  }, [build, nodesLoaded, isBuilder, navigate])
+  }
+  useEffect(() => {
+    if (asked) navigate({ to: ".", search: {}, replace: true })
+  }, [asked, navigate])
 
   const { mutate: toggle, isPending } = useMutation({
     mutationFn: (enable: boolean) =>

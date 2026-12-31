@@ -1,4 +1,5 @@
-import { ResourceSearch, useResourceSearch } from "@/components/layout/resource-search"
+import { ResourceSearch } from "@/components/layout/resource-search"
+import { useResourceSearch } from "@/components/layout/use-resource-search"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Loader2, Layers, Plus, Trash2, AlertCircle } from "lucide-react"
