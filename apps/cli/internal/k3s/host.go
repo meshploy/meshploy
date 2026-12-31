@@ -170,8 +170,7 @@ func (h *Host) Blockers(r Release, meshploy, outside string) []string {
 	if _, err := os.Stat(filepath.Join(serverData, "db", "state.db")); err != nil {
 		why = append(why, "The cluster does not keep its data in k3s's own database (SQLite), which Meshploy could not restore.")
 	}
-	// The database twice: kept beside, and put back whole before the other goes.
-	if free, need := freeBytes(serverData), 2*dirSize(filepath.Join(serverData, "db"))+spareDisk; free < need {
+	if free, need := freeBytes(serverData), diskNeeded(); free < need {
 		why = append(why, fmt.Sprintf("Not enough disk: %d MB free, %d MB needed.", free>>20, need>>20))
 	}
 	nodes, err := h.Nodes()
@@ -216,6 +215,10 @@ func OlderMeshploy(have, need string) bool {
 	fmt.Sscanf(need, "%d.%d.%d", &b.major, &b.minor, &b.patch)
 	return cmp.Or(cmp.Compare(a.major, b.major), cmp.Compare(a.minor, b.minor), cmp.Compare(a.patch, b.patch)) < 0
 }
+
+// diskNeeded is room for the database twice: kept beside, and put back whole
+// before the other goes.
+func diskNeeded() int64 { return 2*dirSize(filepath.Join(serverData, "db")) + spareDisk }
 
 func freeBytes(path string) int64 {
 	var fs syscall.Statfs_t
@@ -434,5 +437,5 @@ func (h *Host) onNode(node, script string, env ...string) (string, error) {
 			return out, nil
 		}
 	}
-	return "", errors.New("it did not run the command within 5 minutes")
+	return "", fmt.Errorf("it did not run the command within %s", nodeCommandWait)
 }

@@ -68,7 +68,7 @@ var hostRunRequest = func(req hostagent.Request) (file string, body []byte, perm
 	case hostagent.RequestClusterSettings:
 		settings, ok := hostagent.ParseK3sSettings(req.Args)
 		if !ok {
-			return "", nil, 0, errors.New("the hour must be from 0 to 23")
+			return "", nil, 0, errors.New("patches at night are true or false, and their hour from 0 to 23")
 		}
 		body, err := json.Marshal(settings)
 		return hostagent.K3sSettingsFile, body, 0o644, err
@@ -237,11 +237,11 @@ func takeMigrationCredential() ([]byte, error) {
 // routes, all inert, so it can be run, interrupted and run again while Dokploy
 // keeps serving.
 func runMigratePrepare() ([]byte, error) {
-	letK3s, err := keepK3sOut()
+	releaseK3s, err := keepK3sOut()
 	if err != nil {
 		return nil, err
 	}
-	defer letK3s()
+	defer releaseK3s()
 	plan, choices, err := setup.ReadConfirmedPlan()
 	if err != nil {
 		return nil, err

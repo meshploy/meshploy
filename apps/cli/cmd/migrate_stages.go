@@ -31,23 +31,23 @@ type migrationRuntime struct {
 	api     dokploy.ClientAPI
 	journal *journal.Journal
 	// caddyData is where Meshploy's Caddy keeps its storage on the host.
-	caddyData string
-	letK3s    func()
+	caddyData  string
+	releaseK3s func()
 }
 
 func (rt *migrationRuntime) close() {
 	rt.journal.Close()
-	rt.letK3s()
+	rt.releaseK3s()
 }
 
 func openMigration() (rt *migrationRuntime, err error) {
-	letK3s, err := keepK3sOut()
+	releaseK3s, err := keepK3sOut()
 	if err != nil {
 		return nil, err
 	}
 	defer func() {
 		if err != nil {
-			letK3s()
+			releaseK3s()
 		}
 	}()
 	plan, _, err := setup.ReadConfirmedPlan()
@@ -66,11 +66,11 @@ func openMigration() (rt *migrationRuntime, err error) {
 		return nil, err
 	}
 	return &migrationRuntime{
-		plan:      plan,
-		api:       dokploy.ClientAPI{C: client.New(cred.BaseURL, cred.Token), OrgID: cred.OrgID},
-		journal:   j,
-		caddyData: caddyDataDir(),
-		letK3s:    letK3s,
+		plan:       plan,
+		api:        dokploy.ClientAPI{C: client.New(cred.BaseURL, cred.Token), OrgID: cred.OrgID},
+		journal:    j,
+		caddyData:  caddyDataDir(),
+		releaseK3s: releaseK3s,
 	}, nil
 }
 

@@ -156,7 +156,7 @@ func (k *k3sKeeper) look(now time.Time) error {
 	if running, err := upgradeRunning(); err != nil || running {
 		return err
 	}
-	if stray != "" && k.listErr == nil && k3sAPI() == "" && k3sBusy() == "" {
+	if stray != "" && k.listErr == nil && k3sAPIBlocks() == "" && k3sBusy() == "" {
 		if err := launchK3s("--catch-up", stray); err != nil {
 			return err
 		}

@@ -26,7 +26,7 @@ var (
 	k3sCluster     = func() k3s.Cluster { return k3sHost() }
 	k3sBlockers    = func(r k3s.Release) []string {
 		why := k3sHost().Blockers(r, Version, workOnHost())
-		if api := k3sAPI(); api != "" {
+		if api := k3sAPIBlocks(); api != "" {
 			why = append([]string{api}, why...)
 		}
 		return why
@@ -82,9 +82,9 @@ func workOnHost() string {
 	return ""
 }
 
-// k3sAPI is why the API that runs could not hold changes and backups back
+// k3sAPIBlocks is why the API that runs could not hold changes and backups back
 // during an upgrade: the CLI is updated first, and can be newer.
-func k3sAPI() string {
+func k3sAPIBlocks() string {
 	if !fileExists(filepath.Join(meshployInstDir, ".env")) {
 		return "" // k3s without Meshploy, as scripts/k3s-check tries it
 	}
@@ -333,7 +333,7 @@ func k3sCatchUp(out io.Writer, name string, list []k3s.Release) error {
 	if !nodes[i].Ready {
 		return fmt.Errorf("%s is off: turn it on first", name)
 	}
-	if why := cmp.Or(k3sAPI(), k3sBusy()); why != "" {
+	if why := cmp.Or(k3sAPIBlocks(), k3sBusy()); why != "" {
 		return errors.New(why)
 	}
 	if st == nil {

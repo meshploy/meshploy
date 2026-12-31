@@ -461,17 +461,17 @@ func TestAnAPIThatHoldsNothingBackIsUpgradedFirst(t *testing.T) {
 	origDir, origURL := meshployInstDir, upgradeHealthURL
 	t.Cleanup(func() { meshployInstDir, upgradeHealthURL = origDir, origURL })
 	meshployInstDir = t.TempDir()
-	assert.Empty(t, k3sAPI(), "no Meshploy here")
+	assert.Empty(t, k3sAPIBlocks(), "no Meshploy here")
 	require.NoError(t, os.WriteFile(filepath.Join(meshployInstDir, ".env"), nil, 0o600))
 	body := `{"status":"ok"}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, body) }))
 	defer srv.Close()
 	upgradeHealthURL = srv.URL
-	assert.Contains(t, k3sAPI(), "Update Meshploy first")
+	assert.Contains(t, k3sAPIBlocks(), "Update Meshploy first")
 	body = `{"status":"ok","holds_for_k3s":true}`
-	assert.Empty(t, k3sAPI())
+	assert.Empty(t, k3sAPIBlocks())
 	srv.Close()
-	assert.Contains(t, k3sAPI(), "does not answer")
+	assert.Contains(t, k3sAPIBlocks(), "does not answer")
 }
 
 func TestAServerUpgradeWithoutRootTakesNoLock(t *testing.T) {
@@ -558,7 +558,7 @@ func TestAnEdgeWhoseAgentHoldsNothingBackIsUpgradedFirst(t *testing.T) {
 	clusterAgentPath = filepath.Join(meshployInstDir, "agent")
 	require.NoError(t, os.WriteFile(filepath.Join(meshployInstDir, ".env"), []byte("MESHPLOY_INSTALL=edge\nMESHPLOY_API_URL="+srv.URL+"\n"), 0o600))
 	require.NoError(t, os.WriteFile(clusterAgentPath, []byte("#!/bin/sh\nexit 2\n"), 0o755))
-	assert.Contains(t, k3sAPI(), "cluster agent is too old")
+	assert.Contains(t, k3sAPIBlocks(), "cluster agent is too old")
 	require.NoError(t, os.WriteFile(clusterAgentPath, []byte("#!/bin/sh\n[ \"$1\" = holds-for-k3s ]\n"), 0o755))
-	assert.Empty(t, k3sAPI())
+	assert.Empty(t, k3sAPIBlocks())
 }

@@ -233,7 +233,8 @@ func TestWhatCouldNotBeRestoredBlocksAnUpgrade(t *testing.T) {
 
 	serverData = t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(serverData, "db"), 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(serverData, "db", "state.db"), nil, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(serverData, "db", "state.db"), make([]byte, 1000), 0o600))
+	assert.EqualValues(t, spareDisk+2000, diskNeeded(), "a copy kept, and one put back")
 	assert.NotContains(t, why(), "SQLite")
 	assert.NotContains(t, why(), "Not enough disk")
 }
@@ -299,6 +300,6 @@ func TestAMachineIsWaitedForByTheClock(t *testing.T) {
 		return "Running", nil
 	}}
 	_, err := h.onNode("box", "true")
-	assert.ErrorContains(t, err, "within 5 minutes")
+	assert.ErrorContains(t, err, "within 50ms")
 	assert.Equal(t, 1, asked, "however slow the cluster is to answer")
 }
