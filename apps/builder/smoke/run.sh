@@ -39,6 +39,9 @@ cp -r "${HERE}/app" "${WORK}/repo"
 git -C "${WORK}/repo" init -q -b main
 git -C "${WORK}/repo" add -A
 git -C "${WORK}/repo" -c user.name=smoke -c user.email=smoke@meshploy.invalid commit -q -m "smoke app"
+# A branch named like that commit's short hash, which must never be built for it.
+SHORT="$(git -C "${WORK}/repo" rev-parse --short=7 HEAD)"
+git -C "${WORK}/repo" branch "${SHORT}" "$(git -C "${WORK}/repo" -c user.name=smoke -c user.email=smoke@meshploy.invalid commit-tree -m "decoy" 'HEAD^{tree}')"
 # The repository belongs to the runner's user and the build runs as another,
 # so git would refuse to read it.
 printf '[safe]\n\tdirectory = *\n' > "${WORK}/gitconfig"
@@ -92,6 +95,7 @@ build() {
         -e GIT_URL=file:///src \
         -e GIT_REPO=smoke/app \
         -e GIT_BRANCH=main \
+        -e GIT_COMMIT="${COMMIT:-}" \
         -e ROOT_DIR="${dir}" \
         -e BUILDER="${builder}" \
         -e IMAGE_DEST="${dest}" \
@@ -160,6 +164,8 @@ all_builds() {
 }
 
 MODE=root CACHE=root all_builds
+COMMIT="${SHORT}" MODE=root CACHE=root build dockerfile dockerfile "${REGISTRY}/smoke/pinned:ci"
+grep -q "Commit: .* smoke app" "${WORK}/build.log" || fail "a short hash built the branch of that name"
 
 MODE=rootless CACHE=rootless all_builds
 # Built again on its own cache, warm: steps are reused.
