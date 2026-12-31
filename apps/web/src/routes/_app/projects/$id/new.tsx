@@ -16,7 +16,7 @@ import {
   ChevronDown,
   CornerDownRight,
   Database,
-  FileCog,
+  Brain, FileCog,
   Globe,
   HardDrive,
   Info,
@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils"
 import CodeMirror from "@uiw/react-codemirror"
 import { envLanguage, envTheme } from "@/lib/env-lang"
+import { ModelForm } from "@/components/models/model-form"
 import { ConfigFileEditor } from "@/components/config-files/config-file-editor"
 import { StreamLanguage } from "@codemirror/language"
 import { shell } from "@codemirror/legacy-modes/mode/shell"
@@ -98,7 +99,7 @@ export const Route = createFileRoute("/_app/projects/$id/new")({
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-type ResourceType = "service" | "route" | "job" | "database" | "stack" | "volume" | "variable-group" | "config-file"
+type ResourceType = "service" | "route" | "job" | "database" | "stack" | "volume" | "variable-group" | "config-file" | "model"
 type AppSource = "git" | "image" | "upload"
 type Builder = "railpack" | "dockerfile"
 
@@ -201,6 +202,7 @@ const RESOURCE_TYPES: {
 }[] = [
   { type: "service",  icon: Box,       label: "Service"  },
   { type: "database", icon: Database,  label: "Database" },
+  { type: "model",          icon: Brain,     label: "Model"           },
   { type: "route",    icon: Globe,     label: "Route"    },
   { type: "stack",    icon: Layers,    label: "Stack"    },
   { type: "volume",   icon: HardDrive, label: "Volume"   },
@@ -365,6 +367,8 @@ function NewResourcePage() {
             <VariableGroupForm projectId={projectId} />
           ) : resourceType === "config-file" ? (
             <ConfigFileForm projectId={projectId} />
+          ) : resourceType === "model" ? (
+            <ModelForm projectId={projectId} onSaved={draftSaved} />
           ) : (
             <ComingSoonForm type={resourceType} />
           )}</FormLayout>

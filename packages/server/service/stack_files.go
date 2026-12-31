@@ -356,6 +356,9 @@ func droppedByStack(svcDef composetypes.ServiceConfig) []string {
 			}
 		}
 	}
+	if len(svcDef.Models) > 0 {
+		notes = append(notes, "models left out: compose means a model a runtime serves; to mount model files, use x-meshploy.models")
+	}
 	if len(svcDef.ExtraHosts) > 0 {
 		notes = append(notes, "extra_hosts left out: services reach each other by name")
 	}

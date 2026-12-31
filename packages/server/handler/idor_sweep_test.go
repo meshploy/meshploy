@@ -298,6 +298,14 @@ func seedProject(t *testing.T, tx *gorm.DB, org idSet, tag string) idSet {
 	file := db.ConfigFile{ProjectID: project.ID, Name: "conf", Path: "/etc/conf", Content: "x"}
 	mk(&file)
 	set.put(file.ID, "config-files")
+	modelToken := db.ModelCredential{OrganizationID: orgID, ProjectID: &project.ID, Name: "hub", Token: "hf_x"}
+	mk(&modelToken)
+	set.put(modelToken.ID, "model-tokens", "credential_id")
+	model := db.Model{ProjectID: project.ID, Name: "model", Source: db.ModelURL, StorageGB: 1, SpecHash: "x",
+		Files: []db.ModelFile{{Path: "a", URL: "https://example.test/a"}}}
+	mk(&model)
+	set.put(model.ID, "models")
+	mk(&db.ServiceModel{ServiceID: svc.ID, ModelID: model.ID, MountPath: "/models/model"})
 
 	mk(&db.PreviewSettings{ProjectID: project.ID, BaseLevelID: level.ID})
 	preview := db.Preview{ProjectID: project.ID, GitIntegrationID: org.id("git-integrations"), Repo: "acme/app", Number: 1, Status: db.PreviewWaiting, LastActivityAt: time.Now()}

@@ -108,6 +108,15 @@ func (s *ConfigFileService) Update(ctx context.Context, fileID uuid.UUID, in Cre
 	if err := s.db.WithContext(ctx).First(&f, "id = ?", fileID).Error; err != nil {
 		return nil, err
 	}
+	users, err := s.AttachedServices(ctx, fileID)
+	if err != nil {
+		return nil, err
+	}
+	for _, svc := range users {
+		if err := s.clearOfModels(ctx, svc.ID, in.Path); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.db.WithContext(ctx).Model(&f).Updates(map[string]any{
 		"name":    strings.TrimSpace(in.Name),
 		"path":    in.Path,
@@ -147,6 +156,13 @@ func (s *ConfigFileService) Attach(ctx context.Context, fileID, serviceID uuid.U
 	if existing > 0 {
 		return fmt.Errorf("already attached to this service")
 	}
+	var f db.ConfigFile
+	if err := s.db.WithContext(ctx).First(&f, "id = ?", fileID).Error; err != nil {
+		return err
+	}
+	if err := s.clearOfModels(ctx, serviceID, f.Path); err != nil {
+		return err
+	}
 	if err := s.db.WithContext(ctx).Create(&db.ServiceConfigFile{
 		ServiceID: serviceID, ConfigFileID: fileID,
 	}).Error; err != nil {
@@ -154,6 +170,16 @@ func (s *ConfigFileService) Attach(ctx context.Context, fileID, serviceID uuid.U
 	}
 	s.reapply(ctx, serviceID)
 	return nil
+}
+
+// clearOfModels refuses a file inside a model's folder, which is read-only:
+// the container could not start with it.
+func (s *ConfigFileService) clearOfModels(ctx context.Context, serviceID uuid.UUID, p string) error {
+	at, err := modelAt(ctx, s.db, serviceID, func(m string) bool { return within(p, m) })
+	if err == nil && at != "" {
+		return fmt.Errorf("a model is mounted at %s, and its folder cannot be written to: choose another path", at)
+	}
+	return err
 }
 
 // Detach removes a file from a service and re-applies it immediately.

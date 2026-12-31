@@ -29,6 +29,7 @@ export interface ApiProject {
   stacks_count: number
   volumes_count: number
   config_files_count: number
+  models_count?: number
   /** You were granted things inside this project, not the project: the counts are of those alone. */
   limited?: boolean
   /** On a single project's read: what you may do to the project itself, as the server checks it. */
@@ -138,6 +139,8 @@ export interface PreflightNote {
   own_variables: number
   /** What the target needs first, when the service's variables would come from below it. */
   blocked?: string
+  /** Which models the target reads other files of: promoting moves the image, not the models. */
+  models?: string[]
 }
 
 export function toProject(p: ApiProject): Project {
@@ -154,6 +157,7 @@ export function toProject(p: ApiProject): Project {
     stacksCount: p.stacks_count ?? 0,
     volumesCount: p.volumes_count ?? 0,
     configFilesCount: p.config_files_count ?? 0,
+    modelsCount: p.models_count ?? 0,
     levels: (p.levels ?? []).map((l) => ({ id: l.project_id, name: l.name, level: l.level })),
     createdAt: parseTimestamp(p.created_at) ?? new Date(p.created_at),
   }

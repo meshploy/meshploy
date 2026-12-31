@@ -246,6 +246,11 @@ func (s *VolumeService) Attach(ctx context.Context, volumeID, serviceID uuid.UUI
 	if svc.Type != db.ServiceTypeApplication {
 		return nil, fmt.Errorf("volumes can only be attached to application services")
 	}
+	if at, err := modelAt(ctx, s.db, serviceID, func(m string) bool { return within(mountPath, m) || within(m, mountPath) }); err != nil {
+		return nil, err
+	} else if at != "" {
+		return nil, fmt.Errorf("a model is mounted at %s: choose another path", at)
+	}
 
 	mount := &db.VolumeMount{
 		VolumeID:  volumeID,

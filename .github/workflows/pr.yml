@@ -32,7 +32,7 @@ jobs:
       # of the codebase.
       - name: vet all workspace modules
         run: |
-          for m in apps/api apps/cli apps/cluster-agent apps/proxy                    packages/db packages/client packages/mcpserver                    packages/license packages/server packages/help packages/proxy; do
+          for m in apps/api apps/cli apps/cluster-agent apps/fetcher apps/proxy                    packages/db packages/client packages/mcpserver                    packages/license packages/server packages/help packages/proxy; do
             echo "::group::go vet $m"
             (cd "$m" && go vet ./...) || exit 1
             echo "::endgroup::"
@@ -160,6 +160,23 @@ jobs:
 
       - name: test
         run: cd apps/cluster-agent && go test ./... -race -v -timeout 120s && go vet -tags agente2e ./e2e && go test -tags agente2e -c -o /dev/null ./e2e
+
+  # ── Fetcher tests ─────────────────────────────────────────────────────────────
+  # What downloads a model's files, checks them and resumes a broken download.
+  test-fetcher:
+    name: Fetcher tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/fetcher/go.mod
+          # It has no dependencies, so there is no go.sum to key a cache on.
+          cache: false
+
+      - name: test
+        run: cd apps/fetcher && go test ./... -race -v -timeout 120s
 
   # ── Help topics ───────────────────────────────────────────────────────────────
   # The console's help, the docs' Concepts and the MCP server read one text;

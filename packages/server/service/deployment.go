@@ -49,6 +49,9 @@ type DeploymentService struct {
 	// configFiles supplies a service's projected files. Assigned after
 	// construction in service.New; the two services reference each other.
 	configFiles *ConfigFileService
+	// models puts a service's models on the machine it runs on. Assigned in
+	// service.New.
+	models *ModelService
 
 	db        *gorm.DB
 	cfg       *config.Config
@@ -341,8 +344,9 @@ func (s *DeploymentService) triggerDirectDeploy(ctx context.Context, svc *db.Ser
 			Command:             containerCommand(svc.StartCommand, svc.Command),
 			Args:                containerArgs(svc.StartCommand, svc.Args),
 		}
-		if err := s.startWorkload(bgCtx, svc, wp); err != nil {
-			s.failDeployment(deploymentID, "failed to apply K8s deployment: "+err.Error())
+		depLog := deployment.Log
+		if err := s.startWorkload(bgCtx, svc, wp, deploymentID, func(line string) { s.appendLog(deploymentID, &depLog, line) }); err != nil {
+			s.workloadNotStarted(deploymentID, depLog, "failed to apply K8s deployment: ", err)
 			return
 		}
 		s.markDeployed(bgCtx, svc, wp.Image)
@@ -365,7 +369,7 @@ func (s *DeploymentService) triggerDirectDeploy(ctx context.Context, svc *db.Ser
 		// rollout to its actual outcome, streaming what the cluster does on the
 		// way, so a service that never starts is reported as failed rather than
 		// as "Deployment applied successfully".
-		depLog := deployment.Log + "Deployment applied. Waiting for the rollout…\n"
+		depLog += "Deployment applied. Waiting for the rollout…\n"
 		s.appendLog(deploymentID, &depLog, "")
 		res := s.awaitWorkload(bgCtx, svc, namespace,
 			func(line string) { s.appendLog(deploymentID, &depLog, line) })
@@ -588,8 +592,9 @@ func (s *DeploymentService) followBuild(ctx context.Context, a runPipelineArgs) 
 		Command:             containerCommand(a.svc.StartCommand, a.svc.Command),
 		Args:                containerArgs(a.svc.StartCommand, a.svc.Args),
 	}
-	if err := s.startWorkload(ctx, &a.svc, wp); err != nil {
-		s.failDeployment(a.deployment.ID, "failed to apply K8s deployment: "+err.Error())
+	depLog := result.Log + "\n"
+	if err := s.startWorkload(ctx, &a.svc, wp, a.deployment.ID, func(line string) { s.appendLog(a.deployment.ID, &depLog, line) }); err != nil {
+		s.workloadNotStarted(a.deployment.ID, depLog, "failed to apply K8s deployment: ", err)
 		return
 	}
 	s.markDeployed(ctx, &a.svc, wp.Image)
@@ -613,7 +618,7 @@ func (s *DeploymentService) followBuild(ctx context.Context, a runPipelineArgs) 
 	// Follow the rollout rather than reporting the apply as the outcome - see
 	// the note on WatchRollout. A built image that starts and immediately exits
 	// is a failed deploy, not a successful one.
-	depLog := result.Log + "\nDeployment applied. Waiting for the rollout…\n"
+	depLog += "Deployment applied. Waiting for the rollout…\n"
 	s.appendLog(a.deployment.ID, &depLog, "")
 	res := s.awaitWorkload(ctx, &a.svc, a.namespace,
 		func(line string) { s.appendLog(a.deployment.ID, &depLog, line) })
@@ -788,6 +793,19 @@ func (s *DeploymentService) ReapplyService(ctx context.Context, serviceID uuid.U
 		return err
 	}
 	wp := s.workloadParams(ctx, &svc, svc.Image, uuid.Nil)
+	if s.models != nil {
+		there, err := s.models.mountReady(ctx, &svc, &wp)
+		if err != nil {
+			return err
+		}
+		if !there {
+			// Its models have to be downloaded first, which takes longer than
+			// whoever asked can wait: a deployment does it, and says how far
+			// it is. What runs now goes on until then.
+			_, err := s.deployImage(ctx, svc, svc.Image, "Starting again with its models\n", "Redeploy", Provenance{Source: db.DeploySourceRedeploy})
+			return err
+		}
+	}
 	runtime, err := s.sandbox.RuntimeFor(ctx, svc.ProjectID, wp.NodeName)
 	if err != nil {
 		return err
@@ -1346,58 +1364,60 @@ func (s *DeploymentService) deployImage(ctx context.Context, svc db.Service, ima
 	if err := s.db.WithContext(ctx).Create(dep).Error; err != nil {
 		return nil, err
 	}
-	namespace := svc.Project.Slug
-	lower := strings.ToLower(what)
-
-	go func() {
-		portSpecs := toPortSpecs(svc.Ports)
-		wp := s.workloadParams(context.Background(), &svc, image, dep.ID)
-		if err := s.startWorkload(context.Background(), &svc, wp); err != nil {
-			s.failDeployment(dep.ID, lower+" failed: "+err.Error())
-			return
-		}
-		s.markDeployed(context.Background(), &svc, wp.Image)
-		if err := s.applyInClusterService(context.Background(), &svc, namespace, portSpecs); err != nil {
-			s.failDeployment(dep.ID, lower+" failed to apply K8s service: "+err.Error())
-			return
-		}
-		assignedNPs, err := appk8s.ApplyNodePortService(context.Background(), s.k8s, appK8sName(&svc), namespace, portSpecs)
-		if err != nil {
-			s.failDeployment(dep.ID, lower+" failed to apply K8s NodePort service: "+err.Error())
-			return
-		}
-		for _, sp := range svc.Ports {
-			if np, ok := assignedNPs[sp.Name]; ok && np != 0 {
-				s.db.Model(&db.ServicePort{}).Where("id = ?", sp.ID).Update("node_port", np)
-			}
-		}
-		// A run-once service's image is not "applied" until its run ends: the
-		// Job has only been created.
-		if svc.RunOnce {
-			runLog := dep.Log + what + " started.\n"
-			res := s.awaitWorkload(context.Background(), &svc, namespace, func(line string) { s.appendLog(dep.ID, &runLog, line) })
-			if !res.Succeeded {
-				s.failDeployment(dep.ID, runLog+"\nRun failed: "+res.Reason)
-				s.db.Model(&db.Service{}).Where("id = ?", svc.ID).Updates(map[string]any{"image": image, "status": db.ServiceFailed})
-				return
-			}
-			s.succeedDeployment(context.Background(), dep.ID, svc.ID, runLog, image)
-			return
-		}
-		s.succeedDeployment(context.Background(), dep.ID, svc.ID, dep.Log+what+" applied successfully.", image)
-
-		// Publish (or refresh) what other services use to reach this one, as
-		// the build path does. A copy promoted into a level starts publishing
-		// here, which is what lets the levels below it borrow it.
-		if s.varGroups != nil {
-			var fresh db.Service
-			if err := s.db.Preload("Ports").First(&fresh, "id = ?", svc.ID).Error; err == nil {
-				_ = s.varGroups.UpsertSystemGroup(context.Background(), &fresh, namespace)
-			}
-		}
-	}()
-
+	go s.applyImage(svc, dep, what)
 	return dep, nil
+}
+
+// applyImage puts dep's image in svc's workload and ends dep saying how it
+// went.
+func (s *DeploymentService) applyImage(svc db.Service, dep *db.Deployment, what string) {
+	namespace, image := svc.Project.Slug, dep.Image
+	lower := strings.ToLower(what)
+	portSpecs := toPortSpecs(svc.Ports)
+	wp := s.workloadParams(context.Background(), &svc, image, dep.ID)
+	if err := s.startWorkload(context.Background(), &svc, wp, dep.ID, func(line string) { s.appendLog(dep.ID, &dep.Log, line) }); err != nil {
+		s.workloadNotStarted(dep.ID, dep.Log, lower+" failed: ", err)
+		return
+	}
+	s.markDeployed(context.Background(), &svc, wp.Image)
+	if err := s.applyInClusterService(context.Background(), &svc, namespace, portSpecs); err != nil {
+		s.failDeployment(dep.ID, lower+" failed to apply K8s service: "+err.Error())
+		return
+	}
+	assignedNPs, err := appk8s.ApplyNodePortService(context.Background(), s.k8s, appK8sName(&svc), namespace, portSpecs)
+	if err != nil {
+		s.failDeployment(dep.ID, lower+" failed to apply K8s NodePort service: "+err.Error())
+		return
+	}
+	for _, sp := range svc.Ports {
+		if np, ok := assignedNPs[sp.Name]; ok && np != 0 {
+			s.db.Model(&db.ServicePort{}).Where("id = ?", sp.ID).Update("node_port", np)
+		}
+	}
+	// A run-once service's image is not "applied" until its run ends: the
+	// Job has only been created.
+	if svc.RunOnce {
+		runLog := dep.Log + what + " started.\n"
+		res := s.awaitWorkload(context.Background(), &svc, namespace, func(line string) { s.appendLog(dep.ID, &runLog, line) })
+		if !res.Succeeded {
+			s.failDeployment(dep.ID, runLog+"\nRun failed: "+res.Reason)
+			s.db.Model(&db.Service{}).Where("id = ?", svc.ID).Updates(map[string]any{"image": image, "status": db.ServiceFailed})
+			return
+		}
+		s.succeedDeployment(context.Background(), dep.ID, svc.ID, runLog, image)
+		return
+	}
+	s.succeedDeployment(context.Background(), dep.ID, svc.ID, dep.Log+what+" applied successfully.", image)
+
+	// Publish (or refresh) what other services use to reach this one, as
+	// the build path does. A copy promoted into a level starts publishing
+	// here, which is what lets the levels below it borrow it.
+	if s.varGroups != nil {
+		var fresh db.Service
+		if err := s.db.Preload("Ports").First(&fresh, "id = ?", svc.ID).Error; err == nil {
+			_ = s.varGroups.UpsertSystemGroup(context.Background(), &fresh, namespace)
+		}
+	}
 }
 
 // Retry re-triggers a fresh build+deploy for a failed deployment's service.
@@ -2316,8 +2336,15 @@ func (s *DeploymentService) buildEnv(ctx context.Context, a runPipelineArgs) str
 const runOnceTimeout = 60 * time.Minute
 
 // startWorkload puts a service's workload in the cluster: a Deployment kept up,
-// or a Job for a service that runs once.
-func (s *DeploymentService) startWorkload(ctx context.Context, svc *db.Service, wp appk8s.WorkloadParams) error {
+// or a Job for a service that runs once. Its models are on the machine first,
+// for as long as that takes, with say writing how far they are to the log of
+// the deployment that waits.
+func (s *DeploymentService) startWorkload(ctx context.Context, svc *db.Service, wp appk8s.WorkloadParams, deployment uuid.UUID, say func(string)) error {
+	if s.models != nil {
+		if err := s.models.mount(ctx, svc, &wp, deployment, say); err != nil {
+			return err
+		}
+	}
 	runtime, err := s.sandbox.RuntimeFor(ctx, svc.ProjectID, wp.NodeName)
 	if err != nil {
 		return err
@@ -2327,6 +2354,30 @@ func (s *DeploymentService) startWorkload(ctx context.Context, svc *db.Service, 
 		return appk8s.RunOnce(ctx, s.k8s, wp, svc.RunRetries)
 	}
 	return appk8s.ApplyDeployment(ctx, s.k8s, wp)
+}
+
+// workloadNotStarted ends a deployment whose workload could not be started. One
+// that ended while it waited has its own last words; only its service is put
+// back to what runs.
+func (s *DeploymentService) workloadNotStarted(id uuid.UUID, logText, what string, err error) {
+	if !errors.Is(err, errDeployOver) {
+		s.failDeployment(id, logText+what+err.Error())
+		return
+	}
+	var svc db.Service
+	if s.db.Where("id = (?)", s.db.Model(&db.Deployment{}).Select("service_id").Where("id = ?", id)).First(&svc).Error != nil {
+		return
+	}
+	status := db.ServiceFailed
+	if svc.DeployedAt != nil || svc.DeployedSpecHash != "" {
+		status = db.ServiceRunning
+	}
+	// Left alone when a newer deployment is what the service is waiting for.
+	s.db.Model(&db.Service{}).
+		Where("id = ? AND status = ? AND NOT EXISTS (?)", svc.ID, db.ServiceDeploying,
+			s.db.Model(&db.Deployment{}).Select("1").Where("service_id = ? AND status IN ?", svc.ID,
+				[]db.DeploymentStatus{db.DeploymentPending, db.DeploymentBuilding, db.DeploymentDeploying})).
+		Update("status", status)
 }
 
 // awaitWorkload follows what startWorkload started to its outcome: a rollout

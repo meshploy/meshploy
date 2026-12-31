@@ -44,7 +44,7 @@ var toolKinds = map[string]toolKind{
 	"get_node_registration_token": read,
 	"list_git_integrations":       read, "list_git_repos": read, "list_git_branches": read, "detect_repository": read,
 	"list_registry_integrations": read, "list_storage_integrations": read, "list_dns_providers": read,
-	"list_port_shares": read, "list_my_reach": read,
+	"list_port_shares": read, "list_my_reach": read, "list_models": read, "lookup_model": read,
 
 	// add
 	"create_project": add, "create_service": add, "create_job": add, "create_volume": add, "create_stack": add,
@@ -54,6 +54,7 @@ var toolKinds = map[string]toolKind{
 	"check_dns_provider": add, "verify_route_hostname": add,
 	"attach_variable_group": add, "attach_config_file": add, "attach_volume": add,
 	"detach_variable_group": add, "detach_config_file": add, "detach_volume": add,
+	"create_model": add, "attach_model": add, "detach_model": add, "download_model": add,
 	"deploy_service": add, "deploy_template": add, "deploy_folder": add, "rollback_deployment": add,
 	"retry_deployment": add, "cancel_deployment": add,
 	"start_service": add, "stop_service": add, "trigger_job": add, "trigger_backup": add, "trigger_system_backup": add,
@@ -73,7 +74,7 @@ var toolKinds = map[string]toolKind{
 	"delete_config_file": change, "delete_route": change, "delete_backup_config": change, "delete_node": change,
 	"delete_notification_channel": change, "delete_git_integration": change, "delete_registry_integration": change,
 	"delete_storage_integration": change, "delete_dns_provider": change,
-	"extend_port_share": change, "stop_port_share": change,
+	"extend_port_share": change, "stop_port_share": change, "delete_model": change,
 }
 
 // openWorld are the tools that act outside the workspace: on the public
@@ -86,6 +87,7 @@ var openWorld = map[string]bool{
 	"create_git_integration": true, "list_git_repos": true, "list_git_branches": true, "detect_repository": true,
 	"create_dns_provider": true, "check_dns_provider": true, "delete_dns_provider": true, "verify_route_hostname": true,
 	"create_registry_integration": true, "create_storage_integration": true,
+	"lookup_model": true, "create_model": true, "download_model": true,
 }
 
 // idempotent are the tools beyond the readers that a second identical call
@@ -97,7 +99,7 @@ var idempotent = map[string]bool{
 	"update_stack": true, "update_variable_group": true, "update_config_file": true, "update_member_role": true,
 	"set_env_vars": true, "set_env_var": true, "set_build_env_vars": true, "set_secret": true, "set_variable": true, "set_sandbox": true,
 	"upsert_system_backup": true, "apply_stack": true, "apply_manifest": true, "sync_stack": true,
-	"grant_permission": true, "revoke_permission": true,
+	"grant_permission": true, "revoke_permission": true, "attach_model": true, "download_model": true,
 }
 
 // titleWords are the words a tool's name says shortly that its title spells

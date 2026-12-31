@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react"
 import { OptionSelect } from "@/components/layout/option-select"
 import { createFileRoute, Link, Outlet, useParams, useRouterState, useNavigate } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
-import { Box, Database, Globe, Layers, HardDrive, Variable, FileCog, Clock, Settings, Home, Plus, ArrowLeft, Loader2, Network, GitPullRequest, ShieldCheck } from "lucide-react"
+import { Box, Database, Globe, Layers, HardDrive, Variable, Brain, FileCog, Clock, Settings, Home, Plus, ArrowLeft, Loader2, Network, GitPullRequest, ShieldCheck } from "lucide-react"
 import { projects as projectsApi, services as servicesApi, toProject } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useIsAdmin, useOrgStore } from "@/store/org-store"
@@ -37,6 +37,7 @@ function ProjectLayout() {
     { segment: "map", label: "Map", icon: Network, count: null },
     { segment: "services", label: "Services", icon: Box, count: project.servicesCount },
     { segment: "databases", label: "Databases", icon: Database, count: project.databasesCount },
+    { segment: "models", label: "Models", icon: Brain, count: project.modelsCount },
     { segment: "stacks", label: "Stacks", icon: Layers, count: project.stacksCount },
     { segment: "routes", label: "Routes", icon: Globe, count: project.routesCount },
     { segment: "volumes", label: "Volumes", icon: HardDrive, count: project.volumesCount },

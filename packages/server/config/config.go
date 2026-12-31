@@ -39,6 +39,7 @@ type Config struct {
 	KubeconfigPath string // KUBECONFIG      path to kubeconfig file; empty = in-cluster config
 	K3sServerURL   string // K3S_SERVER_URL  override k3s API server URL (e.g. when running in Docker)
 	BuilderImage   string // BUILDER_IMAGE   override the builder container image
+	FetcherImage   string // FETCHER_IMAGE   override the image that downloads models
 	// BuildCacheLimitGB caps each project's build cache: after every build the
 	// builder trims it back under this. BUILD_CACHE_LIMIT_GB; default 5, 0 = no cap.
 	BuildCacheLimitGB int
@@ -216,6 +217,7 @@ func Load() (*Config, error) {
 		KubeconfigPath: os.Getenv("KUBECONFIG"),
 		K3sServerURL:   os.Getenv("K3S_SERVER_URL"),
 		BuilderImage:   os.Getenv("BUILDER_IMAGE"),
+		FetcherImage:   os.Getenv("FETCHER_IMAGE"),
 		BuildCacheLimitGB: func() int {
 			v := strings.TrimSpace(os.Getenv("BUILD_CACHE_LIMIT_GB"))
 			if n, err := strconv.Atoi(v); err == nil && n >= 0 {

@@ -1,7 +1,7 @@
 import { projectMay } from "@/components/projects/use-project-limited"
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { useQuery } from "@tanstack/react-query"
-import { Box, Database, Globe, Layers, HardDrive, Variable, FileCog, Clock, ArrowUpRight, Plus } from "lucide-react"
+import { Box, Database, Globe, Layers, HardDrive, Variable, Brain, FileCog, Clock, ArrowUpRight, Plus } from "lucide-react"
 import { projects } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
@@ -27,6 +27,7 @@ function ProjectOverview() {
   const resources = [
     { name: "Services", path: "services", stats: "services", icon: Box, count: project?.services_count, description: "Applications and long-running workloads" },
     { name: "Databases", path: "databases", stats: "databases", icon: Database, count: project?.databases_count, description: "Managed data for your applications" },
+    { name: "Models", path: "models", stats: "models", icon: Brain, count: project?.models_count, description: "Model files your apps read" },
     { name: "Stacks", path: "stacks", stats: "stacks", icon: Layers, count: project?.stacks_count, description: "Related resources deployed together" },
     { name: "Routes", path: "routes", stats: "routes", icon: Globe, count: project?.routes_count, description: "Domains and access to your services" },
     { name: "Volumes", path: "volumes", stats: "volumes", icon: HardDrive, count: project?.volumes_count, description: "Persistent storage across deployments" },

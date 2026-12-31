@@ -321,5 +321,32 @@ func UseDatabaseShellForTest(s *Services, run func(script string) error) {
 	s.Deployments.execInDatabase = func(_ context.Context, _, _, script string) error { return run(script) }
 }
 
+// ModelsForTest stands in for the cluster's side of a model's download.
+type ModelsForTest struct {
+	Hub string // the address read in place of Hugging Face
+	Log func(namespace, job string) string
+}
+
+// UseModelsForTest gives the model service a cluster client and m.
+func UseModelsForTest(s *Services, client kubernetes.Interface, m ModelsForTest) {
+	s.Models.k8s = client
+	s.Models.placement.k8s = client
+	s.Models.sandbox.k8s = client
+	s.Models.hub = newModelHub(m.Hub)
+	s.Models.readLog = func(_ context.Context, namespace, job string) string { return m.Log(namespace, job) }
+}
+
+// TidyModelsForTest removes idle copies as if it were now.
+func TidyModelsForTest(s *Services, now time.Time) error {
+	return s.Models.tidy(context.Background(), now)
+}
+
+// ReconcileModelsForTest follows the downloads under way once.
+func ReconcileModelsForTest(s *Services) { s.Models.reconcile(context.Background()) }
+
+// A waiting deploy looks often in tests. Set before any runs: one test's
+// deploys may outlive it.
+func init() { modelPoll = 5 * time.Millisecond }
+
 // UseCatalogForTest gives the service hints a template catalog.
 func UseCatalogForTest(s *Services, c templates.Catalog) { s.Workloads.catalog = c }

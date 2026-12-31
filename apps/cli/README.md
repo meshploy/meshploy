@@ -502,6 +502,26 @@ Each compose service becomes a Meshploy service, read the way compose reads it:
 
 ---
 
+### `meshploy model`
+
+Model files an app reads, downloaded once to the machine it runs on. `-p` names the project or level.
+
+| Command | Description |
+|---|---|
+| `model list` | List the models the project may use |
+| `model files <repository>` | List a Hugging Face repository's files, with sizes and license (`--revision`) |
+| `model add <name> --repo <owner/name> --file <path>` | Add a model from Hugging Face; repeat `--file` for more |
+| `model add <name> --file <path>=<https address>` | Add a model from web addresses; end one with `#sha256:<checksum>` to have it checked |
+| `model attach <model> --service <svc>` | Mount it read-only in an app from its next deploy (`--mount`, default `/models/<name>`) |
+| `model detach <model> --service <svc>` | Take it out of an app from its next deploy |
+| `model download <model>` | Download it ahead of a deploy (`--node`) |
+| `model rm <model>` | Delete a model no app uses |
+| `model token list` | List the saved Hugging Face tokens the project may use |
+| `model token add <name>` | Save a token, which is asked for (`--every-project` for the whole organization, admins). Use it with `--use-token <name>` on `model add` and `model files` |
+| `model token replace <name>` / `model token rm <name>` | Replace or delete a saved token |
+
+---
+
 ### `meshploy route`
 
 | Command | Description |

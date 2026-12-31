@@ -978,6 +978,123 @@ type ServiceConfigFile struct {
 
 func (ServiceConfigFile) TableName() string { return "service_config_files" }
 
+// Where a model's files come from.
+const (
+	ModelHuggingFace = "huggingface" // a repository there, at one commit
+	ModelURL         = "url"         // files at https addresses
+)
+
+// Model is the files of a machine learning model, or any large files an app
+// reads and never writes: named once in a project, downloaded to the machines
+// whose services use it, and mounted read-only. Levels below use it too.
+type Model struct {
+	Base
+	ProjectID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_model_name,priority:1" json:"project_id"`
+	// StackID records the stack whose apply created it. SET NULL on stack
+	// delete, like a config file.
+	StackID *uuid.UUID `gorm:"type:uuid;index" json:"stack_id"`
+	Name    string     `gorm:"not null;uniqueIndex:idx_model_name,priority:2" json:"name"`
+	Source  string     `gorm:"type:varchar(20);not null" json:"source"`
+	Repo    string     `gorm:"not null;default:''" json:"repo,omitempty"`
+	// Revision is the commit the files are read at; a branch or a tag is
+	// resolved to one when it is chosen, so what runs never changes by itself.
+	Revision string `gorm:"not null;default:''" json:"revision,omitempty"`
+	License  string `gorm:"not null;default:''" json:"license,omitempty"`
+	// CredentialID is the token a gated or private repository is read with.
+	CredentialID *uuid.UUID `gorm:"type:uuid;index" json:"credential_id"`
+	// StorageGB is what the files may take. A download past it is stopped.
+	StorageGB int `gorm:"not null;default:1" json:"storage_gb"`
+	// SpecHash names this choice of files. A copy made for another is not
+	// this model's any more.
+	SpecHash string `gorm:"not null" json:"-"`
+
+	Project Project     `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE" json:"-"`
+	Files   []ModelFile `gorm:"foreignKey:ModelID;constraint:OnDelete:CASCADE"   json:"files,omitempty"`
+}
+
+func (Model) TableName() string { return "models" }
+
+// ModelCredential is a saved Hugging Face token: one project's, its levels
+// included, or with no project every project's of the organization.
+type ModelCredential struct {
+	Base
+	OrganizationID uuid.UUID  `gorm:"type:uuid;not null;index" json:"organization_id"`
+	ProjectID      *uuid.UUID `gorm:"type:uuid;index" json:"project_id"`
+	Name           string     `gorm:"not null" json:"name"`
+	// Account is whose token it is, as Hugging Face said when it was saved.
+	Account string          `gorm:"not null;default:''" json:"account"`
+	Token   EncryptedString `gorm:"type:text;not null" json:"-"`
+}
+
+func (ModelCredential) TableName() string { return "model_credentials" }
+
+// How a file's checksum came to be known.
+const (
+	ChecksumPublisher = "publisher"      // the source lists it
+	ChecksumGiven     = "given"          // whoever added the model gave it
+	ChecksumFirst     = "first_download" // taken from the first download; later ones must match
+)
+
+// ModelFile is one file of a model.
+type ModelFile struct {
+	Base
+	ModelID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_model_file,priority:1" json:"model_id"`
+	Path    string    `gorm:"not null;uniqueIndex:idx_model_file,priority:2" json:"path"` // inside the model
+	URL     string    `gorm:"not null;default:''" json:"url,omitempty"`                   // for ModelURL
+	// SizeBytes and SHA256 are empty until they are known.
+	SizeBytes      int64  `gorm:"not null;default:0" json:"size_bytes"`
+	SHA256         string `gorm:"column:sha256;not null;default:''" json:"sha256"`
+	CheckedAgainst string `gorm:"not null;default:''" json:"checked_against,omitempty"`
+}
+
+func (ModelFile) TableName() string { return "model_files" }
+
+// ServiceModel mounts a model in a service, read-only, at MountPath.
+type ServiceModel struct {
+	Base
+	ServiceID uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_service_model,priority:1" json:"service_id"`
+	ModelID   uuid.UUID `gorm:"type:uuid;not null;index;uniqueIndex:idx_service_model,priority:2" json:"model_id"`
+	MountPath string    `gorm:"not null" json:"mount_path"`
+
+	Service Service `gorm:"foreignKey:ServiceID;constraint:OnDelete:CASCADE" json:"-"`
+	Model   Model   `gorm:"foreignKey:ModelID;constraint:OnDelete:CASCADE"   json:"-"`
+}
+
+func (ServiceModel) TableName() string { return "service_models" }
+
+// The states of a model's copy on a machine.
+const (
+	ModelDownloading = "downloading"
+	ModelReady       = "ready"
+	ModelFailed      = "failed"
+)
+
+// ModelCopy is a model's files on one machine, for the services of one
+// project or level: storage belongs to a namespace, and is on one machine.
+type ModelCopy struct {
+	Base
+	ModelID   uuid.UUID `gorm:"type:uuid;not null;uniqueIndex:idx_model_copy,priority:1" json:"model_id"`
+	SpecHash  string    `gorm:"not null;uniqueIndex:idx_model_copy,priority:2" json:"-"`
+	ProjectID uuid.UUID `gorm:"type:uuid;not null;index;uniqueIndex:idx_model_copy,priority:3" json:"project_id"`
+	NodeID    uuid.UUID `gorm:"type:uuid;not null;index;uniqueIndex:idx_model_copy,priority:4" json:"node_id"`
+	ClaimName string    `gorm:"not null" json:"-"`
+	Status    string    `gorm:"type:varchar(15);not null" json:"status"`
+	// Attempt numbers its downloads: each is a job of its own.
+	Attempt int `gorm:"not null;default:1" json:"-"`
+	// Recheck has the files on the machine hashed again.
+	Recheck    bool      `gorm:"not null;default:false" json:"-"`
+	BytesDone  int64     `gorm:"not null;default:0" json:"bytes_done"`
+	BytesTotal int64     `gorm:"not null;default:0" json:"bytes_total"`
+	Message    string    `gorm:"type:text;not null;default:''" json:"message,omitempty"`
+	LastUsedAt time.Time `gorm:"not null" json:"last_used_at"`
+
+	Model   Model   `gorm:"foreignKey:ModelID;constraint:OnDelete:CASCADE"   json:"-"`
+	Project Project `gorm:"foreignKey:ProjectID;constraint:OnDelete:CASCADE" json:"-"`
+	Node    Node    `gorm:"foreignKey:NodeID;constraint:OnDelete:CASCADE"    json:"-"`
+}
+
+func (ModelCopy) TableName() string { return "model_copies" }
+
 // ServiceVariableGroup is the join between a service and a variable group.
 // All items in the group are injected as env vars on the next deploy.
 type ServiceVariableGroup struct {
@@ -1972,7 +2089,10 @@ type Deployment struct {
 	// language, framework, heavy dependencies, a Dockerfile, whether the
 	// builder found a start command. Read by the service's hints; empty for
 	// deployments that did not build.
-	StackFacts       string     `gorm:"type:text;not null;default:''" json:"-"`
+	StackFacts string `gorm:"type:text;not null;default:''" json:"-"`
+	// Models is the models its pods were started with, as JSON: each one's
+	// name, source, revision and path. Written just before they start.
+	Models           string     `gorm:"type:text;not null;default:''" json:"-"`
 	FromLevel        string     `gorm:"not null;default:''" json:"from_level,omitempty"`
 	FromDeploymentID *uuid.UUID `gorm:"type:uuid"           json:"from_deployment_id,omitempty"`
 	// ImageRemovedAt is when Image was removed from the registry to keep a

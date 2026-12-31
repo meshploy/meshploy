@@ -76,6 +76,15 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 	case d.Status == db.DeploymentDeploying && svc.Type == db.ServiceTypeApplication:
 		// Only what reached the cluster can be watched: a workload still on
 		// an older image means the restart came before it was applied.
+		// One that was waiting for its models goes on waiting: the download is
+		// the cluster's, and went on meanwhile.
+		if d.Models == "" && s.models != nil {
+			if attached, err := s.models.ForService(ctx, svc.ID); err == nil && len(attached) > 0 {
+				s.appendLog(d.ID, &d.Log, restartNote+"waiting for its models again.")
+				s.applyImage(svc, &d, "Deploy")
+				return
+			}
+		}
 		applied, err := s.appliedImage(ctx, &svc, namespace)
 		if err != nil || applied != d.Image {
 			s.failDeployment(d.ID, d.Log+restartNote+"it had not reached the cluster yet. Deploy it again.")

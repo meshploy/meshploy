@@ -136,6 +136,13 @@ func Migrate(db *gorm.DB) error {
 		&ConfigFile{},
 		&ServiceConfigFile{},
 
+		// Models
+		&ModelCredential{},
+		&Model{},
+		&ModelFile{},
+		&ServiceModel{},
+		&ModelCopy{},
+
 		// Discovery
 		&IgnoredEndpoint{},
 
@@ -485,6 +492,17 @@ func applyConstraints(db *gorm.DB) error {
 		{"config_files", "stack_id", "stacks", "SET NULL"},
 		{"service_config_files", "service_id", "services", "CASCADE"},
 		{"service_config_files", "config_file_id", "config_files", "CASCADE"},
+		{"models", "project_id", "projects", "CASCADE"},
+		{"models", "stack_id", "stacks", "SET NULL"},
+		{"models", "credential_id", "model_credentials", "SET NULL"},
+		{"model_credentials", "organization_id", "organizations", "CASCADE"},
+		{"model_credentials", "project_id", "projects", "CASCADE"},
+		{"model_files", "model_id", "models", "CASCADE"},
+		{"service_models", "service_id", "services", "CASCADE"},
+		{"service_models", "model_id", "models", "CASCADE"},
+		{"model_copies", "model_id", "models", "CASCADE"},
+		{"model_copies", "project_id", "projects", "CASCADE"},
+		{"model_copies", "node_id", "nodes", "CASCADE"},
 		{"routes", "stack_id", "stacks", "SET NULL"},
 		{"services", "stack_id", "stacks", "SET NULL"},
 		// RouteTarget → Route CASCADE

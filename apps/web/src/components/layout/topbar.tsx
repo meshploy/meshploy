@@ -17,7 +17,7 @@ import { StatusPill } from "@/components/layout/resource-workbench"
 import { useNavigate } from "@tanstack/react-router"
 import { cn } from "@/lib/utils"
 import { UserMenu } from "./user-menu"
-import { projects as projectsApi, services as servicesApi, nodes as nodesApi, volumes as volumesApi, routes as routesApi, tcpRoutes as tcpRoutesApi, jobs as jobsApi, stacks as stacksApi, orgs as orgsApi, variableGroups, configFiles, agents, domains } from "@/lib/api"
+import { projects as projectsApi, services as servicesApi, nodes as nodesApi, volumes as volumesApi, routes as routesApi, tcpRoutes as tcpRoutesApi, jobs as jobsApi, stacks as stacksApi, orgs as orgsApi, variableGroups, configFiles, models, agents, domains } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
 import { useHelp } from "@/help/store"
@@ -51,6 +51,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   domains:      "Domains",
   config:       "Configuration",
   "config-files": "Config files",
+  models: "Models",
   variables: "Variables",
   agents: "Connectors",
   connectors: "Connectors",
@@ -68,7 +69,7 @@ const SEGMENT_LABELS: Record<string, string> = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-type ResourceType = "project" | "service" | "deployment" | "node" | "volume" | "route" | "job" | "stack" | "member" | "tcp-route" | "variable-group" | "config-file" | "agent" | "domain" | "static" | "uuid"
+type ResourceType = "project" | "service" | "deployment" | "node" | "volume" | "route" | "job" | "stack" | "member" | "tcp-route" | "variable-group" | "config-file" | "model" | "agent" | "domain" | "static" | "uuid"
 
 interface BreadcrumbEntry {
   segment: string
@@ -117,6 +118,8 @@ function parsePath(segments: string[]): BreadcrumbEntry[] {
       entries.push({ segment, href, type: "variable-group", projectId })
     } else if (prev === "config-files") {
       entries.push({ segment, href, type: "config-file", projectId })
+    } else if (prev === "models") {
+      entries.push({ segment, href, type: "model", projectId })
     } else if (prev === "agents") {
       entries.push({ segment, href, type: "agent" })
     } else if (prev === "domains") {
@@ -203,11 +206,13 @@ function BreadcrumbLabel({ entry }: { entry: BreadcrumbEntry }) {
 
   const groupQuery = useQuery({ queryKey: ["variable-group", orgId, entry.projectId, entry.segment], queryFn: () => variableGroups.get(orgId!, entry.projectId!, entry.segment, token!), enabled: !!orgId && !!token && entry.type === "variable-group" })
   const fileQuery = useQuery({ queryKey: ["config-file", orgId, entry.projectId, entry.segment], queryFn: () => configFiles.get(orgId!, entry.projectId!, entry.segment, token!), enabled: !!orgId && !!token && entry.type === "config-file" })
+  const modelQuery = useQuery({ queryKey: ["model", orgId, entry.projectId, entry.segment], queryFn: () => models.get(orgId!, entry.projectId!, entry.segment, token!), enabled: !!orgId && !!token && entry.type === "model" })
   // Same key as the Domains page, so the name is already in the cache.
   const domainQuery = useQuery({ queryKey: ["domain", orgId, entry.segment], queryFn: () => domains.get(orgId!, entry.segment, token!), enabled: !!orgId && !!token && entry.type === "domain" })
   const agentQuery = useQuery({ queryKey: ["agents", orgId], queryFn: () => agents.list(orgId!, token!), enabled: !!orgId && !!token && entry.type === "agent", select: list => list.find(a => a.id === entry.segment) })
   if (entry.type === "variable-group") return <>{groupQuery.data?.name ?? "Variable group"}</>
   if (entry.type === "config-file") return <>{fileQuery.data?.name ?? "Config file"}</>
+  if (entry.type === "model") return <>{modelQuery.data?.name ?? "Model"}</>
   if (entry.type === "agent") return <>{agentQuery.data?.name ?? "Agent"}</>
   if (entry.type === "domain") return <>{domainQuery.data?.base_domain ?? "Domain"}</>
   if (entry.type === "static") return <>{SEGMENT_LABELS[entry.segment] ?? entry.segment}</>
@@ -227,7 +232,7 @@ function BreadcrumbLabel({ entry }: { entry: BreadcrumbEntry }) {
 // ── Switching between siblings ────────────────────────────────────────────────
 
 // A project's sections, so switching projects can keep the one you are on.
-const PROJECT_SECTIONS = ["services", "databases", "stacks", "jobs", "volumes", "routes", "variables", "config-files", "settings"]
+const PROJECT_SECTIONS = ["services", "databases", "stacks", "jobs", "volumes", "routes", "variables", "config-files", "models", "settings"]
 
 const TYPE_ICONS: Partial<Record<ResourceType, typeof Box>> = {
   project: Layers, service: Box, stack: Layers, job: Clock, volume: HardDrive, route: Globe, node: Server,

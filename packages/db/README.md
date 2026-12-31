@@ -84,6 +84,11 @@ Shared GORM models and database utilities. Imported by `apps/api` and `apps/prox
 | `job_variable_groups` | Job ↔ VariableGroup join |
 | `config_files` | Files projected into a workload at an absolute path; body is `EncryptedString` and never read back out (project-scoped) |
 | `service_config_files` | Service ↔ ConfigFile join |
+| `models` | Model files named once in a project: a Hugging Face repository at a commit, or https addresses |
+| `model_credentials` | Saved Hugging Face tokens (`EncryptedString`), of one project and its levels or of every project |
+| `model_files` | A model's files, each with its size and SHA-256 and how that checksum is known |
+| `service_models` | Service ↔ Model join, with the read-only mount path |
+| `model_copies` | A model's files on one machine for one project or level: status, progress, last use |
 
 ### Traffic
 

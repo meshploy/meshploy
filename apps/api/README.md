@@ -66,6 +66,7 @@ packages/server/
 │   ├── webhook_git.go      # Inbound push webhooks for GitLab, Gitea/Forgejo, Bitbucket
 │   ├── template.go         # One-click template catalog
 │   ├── config_file.go      # Config file CRUD + attach/detach
+│   ├── model.go            # Model CRUD, repository lookup, attach/detach, download, check
 │   ├── entitlement.go      # Licence status + activation
 │   ├── brand.go            # An org's brand: by host (public, the sign-in page) or by org
 │   ├── ondemand_tls.go     # Caddy ask endpoint for on-demand TLS
@@ -101,6 +102,9 @@ packages/server/
 │   ├── system.go           # Version info, install/uninstall script serving
 │   ├── template.go         # Template catalog fetch/cache + deploy
 │   ├── config_file.go      # Config files projected into workloads via Secrets
+│   ├── model.go            # Models: CRUD, attachments, which levels may use one
+│   ├── model_copy.go       # A model's copies on machines: download, check, tidy, where a service runs
+│   ├── model_hub.go        # Hugging Face: a repository's files at a commit
 │   ├── exposure.go         # Host-firewall exposure notice + dismissed notices
 │   ├── entitlement.go      # Licence verification + entitlements
 │   ├── brand.go            # An org's brand; Meshploy's until an edition registers a source
@@ -510,6 +514,27 @@ A project is its own production level; each level below it is a project of its o
 | POST | `/orgs/{orgId}/projects/{projectId}/config-files/{fileId}/attach/{serviceId}` | ✓ | Mount a config file into a service |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/config-files/{fileId}/attach/{serviceId}` | ✓ | Unmount a config file from a service |
 
+### Models
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/orgs/{orgId}/projects/{projectId}/models` | ✓ | List the models the project may use, with where each is downloaded and which services use it |
+| POST | `/orgs/{orgId}/projects/{projectId}/models/lookup` | ✓ | List the files of a Hugging Face repository at a commit, with sizes, checksums and license |
+| POST | `/orgs/{orgId}/projects/{projectId}/models` | ✓ | Add a model from Hugging Face or from https addresses |
+| GET | `/orgs/{orgId}/projects/{projectId}/models/{modelId}` | ✓ | Get a model |
+| PATCH | `/orgs/{orgId}/projects/{projectId}/models/{modelId}` | ✓ | Replace a model's files, which services take at their next deploy |
+| DELETE | `/orgs/{orgId}/projects/{projectId}/models/{modelId}` | ✓ | Delete a model no service uses, with its files on every machine |
+| POST | `/orgs/{orgId}/projects/{projectId}/models/{modelId}/download` | ✓ | Download it to a machine ahead of a deploy (`node_id` optional) |
+| POST | `/orgs/{orgId}/projects/{projectId}/models/{modelId}/check` | ✓ | Check every downloaded copy against its checksums |
+| GET | `/orgs/{orgId}/projects/{projectId}/model-tokens` | ✓ | List the Hugging Face tokens the project's models may use, without the tokens |
+| POST | `/orgs/{orgId}/projects/{projectId}/model-tokens` | ✓ | Save a token for the project, or for every project (`every_project`, admins) |
+| PUT | `/orgs/{orgId}/projects/{projectId}/model-tokens/{tokenId}` | ✓ | Replace a saved token |
+| DELETE | `/orgs/{orgId}/projects/{projectId}/model-tokens/{tokenId}` | ✓ | Delete a saved token no model uses |
+| GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/deploy-check` | ✓ | What to know before deploying: whether a machine has the memory it asks for |
+| GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/models` | ✓ | List a service's models, and what its running deployment has |
+| PUT | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/models/{modelId}` | ✓ | Attach a model, or change its folder (`mount_path` optional) |
+| DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/models/{modelId}` | ✓ | Detach a model |
+
 ### Routes
 
 | Method | Path | Auth | Description |
@@ -749,6 +774,7 @@ Worker nodes authenticate with a registration or provisioning token rather than 
 | `K3S_SKIP_TLS_VERIFY` | No | Escape hatch: disables authentication of the cluster connection. Leave unset |
 | `K3S_TOKEN` | No | Node token for workers joining the cluster |
 | `BUILDER_IMAGE` | No | Override the builder container image |
+| `FETCHER_IMAGE` | No | Override the image that downloads models |
 | `DOMAIN` | No | Base domain; seeds the org domain record |
 | `MESH_IP` | No | Gateway's WireGuard mesh IP; seeds the gateway node |
 | `GATEWAY_HOSTNAME` | No | Gateway hostname, used for gateway node seeding |

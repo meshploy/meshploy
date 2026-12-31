@@ -36,6 +36,7 @@ type StackService struct {
 	// deployment rolls out services this apply just created. Assigned after
 	// construction in service.New.
 	deployment *DeploymentService
+	models     *ModelService
 }
 
 // ---------------------------------------------------------------------------
@@ -568,6 +569,9 @@ func (s *StackService) ListServices(ctx context.Context, stackID uuid.UUID) ([]m
 type meshployExt struct {
 	Type     string            `json:"type"`
 	Files    []meshployFile    `json:"files"`
+	Models   []meshployModel   `json:"models"`
+	Ready    *meshployReady    `json:"ready"`
+	Limit    *meshployLimit    `json:"limit"`
 	Source   *meshploySource   `json:"source"`
 	Build    *meshployBuild    `json:"build"`
 	Deploy   *meshployDeploy   `json:"deploy"`
@@ -888,6 +892,14 @@ func (s *StackService) apply(ctx context.Context, stackID uuid.UUID, triggerBy u
 			s.attachVolumeMounts(ctx, svc.ID, svcDef.Volumes, volumesByName)
 			s.syncConfigFiles(ctx, stack, svc.ID, svcName, svcFiles, result)
 			result.Created = append(result.Created, svcName)
+			if !isDatabase {
+				_, err := s.syncExtras(ctx, stack, svc, ext)
+				if err != nil {
+					// Not started without what it reads.
+					result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", svcName, err))
+					continue
+				}
+			}
 			createdIDs = append(createdIDs, svc.ID)
 		} else {
 			updates := map[string]any{
@@ -991,6 +1003,15 @@ func (s *StackService) apply(ctx context.Context, stackID uuid.UUID, triggerBy u
 				changed = true
 			}
 			result.Updated = append(result.Updated, svcName)
+			if !isDatabase {
+				differs, err := s.syncExtras(ctx, stack, &existingSvc, ext)
+				if err != nil {
+					// What runs keeps running until the file is put right.
+					result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", svcName, err))
+					continue
+				}
+				changed = changed || differs
+			}
 			// Never deployed: only created, never started - not stopped.
 			never := existingSvc.DeployedAt == nil
 			if changed || never {

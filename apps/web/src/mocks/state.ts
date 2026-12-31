@@ -16,6 +16,7 @@ export const secondProjectId = "00000000-0000-0000-0000-000000000040"
 export const stagingLevelId = "00000000-0000-0000-0000-0000000000b1"
 export const stagingWebId = "00000000-0000-0000-0000-0000000000b2"
 export const groupId = "00000000-0000-0000-0000-000000000041"
+export const modelId = "00000000-0000-0000-0000-0000000000c6"
 export const fileId = "00000000-0000-0000-0000-000000000042"
 // The managed databases beyond the seeded Postgres, one per engine.
 const demoDatabases = (
@@ -284,6 +285,15 @@ export const db: Record<string, DemoRecord[]> = {
       attached_services: [],
     }),
   ],
+  models: [
+    record({
+      id: modelId, project_id: projectId, name: "auraface", source: "huggingface", repo: "fal/AuraFace-v1",
+      revision: "af6d057c9b0ec4071d4c49c80e3539258798b609", license: "apache-2.0", storage_gb: 1, stack_id: null,
+      files: [{ path: "glintr100.onnx", size_bytes: 260694151, sha256: "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60", checked_against: "publisher" }],
+      services: [],
+      copies: [{ id: "00000000-0000-0000-0000-0000000000c7", node_id: seed.demoNodeWorker.id, node_name: seed.demoNodeWorker.name, level_id: projectId, level_name: "", status: "ready", outdated: false, bytes_done: 260694151, bytes_total: 260694151, message: "", last_used_at: seed.DEMO_NOW }],
+    }),
+  ],
   nodes: [seed.demoNodeGateway, seed.demoNodeWorker, seed.demoLaptop, seed.demoPhone, seed.demoLeavingMac].map((n) => ({
     ...n,
     // What runs where: the worker carries staging and the Experiments
@@ -547,6 +557,7 @@ export function projectCounts(p: DemoRecord) {
     stacks_count: count("stacks"),
     volumes_count: count("volumes"),
     config_files_count: count("config-files"),
+    models_count: count("models"),
     stats: projectStats(p),
     levels: db.projects
       .filter((l) => l.parent_project_id === p.id && !l.preview_of)
@@ -573,6 +584,7 @@ export function projectStats(p: DemoRecord) {
   }
   for (const g of mine("variable-groups")) add("variables", g.service_id ? "published" : "shared")
   for (const f of mine("config-files")) add("config_files", f.attached_services?.length ? "attached" : "unused")
+  for (const m of mine("models")) add("models", (m.services ?? []).length ? "attached" : "unused")
   return out
 }
 

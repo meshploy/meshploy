@@ -55,6 +55,8 @@ var pathScopes = map[string]scope{
 	"projects/variable-groups": {model: &db.VariableGroup{}, id: "id", owner: "project_id"},
 	"projects/previews":        {model: &db.Preview{}, id: "id", owner: "project_id"},
 	"projects/config-files":    {model: &db.ConfigFile{}, id: "id", owner: "project_id"},
+	// A model is named under the levels that may use it, not only its own:
+	// ModelService finds it among those.
 
 	"services/deployments":  {model: &db.Deployment{}, id: "id", owner: "service_id"},
 	"services/backups":      {model: &db.BackupConfig{}, id: "id", owner: "service_id"},

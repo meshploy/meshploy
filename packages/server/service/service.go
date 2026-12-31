@@ -36,6 +36,7 @@ type Services struct {
 	Nodes           *NodeService
 	Workloads       *WorkloadService
 	ConfigFiles     *ConfigFileService
+	Models          *ModelService
 	Orphans         *OrphanService
 	Placement       *PlacementService
 	ProjectMaps     *ProjectMapService
@@ -306,6 +307,12 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	workloads.git = gitSvc
 	configFiles := &ConfigFileService{db: db, deployment: deployments}
 	deployments.configFiles = configFiles
+	placement := &PlacementService{db: db, k8s: k8sClient, workloads: workloads}
+	models := &ModelService{db: db, k8s: k8sClient, placement: placement, sandbox: sandbox, hub: newModelHub(huggingFace)}
+	if c != nil {
+		models.image = c.FetcherImage
+	}
+	deployments.models = models
 
 	nodes.headscale = headscaleSvc
 	nodes.domains = domains
@@ -346,8 +353,9 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 		Promotions:      &PromotionService{db: db, projects: projects, deployments: deployments, workloads: workloads, backups: backups},
 		ConfigFiles:     configFiles,
 		Orphans:         &OrphanService{db: db, k8s: k8sClient, workloads: workloads},
-		Placement:       &PlacementService{db: db, k8s: k8sClient, workloads: workloads},
-		Stacks:          &StackService{db: db, git: gitSvc, workload: workloads, volumes: volumes, routes: routes, configFiles: configFiles, deployment: deployments},
+		Placement:       placement,
+		Models:          models,
+		Stacks:          &StackService{db: db, git: gitSvc, workload: workloads, volumes: volumes, routes: routes, configFiles: configFiles, deployment: deployments, models: models},
 		Nodes:           nodes,
 		Workloads:       workloads,
 		Volumes:         volumes,
@@ -400,6 +408,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	if k8sClient != nil {
 		go workloads.StartStatusReconciler(context.Background())
 		go volumes.StartVolumeStatusReconciler(context.Background())
+		go models.StartReconciler(context.Background())
 	}
 
 	go backups.StartScheduler(context.Background())

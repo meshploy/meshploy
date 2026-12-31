@@ -14,6 +14,7 @@ const STAT_ORDER: Record<string, string[]> = {
   volumes: ["ready", "idle", "failed"],
   variables: ["shared", "published"],
   config_files: ["attached", "unused"],
+  models: ["attached", "unused"],
   jobs: ["scheduled", "manual", "failed"],
 }
 const STAT_LABEL: Record<string, string> = { https: "HTTPS", tcp: "TCP", published: "from services" }

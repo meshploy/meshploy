@@ -12,6 +12,7 @@ on:
       - "apps/proxy/**"
       - "packages/proxy/**"
       - "apps/builder/**"
+      - "apps/fetcher/**"
       - "deploy/**"
       - "packages/db/**"
       # The API core moved here from apps/api/internal — without these, a
@@ -49,6 +50,7 @@ jobs:
       web:     ${{ steps.filter.outputs.web }}
       proxy:   ${{ steps.filter.outputs.proxy }}
       builder: ${{ steps.filter.outputs.builder }}
+      fetcher: ${{ steps.filter.outputs.fetcher }}
       caddy:   ${{ steps.filter.outputs.caddy }}
       release: ${{ steps.release.outputs.release }}
       version: ${{ steps.release.outputs.version }}
@@ -102,6 +104,9 @@ jobs:
 
             builder:
               - "apps/builder/**"
+
+            fetcher:
+              - "apps/fetcher/**"
 
             caddy:
               - "deploy/caddy/**"
@@ -439,6 +444,60 @@ jobs:
         with:
           context: .
           file: apps/builder/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ── Fetcher ───────────────────────────────────────────────────────────────────
+  # Downloads the files of a model onto the machine an app runs on.
+  fetcher:
+    needs: changes
+    if: needs.changes.outputs.fetcher == 'true' || github.event_name == 'workflow_dispatch' || needs.changes.outputs.release == 'true'
+    name: Fetcher
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.ORG }}/fetcher
+          tags: |
+            type=sha,prefix=,format=short
+            type=raw,value=main,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ needs.changes.outputs.release == 'true' }}
+            type=semver,pattern={{version}},value=v${{ needs.changes.outputs.version }},enable=${{ needs.changes.outputs.release == 'true' }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.changes.outputs.version }},enable=${{ needs.changes.outputs.release == 'true' }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          # Docker Hub's images come from Google's mirror of it, and from Docker Hub
+          # itself only for what the mirror lacks: GitHub's runners share one login
+          # there, and no image builds while it is refused.
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/fetcher/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

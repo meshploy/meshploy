@@ -28,6 +28,7 @@ type ProjectCounts struct {
 	StacksCount      int       `gorm:"column:stacks_count"    json:"stacks_count"`
 	VolumesCount     int       `gorm:"column:volumes_count"   json:"volumes_count"`
 	ConfigFilesCount int       `gorm:"column:config_files_count" json:"config_files_count"`
+	ModelsCount      int       `gorm:"column:models_count" json:"models_count"`
 }
 
 // ProjectWithCounts bundles a project with its resource counts.
@@ -117,7 +118,8 @@ func (s *ProjectService) ListWithCounts(ctx context.Context, orgID uuid.UUID, op
 			COALESCE(j.jobs_count,      0) AS jobs_count,
 			COALESCE(st.stacks_count,   0) AS stacks_count,
 			COALESCE(v.volumes_count,   0) AS volumes_count,
-			COALESCE(cf.config_files_count, 0) AS config_files_count
+			COALESCE(cf.config_files_count, 0) AS config_files_count,
+			COALESCE(m.models_count,    0) AS models_count
 		FROM projects p
 		LEFT JOIN (
 			SELECT project_id,
@@ -167,8 +169,14 @@ func (s *ProjectService) ListWithCounts(ctx context.Context, orgID uuid.UUID, op
 			WHERE project_id IN ?
 			GROUP BY project_id
 		) cf ON cf.project_id = p.id
+		LEFT JOIN (
+			SELECT project_id, COUNT(*) AS models_count
+			FROM models
+			WHERE project_id IN ?
+			GROUP BY project_id
+		) m ON m.project_id = p.id
 		WHERE p.id IN ?
-	`, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs).Scan(&counts).Error; err != nil {
+	`, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs, projectIDs).Scan(&counts).Error; err != nil {
 		// Returned, not dropped: an ignored error here once showed every
 		// project as empty after the secrets table was retired.
 		return nil, err
@@ -224,8 +232,9 @@ func (s *ProjectService) GetWithCounts(ctx context.Context, projectID uuid.UUID)
 			(SELECT COUNT(*) FROM jobs j     WHERE j.project_id   = ?) AS jobs_count,
 			(SELECT COUNT(*) FROM stacks st  WHERE st.project_id  = ?) AS stacks_count,
 			(SELECT COUNT(*) FROM volumes v  WHERE v.project_id   = ?) AS volumes_count,
-			(SELECT COUNT(*) FROM config_files cf WHERE cf.project_id = ?) AS config_files_count
-	`, projectID, projectID, projectID, projectID, projectID, projectID, projectID, projectID, projectID, projectID).Scan(&counts).Error; err != nil {
+			(SELECT COUNT(*) FROM config_files cf WHERE cf.project_id = ?) AS config_files_count,
+			(SELECT COUNT(*) FROM models m WHERE m.project_id = ?) AS models_count
+	`, projectID, projectID, projectID, projectID, projectID, projectID, projectID, projectID, projectID, projectID, projectID).Scan(&counts).Error; err != nil {
 		return nil, err
 	}
 	result := &ProjectWithCounts{Project: *project}
@@ -315,6 +324,7 @@ func (s *ProjectService) Stats(ctx context.Context, projectIDs []uuid.UUID) (map
 		{"jobs", &db.Job{}, "'failed'", "status = ?", []any{db.JobStatusFailed}},
 		{"variables", &db.VariableGroup{}, "CASE WHEN service_id IS NULL THEN 'shared' ELSE 'published' END", "TRUE", nil},
 		{"config_files", &db.ConfigFile{}, "CASE WHEN EXISTS (SELECT 1 FROM service_config_files scf WHERE scf.config_file_id = config_files.id) THEN 'attached' ELSE 'unused' END", "TRUE", nil},
+		{"models", &db.Model{}, "CASE WHEN EXISTS (SELECT 1 FROM service_models sm WHERE sm.model_id = models.id) THEN 'attached' ELSE 'unused' END", "TRUE", nil},
 	}
 	for _, q := range queries {
 		rows, err := countBy(q.model, q.key, q.where, q.args...)

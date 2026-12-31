@@ -85,6 +85,9 @@ func updateCopy(ctx context.Context, tx *gorm.DB, src db.Service, dst *db.Servic
 	if err := copyAttachedGroups(ctx, tx, src.ID, dst.ID); err != nil {
 		return err
 	}
+	if err := copyAttachedModels(ctx, tx, src.ID, dst); err != nil {
+		return err
+	}
 	// Routes made since; one that is there already keeps its name and is left.
 	var level db.Project
 	if err := tx.First(&level, "id = ?", dst.ProjectID).Error; err != nil {
@@ -242,6 +245,17 @@ func definitionOf(ctx context.Context, tx *gorm.DB, src db.Service) (string, err
 	}
 	if err := add(ports, groups, mounts, routes); err != nil {
 		return "", err
+	}
+	// Added only where there are any, so what a service without models hashes
+	// to does not depend on there being models at all.
+	var models []db.ServiceModel
+	if err := tx.Preload("Model").Where("service_id = ?", src.ID).Order("mount_path").Find(&models).Error; err != nil {
+		return "", err
+	}
+	for _, m := range models {
+		if err := add("model", m.ModelID, m.MountPath, m.Model.SpecHash); err != nil {
+			return "", err
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

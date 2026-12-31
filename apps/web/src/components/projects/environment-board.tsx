@@ -853,6 +853,15 @@ export function PromoteDialog({
             ))}
           </div>
         )}
+        {notes.some((n) => n.models?.length && moves.some((c) => c.service_name === n.service_name)) && (
+          <div className="space-y-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-300/90" data-testid="model-notes">
+            {notes.filter((n) => n.models?.length && moves.some((c) => c.service_name === n.service_name)).map((n) => (
+              <p key={n.service_name}>
+                <strong className="font-semibold">{n.service_name}</strong> keeps {to.name}&apos;s own models. {n.models!.join(". ")}.
+              </p>
+            ))}
+          </div>
+        )}
         {arriving.length > 0 && (
           <div className="space-y-1 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-300/90" data-testid="arriving">
             {arriving.map((n) => (

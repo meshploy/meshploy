@@ -52,6 +52,8 @@ func (h *Handler) Register(api huma.API) {
 	h.registerEmailConfigRoutes(api)
 	h.registerVariableGroupRoutes(api)
 	h.registerConfigFileRoutes(api)
+	h.registerModelRoutes(api)
+	h.registerModelTokenRoutes(api)
 	h.registerJobRoutes(api)
 	h.registerStackRoutes(api)
 	h.registerTemplateRoutes(api)

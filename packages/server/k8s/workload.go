@@ -105,6 +105,8 @@ func literalArgs(args []string) []string {
 type VolumeAttachment struct {
 	PVCName   string // K8s PVC name
 	MountPath string
+	// ReadOnly is a claim the workload only reads, a model's files.
+	ReadOnly bool
 }
 
 // ApplyDeployment creates or updates a K8s Deployment.
@@ -232,6 +234,7 @@ func workloadPod(p WorkloadParams) (map[string]string, corev1.PodSpec) {
 		container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
 			Name:      volName,
 			MountPath: va.MountPath,
+			ReadOnly:  va.ReadOnly,
 		})
 		podVolumes = append(podVolumes, corev1.Volume{
 			Name: volName,
@@ -312,10 +315,13 @@ func progressDeadline(p WorkloadParams) *int32 {
 // the old pod went on serving.
 //
 // Everything else keeps the rolling update, which is what makes a deploy of a
-// stateless service invisible to its callers.
+// stateless service invisible to its callers. A claim that is only read is no
+// reason to stop the old pod: both can read it.
 func rolloutStrategy(p WorkloadParams) appsv1.DeploymentStrategy {
-	if len(p.VolumeMounts) > 0 {
-		return appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}
+	for _, v := range p.VolumeMounts {
+		if !v.ReadOnly {
+			return appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}
+		}
 	}
 	return appsv1.DeploymentStrategy{Type: appsv1.RollingUpdateDeploymentStrategyType}
 }

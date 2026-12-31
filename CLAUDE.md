@@ -15,6 +15,7 @@ meshploy/
 │   ├── cli/          # Static Go binary — node & cluster management CLI
 │   ├── web/          # Vite + React 19 + TanStack Router frontend
 │   ├── builder/      # Builder image (meshploy-build): git clone + Railpack / Dockerfile
+│   ├── fetcher/      # Fetcher image: downloads a model's files onto a machine and checks them, no dependencies
 │   └── docs/         # Astro Starlight docs site, generated from the repo's READMEs by sync-docs.mjs
 ├── packages/
 │   ├── db/           # Shared GORM + PostgreSQL models (imported by api and proxy)
@@ -86,6 +87,9 @@ A level holds only what has been put in it. Across levels a service is one **lin
 Whatever a level does not have it **borrows** from the nearest level above: a service's published variable group is resolved at every deploy to the nearest copy at or above the consumer's level (`VariableGroupService.nearestCopies`). Databases are never promoted; a level either borrows the one above (writes reach its data, which the console says) or gets its own copy, empty or cloned from the source's latest backup (`PromotionService.OwnDatabase`, `BackupService.RestoreInto`). A level never uses anything from **below** it: a shared group belonging to a lower level, or a published one whose service has no running copy at or above, is refused with `ErrBorrowFromBelow` - at deploy, and by Promote, which skips the service (`from_below`) and says in the dialog what the target needs first (`PromotionService.Preflight`). A service leaving a group, or a group deleted, hands the copies above its entry back the entry's auto-deploy (`releaseLineages`). Promote orders images by when they were **built** (`DeploymentService.ImageOrigin`, following `from_deployment_id` through redeploys, rollbacks and promotions), so a rollback or redeploy above makes nothing newer. A level above a group's entry that runs something built there (a hotfix: `arrival` build or image on the board) is replaced only by an explicit Overwrite (`?overwrite=true`); Deploy there asks first, offering a plain redeploy (`POST .../redeploy`) instead of a build. Deleting a project or a level takes its workloads and namespace out of the cluster before its rows (`PromotionService.DeleteProject`/`DeleteLevel`). A service's delete confirmation lists who reads its published variables at any level (`VariableGroupService.Dependents`), and a job whose variables cannot be read fails its run instead of running without them. A route in a level derives its hostname (`app` in staging is `app-staging`); a subdomain ending in a level's name is refused; renaming a level re-derives its hostnames but not its namespace.
 
 A **pull request preview** (`service/preview.go`) is a project row like a level, with `projects.preview_of` naming the level it copies and `env_level` 1000. It is not in the chain: `Levels` leaves it out, and it cannot be promoted, renamed, copied into or built below (`ErrIsPreview`). `PreviewService.Sync` lists the open pull requests of the services' repositories (every three minutes, and after a push or pull request webhook) and is the only thing that makes and deletes previews; a list that could not be read closes nothing. A fork's pull request gets none. Each keeps one comment on its pull request, edited as what it says changes (`service/preview_comment.go`); our own edit does not count as activity. A preview borrows from the level it copies and up, but never a production database unless `preview_settings.use_production_database` says so: it gets an empty one, and `nearestCopies` and `checkTypedDatabases` refuse a deploy that would reach production's. What it copies of a service (`service/preview_copy.go`) includes its config files, and empty volumes for its volumes. `previews.copies` holds a hash of what each copy was made from: at a push, a copy whose original has changed since takes the change, and one whose watched paths the push did not touch is not built. `PreviewService.ProductionServices` names what else of production previews call, which the settings warn of. Deleting the project deletes the comments too (`PreviewService.forget`). GitHub Apps, GitLab and Gitea/Forgejo (`service/git_pulls.go`); not Bitbucket. Outside GitHub, comments are written as the token's owner. A Gitea pull request without a branch (pushed to `refs/for`, which anyone who can read may do) counts as a fork's.
+
+### Models
+A **model** (`service/model.go`) is a set of files an app reads, from Hugging Face at a pinned commit or from https addresses, attached to apps and mounted read-only (`/models/<name>` by default). The files are on a machine's own disk: a **copy** (`model_copies`, one per model content, namespace and node) is a volume the fetcher's Job fills and checks by SHA-256, so an app with models runs on one machine that has them (`ModelService.chooseNode`: its pin, its volumes' node, one with the files, the most free memory). A deploy waits for the copy with the running version left up, and an attachment or a change of files takes effect at the next deploy. A copy unused for a week is removed. A level uses its own models and those above it; promotion moves the image only.
 
 ### Request limit
 A service can take a set number of requests at a time (`services.max_concurrent`, 0 for any), with a line of `max_waiting` that each wait `max_wait_secs`; past that the proxy answers 503 with `Retry-After` (`packages/proxy/limit.go`). It counts what comes through routes, for the service as a whole, and changes without a deploy.
@@ -197,13 +201,14 @@ Required in `.env` at the monorepo root:
 | `HEADSCALE_USER` | Headscale user pre-auth keys are created under (default: `meshploy`) |
 | `BUILD_CACHE_LIMIT_GB` | Each project's build cache is trimmed back under this after every build (default: `5`; `0` = no cap). The builder applies it, so it needs a builder image that knows `CACHE_LIMIT_MB` |
 | `BUILDER_IMAGE` | Override the builder container image (default: `ghcr.io/meshploy/builder:latest`, or `:main` on an edge API) |
+| `FETCHER_IMAGE` | Override the image that downloads models (default: `ghcr.io/meshploy/fetcher`, same tags as the builder) |
 | `HOST_DIR` | Where the host agent (`meshploy host serve`, run by `meshployd.service` on the gateway) reports (default: `/var/lib/meshploy/host`). docker-compose mounts its `state/` read-only and its `inbox/` read-write for requests (Dokploy detect and plan, domain apply, the registry's weekly garbage collection); missing or stale reports make firewall verdicts `unknown`. Through a cluster agent (`CLUSTER_AGENT`) the folder is on the agent's machine and reached through the agent, which carries `domain.apply` and `registry.gc` only (`hostagent.Folder`) |
 | `MESHPLOY_INSTALL` | `edge` on the edge of a cluster whose platform runs elsewhere (`install.sh` with a provisioning token minted for the cluster agent). Its `.env` also names `COMPOSE_FILE=docker-compose.edge.yml`, which the CLI's compose calls pass on. `server-upgrade` there upgrades the edge's own stack and its cluster agent, and refuses `--ee`. The platform asks for it with a `server.upgrade` host request through the agent (`POST /api/v1/system/edge-upgrade`), which the edge's updater runs; its progress comes back as `state/upgrade.json` |
 | `UPGRADE_DIR` | Where the console and the host-side updater meet (default: `/var/lib/meshploy/upgrade`). docker-compose mounts its `inbox/` read-write and `state/` read-only, so the API can queue an upgrade but never run one |
 
 ---
 
-## packages/db — schema (72 CE tables)
+## packages/db — schema (77 CE tables)
 
 Full schema documented in `packages/db/README.md`. Key groups:
 
@@ -215,6 +220,7 @@ Full schema documented in `packages/db/README.md`. Key groups:
 | Workloads | `stacks`, `stack_runs`, `services`, `service_ports`, `build_configs`, `database_configs`, `volumes`, `volume_mounts`, `volume_backup_configs` |
 | Variable Groups | `variable_groups`, `variable_group_items`, `service_variable_groups`, `job_variable_groups` |
 | Config Files | `config_files`, `service_config_files` |
+| Models | `models`, `model_credentials`, `model_files`, `service_models`, `model_copies` |
 | Traffic | `routes`, `route_targets`, `tcp_routes`, `edge_fallbacks`, `edge_versions` |
 | Discovery | `ignored_endpoints` |
 | History | `deployments`, `jobs`, `job_runs` |
@@ -289,6 +295,8 @@ packages/server/
 │   ├── domain.go           # Domain CRUD + DNS verification
 │   ├── system.go           # Version, exposure notice, upgrade requests, install/uninstall scripts
 │   ├── config_file.go      # Config file CRUD + attach/detach
+│   ├── model.go            # Models: CRUD, repository lookup, attach/detach, download, check
+│   ├── model_token.go      # Saved Hugging Face tokens: list, add, replace, delete
 │   ├── template.go         # One-click template catalog + deploy
 │   ├── entitlement.go      # Licence status + activation
 │   ├── brand.go            # An org's brand: by host (public, the sign-in page) or by org
@@ -339,6 +347,11 @@ packages/server/
 │   ├── exposure.go         # Host-firewall exposure notice + dismissed notices
 │   ├── upgrade.go          # Console upgrades: queue a request, read the host updater's progress
 │   ├── config_file.go      # Config files projected into workloads via Secrets
+│   ├── model.go            # Models: CRUD, attachments, which levels may use one
+│   ├── stack_models.go     # Models, ready checks and request limits written in a stack's file
+│   ├── model_copy.go       # A model's copies on machines: download, check, tidy, the node a service runs on
+│   ├── model_hub.go        # Hugging Face: a repository's files at a commit
+│   ├── model_token.go      # Saved Hugging Face tokens, a project's or the organization's
 │   ├── template.go         # One-click template deploy: resolve, stack, routes
 │   ├── entitlement.go      # Licence verification + entitlements
 │   ├── brand.go            # An org's brand; Meshploy's until an edition registers a source

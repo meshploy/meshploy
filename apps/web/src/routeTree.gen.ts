@@ -65,6 +65,8 @@ import { Route as AppProjectsIdConfigFilesIndexRouteImport } from './routes/_app
 import { Route as AppProjectsIdConfigFilesFileIdRouteImport } from './routes/_app/projects/$id/config-files/$fileId'
 import { Route as AppProjectsIdJobsIndexRouteImport } from './routes/_app/projects/$id/jobs/index'
 import { Route as AppProjectsIdJobsJobIdRouteRouteImport } from './routes/_app/projects/$id/jobs/$jobId/route'
+import { Route as AppProjectsIdModelsIndexRouteImport } from './routes/_app/projects/$id/models/index'
+import { Route as AppProjectsIdModelsModelIdRouteImport } from './routes/_app/projects/$id/models/$modelId'
 import { Route as AppProjectsIdRoutesIndexRouteImport } from './routes/_app/projects/$id/routes/index'
 import { Route as AppProjectsIdRoutesRouteIdRouteImport } from './routes/_app/projects/$id/routes/$routeId'
 import { Route as AppProjectsIdServicesIndexRouteImport } from './routes/_app/projects/$id/services/index'
@@ -385,6 +387,18 @@ const AppProjectsIdJobsJobIdRouteRoute =
     path: '/jobs/$jobId',
     getParentRoute: () => AppProjectsIdRouteRoute,
   } as any)
+const AppProjectsIdModelsIndexRoute =
+  AppProjectsIdModelsIndexRouteImport.update({
+    id: '/models/',
+    path: '/models/',
+    getParentRoute: () => AppProjectsIdRouteRoute,
+  } as any)
+const AppProjectsIdModelsModelIdRoute =
+  AppProjectsIdModelsModelIdRouteImport.update({
+    id: '/models/$modelId',
+    path: '/models/$modelId',
+    getParentRoute: () => AppProjectsIdRouteRoute,
+  } as any)
 const AppProjectsIdRoutesIndexRoute =
   AppProjectsIdRoutesIndexRouteImport.update({
     id: '/',
@@ -639,11 +653,13 @@ export interface FileRoutesByFullPath {
   '/projects/$id/services/$serviceId': typeof AppProjectsIdServicesServiceIdRouteRouteWithChildren
   '/projects/$id/stacks/$stackId': typeof AppProjectsIdStacksStackIdRouteRouteWithChildren
   '/projects/$id/config-files/$fileId': typeof AppProjectsIdConfigFilesFileIdRoute
+  '/projects/$id/models/$modelId': typeof AppProjectsIdModelsModelIdRoute
   '/projects/$id/routes/$routeId': typeof AppProjectsIdRoutesRouteIdRoute
   '/projects/$id/variables/$groupId': typeof AppProjectsIdVariablesGroupIdRoute
   '/projects/$id/volumes/$volumeId': typeof AppProjectsIdVolumesVolumeIdRoute
   '/projects/$id/config-files/': typeof AppProjectsIdConfigFilesIndexRoute
   '/projects/$id/jobs/': typeof AppProjectsIdJobsIndexRoute
+  '/projects/$id/models/': typeof AppProjectsIdModelsIndexRoute
   '/projects/$id/routes/': typeof AppProjectsIdRoutesIndexRoute
   '/projects/$id/services/': typeof AppProjectsIdServicesIndexRoute
   '/projects/$id/stacks/': typeof AppProjectsIdStacksIndexRoute
@@ -722,11 +738,13 @@ export interface FileRoutesByTo {
   '/projects/$id/settings': typeof AppProjectsIdSettingsRoute
   '/projects/$id': typeof AppProjectsIdIndexRoute
   '/projects/$id/config-files/$fileId': typeof AppProjectsIdConfigFilesFileIdRoute
+  '/projects/$id/models/$modelId': typeof AppProjectsIdModelsModelIdRoute
   '/projects/$id/routes/$routeId': typeof AppProjectsIdRoutesRouteIdRoute
   '/projects/$id/variables/$groupId': typeof AppProjectsIdVariablesGroupIdRoute
   '/projects/$id/volumes/$volumeId': typeof AppProjectsIdVolumesVolumeIdRoute
   '/projects/$id/config-files': typeof AppProjectsIdConfigFilesIndexRoute
   '/projects/$id/jobs': typeof AppProjectsIdJobsIndexRoute
+  '/projects/$id/models': typeof AppProjectsIdModelsIndexRoute
   '/projects/$id/routes': typeof AppProjectsIdRoutesIndexRoute
   '/projects/$id/services': typeof AppProjectsIdServicesIndexRoute
   '/projects/$id/stacks': typeof AppProjectsIdStacksIndexRoute
@@ -814,11 +832,13 @@ export interface FileRoutesById {
   '/_app/projects/$id/services/$serviceId': typeof AppProjectsIdServicesServiceIdRouteRouteWithChildren
   '/_app/projects/$id/stacks/$stackId': typeof AppProjectsIdStacksStackIdRouteRouteWithChildren
   '/_app/projects/$id/config-files/$fileId': typeof AppProjectsIdConfigFilesFileIdRoute
+  '/_app/projects/$id/models/$modelId': typeof AppProjectsIdModelsModelIdRoute
   '/_app/projects/$id/routes/$routeId': typeof AppProjectsIdRoutesRouteIdRoute
   '/_app/projects/$id/variables/$groupId': typeof AppProjectsIdVariablesGroupIdRoute
   '/_app/projects/$id/volumes/$volumeId': typeof AppProjectsIdVolumesVolumeIdRoute
   '/_app/projects/$id/config-files/': typeof AppProjectsIdConfigFilesIndexRoute
   '/_app/projects/$id/jobs/': typeof AppProjectsIdJobsIndexRoute
+  '/_app/projects/$id/models/': typeof AppProjectsIdModelsIndexRoute
   '/_app/projects/$id/routes/': typeof AppProjectsIdRoutesIndexRoute
   '/_app/projects/$id/services/': typeof AppProjectsIdServicesIndexRoute
   '/_app/projects/$id/stacks/': typeof AppProjectsIdStacksIndexRoute
@@ -905,11 +925,13 @@ export interface FileRouteTypes {
     | '/projects/$id/services/$serviceId'
     | '/projects/$id/stacks/$stackId'
     | '/projects/$id/config-files/$fileId'
+    | '/projects/$id/models/$modelId'
     | '/projects/$id/routes/$routeId'
     | '/projects/$id/variables/$groupId'
     | '/projects/$id/volumes/$volumeId'
     | '/projects/$id/config-files/'
     | '/projects/$id/jobs/'
+    | '/projects/$id/models/'
     | '/projects/$id/routes/'
     | '/projects/$id/services/'
     | '/projects/$id/stacks/'
@@ -988,11 +1010,13 @@ export interface FileRouteTypes {
     | '/projects/$id/settings'
     | '/projects/$id'
     | '/projects/$id/config-files/$fileId'
+    | '/projects/$id/models/$modelId'
     | '/projects/$id/routes/$routeId'
     | '/projects/$id/variables/$groupId'
     | '/projects/$id/volumes/$volumeId'
     | '/projects/$id/config-files'
     | '/projects/$id/jobs'
+    | '/projects/$id/models'
     | '/projects/$id/routes'
     | '/projects/$id/services'
     | '/projects/$id/stacks'
@@ -1079,11 +1103,13 @@ export interface FileRouteTypes {
     | '/_app/projects/$id/services/$serviceId'
     | '/_app/projects/$id/stacks/$stackId'
     | '/_app/projects/$id/config-files/$fileId'
+    | '/_app/projects/$id/models/$modelId'
     | '/_app/projects/$id/routes/$routeId'
     | '/_app/projects/$id/variables/$groupId'
     | '/_app/projects/$id/volumes/$volumeId'
     | '/_app/projects/$id/config-files/'
     | '/_app/projects/$id/jobs/'
+    | '/_app/projects/$id/models/'
     | '/_app/projects/$id/routes/'
     | '/_app/projects/$id/services/'
     | '/_app/projects/$id/stacks/'
@@ -1514,6 +1540,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsIdJobsJobIdRouteRouteImport
       parentRoute: typeof AppProjectsIdRouteRoute
     }
+    '/_app/projects/$id/models/': {
+      id: '/_app/projects/$id/models/'
+      path: '/models'
+      fullPath: '/projects/$id/models/'
+      preLoaderRoute: typeof AppProjectsIdModelsIndexRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
+    '/_app/projects/$id/models/$modelId': {
+      id: '/_app/projects/$id/models/$modelId'
+      path: '/models/$modelId'
+      fullPath: '/projects/$id/models/$modelId'
+      preLoaderRoute: typeof AppProjectsIdModelsModelIdRouteImport
+      parentRoute: typeof AppProjectsIdRouteRoute
+    }
     '/_app/projects/$id/routes/': {
       id: '/_app/projects/$id/routes/'
       path: '/'
@@ -1873,10 +1913,12 @@ interface AppProjectsIdRouteRouteChildren {
   AppProjectsIdServicesServiceIdRouteRoute: typeof AppProjectsIdServicesServiceIdRouteRouteWithChildren
   AppProjectsIdStacksStackIdRouteRoute: typeof AppProjectsIdStacksStackIdRouteRouteWithChildren
   AppProjectsIdConfigFilesFileIdRoute: typeof AppProjectsIdConfigFilesFileIdRoute
+  AppProjectsIdModelsModelIdRoute: typeof AppProjectsIdModelsModelIdRoute
   AppProjectsIdVariablesGroupIdRoute: typeof AppProjectsIdVariablesGroupIdRoute
   AppProjectsIdVolumesVolumeIdRoute: typeof AppProjectsIdVolumesVolumeIdRoute
   AppProjectsIdConfigFilesIndexRoute: typeof AppProjectsIdConfigFilesIndexRoute
   AppProjectsIdJobsIndexRoute: typeof AppProjectsIdJobsIndexRoute
+  AppProjectsIdModelsIndexRoute: typeof AppProjectsIdModelsIndexRoute
   AppProjectsIdServicesIndexRoute: typeof AppProjectsIdServicesIndexRoute
   AppProjectsIdStacksIndexRoute: typeof AppProjectsIdStacksIndexRoute
   AppProjectsIdVariablesIndexRoute: typeof AppProjectsIdVariablesIndexRoute
@@ -1899,10 +1941,12 @@ const AppProjectsIdRouteRouteChildren: AppProjectsIdRouteRouteChildren = {
   AppProjectsIdStacksStackIdRouteRoute:
     AppProjectsIdStacksStackIdRouteRouteWithChildren,
   AppProjectsIdConfigFilesFileIdRoute: AppProjectsIdConfigFilesFileIdRoute,
+  AppProjectsIdModelsModelIdRoute: AppProjectsIdModelsModelIdRoute,
   AppProjectsIdVariablesGroupIdRoute: AppProjectsIdVariablesGroupIdRoute,
   AppProjectsIdVolumesVolumeIdRoute: AppProjectsIdVolumesVolumeIdRoute,
   AppProjectsIdConfigFilesIndexRoute: AppProjectsIdConfigFilesIndexRoute,
   AppProjectsIdJobsIndexRoute: AppProjectsIdJobsIndexRoute,
+  AppProjectsIdModelsIndexRoute: AppProjectsIdModelsIndexRoute,
   AppProjectsIdServicesIndexRoute: AppProjectsIdServicesIndexRoute,
   AppProjectsIdStacksIndexRoute: AppProjectsIdStacksIndexRoute,
   AppProjectsIdVariablesIndexRoute: AppProjectsIdVariablesIndexRoute,

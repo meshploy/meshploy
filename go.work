@@ -4,6 +4,7 @@ use (
 	./apps/api
 	./apps/cli
 	./apps/cluster-agent
+	./apps/fetcher
 	./apps/proxy
 	./packages/client
 	./packages/db

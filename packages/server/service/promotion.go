@@ -229,6 +229,9 @@ func copyService(ctx context.Context, tx *gorm.DB, src db.Service, level uuid.UU
 	if err := copyAttachedGroups(ctx, tx, src.ID, dst.ID); err != nil {
 		return nil, err
 	}
+	if err := copyAttachedModels(ctx, tx, src.ID, &dst); err != nil {
+		return nil, err
+	}
 	var levelProject db.Project
 	if err := tx.WithContext(ctx).First(&levelProject, "id = ?", level).Error; err != nil {
 		return nil, err
@@ -1463,6 +1466,9 @@ func (s *PromotionService) DeleteLevel(ctx context.Context, levelID uuid.UUID) (
 	if level.ParentProjectID == nil {
 		return nil, ErrDeleteProduction
 	}
+	if err := refuseModelsUsedBelow(ctx, s.db, level.ID); err != nil {
+		return nil, err
+	}
 	defer lockPreviews(*level.ParentProjectID)()
 	forget := func() {}
 	if s.forgetPreviews != nil && level.PreviewOf == nil {
@@ -1629,6 +1635,9 @@ type PreflightNote struct {
 	// Blocked says what the target needs first, when its variables would
 	// come from below it.
 	Blocked string `json:"blocked,omitempty"`
+	// Models says which models the target's copy reads other files of, or
+	// none: promoting moves the image, not the models.
+	Models []string `json:"models,omitempty"`
 }
 
 // Preflight notes each of the group's services in level before promoting it
@@ -1653,6 +1662,11 @@ func (s *PromotionService) Preflight(ctx context.Context, level, groupID uuid.UU
 		var up db.Service
 		if s.db.WithContext(ctx).Where("project_id = ? AND COALESCE(lineage_id, id) = ?", next, m.LineageID).First(&up).Error == nil {
 			attached = up.ID
+			if s.deployments.models != nil {
+				if note.Models, err = s.deployments.models.modelDifferences(ctx, src.ID, up.ID); err != nil {
+					return nil, err
+				}
+			}
 		} else {
 			note.NewThere = true
 			note.OwnVariables = len(appk8s.ParseEnvBlock(string(src.EnvVars)))
