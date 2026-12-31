@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
+	"github.com/meshploy/packages/server/templates"
 	"k8s.io/apimachinery/pkg/api/resource"
 )
 
@@ -30,6 +31,7 @@ const (
 	HintStartCommand = "start_command" // the builder found nothing to run
 	HintMemory       = "memory"        // dependencies known to need more than the limit
 	HintPort         = "port"          // the app listens somewhere the service does not send traffic
+	HintSecurity     = "security"      // its image has a hole a newer version closes; stays until it is gone
 )
 
 // Hint fix actions: what the console changes when the fix is taken.
@@ -48,6 +50,10 @@ type Hint struct {
 	Fixes  []HintFix `json:"fixes,omitempty"`
 	// DeploymentID is the build the advice comes from, when it comes from one.
 	DeploymentID *uuid.UUID `json:"deployment_id,omitempty"`
+	// Severity and Link are a security hint's: critical or high, and where the
+	// hole is described.
+	Severity string `json:"severity,omitempty"`
+	Link     string `json:"link,omitempty"`
 }
 
 // HintFix is one way to act on a hint.
@@ -292,6 +298,10 @@ func (s *WorkloadService) Hints(ctx context.Context, projectID uuid.UUID) (map[u
 		Find(&services).Error; err != nil {
 		return nil, err
 	}
+	security, err := s.securityHints(ctx, projectID, services)
+	if err != nil {
+		return nil, err
+	}
 	out := map[uuid.UUID][]Hint{}
 	for _, svc := range services {
 		var bc *db.BuildConfig
@@ -308,11 +318,87 @@ func (s *WorkloadService) Hints(ctx context.Context, projectID uuid.UUID) (map[u
 			_ = json.Unmarshal([]byte(dep.StackFacts), &f)
 			from = &dep.ID
 		}
-		if hs := hintsFor(svc, bc, f, from); len(hs) > 0 {
+		if hs := append(security[svc.ID], hintsFor(svc, bc, f, from)...); len(hs) > 0 {
 			out[svc.ID] = hs
 		}
 	}
 	return out, nil
+}
+
+// securityHints is what the template catalog knows against the images a
+// project's services last deployed. A stopped service answers nobody and gets
+// none.
+func (s *WorkloadService) securityHints(ctx context.Context, projectID uuid.UUID, services []db.Service) (map[uuid.UUID][]Hint, error) {
+	out := map[uuid.UUID][]Hint{}
+	if s.catalog == nil || len(services) == 0 {
+		return out, nil
+	}
+	list := s.catalog.List
+	if c, ok := s.catalog.(interface {
+		Known() ([]*templates.Manifest, error)
+	}); ok {
+		list = c.Known // the overview never waits for a catalog fetch
+	}
+	manifests, err := list()
+	if err != nil {
+		return out, nil // no catalog to ask is no reason to lose the other hints
+	}
+	var stacks []db.Stack
+	if err := s.db.WithContext(ctx).Select("id", "template_id").Where("project_id = ? AND template_id <> ''", projectID).Find(&stacks).Error; err != nil {
+		return nil, err
+	}
+	template := map[uuid.UUID]string{}
+	for _, st := range stacks {
+		template[st.ID] = st.TemplateID
+	}
+	var deployed []db.Deployment
+	if err := s.db.WithContext(ctx).Select("DISTINCT ON (service_id) service_id, image").
+		Where("status = ? AND service_id IN (?)", db.DeploymentSuccess, s.db.Model(&db.Service{}).Select("id").Where("project_id = ?", projectID)).
+		Order("service_id, created_at DESC").Find(&deployed).Error; err != nil {
+		return nil, err
+	}
+	runs := map[uuid.UUID]string{}
+	for _, d := range deployed {
+		runs[d.ServiceID] = d.Image
+	}
+	for _, svc := range services {
+		image := runs[svc.ID]
+		if image == "" || svc.Status == db.ServiceStopped {
+			continue
+		}
+		from := ""
+		if svc.StackID != nil {
+			from = template[*svc.StackID]
+		}
+		if h := securityHint(manifests, image, from, svc.StackID != nil); h != nil {
+			out[svc.ID] = []Hint{*h}
+		}
+	}
+	return out, nil
+}
+
+// securityHint is the first hole the catalog names for an image. from is the
+// template the service was installed from, if any.
+func securityHint(manifests []*templates.Manifest, image, from string, inStack bool) *Hint {
+	for _, m := range manifests {
+		for _, a := range m.Security {
+			at, safe, yes := a.Affects(image)
+			if !yes || (a.TemplateOnly && from != m.ID) {
+				continue
+			}
+			how := "Change its image on the Configuration page, then deploy."
+			if inStack {
+				how = "Change its image in the stack's file, then apply it."
+			}
+			detail := fmt.Sprintf("%s It runs %s, and %s closes the hole. %s", strings.TrimSpace(a.Summary), at, safe, how)
+			if a.Upgrade != "" {
+				detail += " " + strings.TrimSpace(a.Upgrade)
+			}
+			return &Hint{Kind: HintSecurity, Severity: a.Severity, Link: a.Link,
+				Title: fmt.Sprintf("%s %s has a security hole", m.Name, at), Detail: detail}
+		}
+	}
+	return nil
 }
 
 // DismissHint sets one kind of advice aside for a service, for everyone.

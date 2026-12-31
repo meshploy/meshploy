@@ -9,6 +9,14 @@ links:
   source: https://github.com/pgadmin-org/pgadmin4
 maintainers: [pritthishnath]
 
+security:
+  - images: [dpage/pgadmin4]
+    fixed: ["9.15"]
+    severity: critical
+    summary: >-
+      Someone with an account can reach the database servers other people saved in it.
+    link: https://github.com/advisories/GHSA-h2x2-q2mc-24gw
+
 variables:
   - key: PGADMIN_EMAIL
     prompt: "Login email"

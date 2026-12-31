@@ -377,7 +377,7 @@ A project is its own production level; each level below it is a project of its o
 | GET | `/orgs/{orgId}/projects/{projectId}/services` | ✓ | List services in a project |
 | POST | `/orgs/{orgId}/projects/{projectId}/services` | ✓ | Create a service |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}` | ✓ | Get a service |
-| PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}` | ✓ | Update a service |
+| PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}` | ✓ | Update a service, its ready check (`ready_path`, `ready_port`, `ready_start_secs`, `live_path`) and its request limit (`max_concurrent`, `max_waiting`, `max_wait_secs`) included |
 | DELETE | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}` | ✓ | Delete a service. In production, a database [asks to confirm](#actions-that-ask-to-confirm) |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/build-config` | ✓ | Get build config for a service |
 | PATCH | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/build-config` | ✓ | Create or update build config for a service |
@@ -414,7 +414,7 @@ A project is its own production level; each level below it is a project of its o
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/redeploy` | ✓ | Run the current image again, without building; keeps where the image came from |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/source` | ✓ | Upload a folder, a tar.gz as the body, as the service's source (`?name=` its folder name, `?deploy=true` to deploy it). Needs the deploy permission; up to 100 MB; stored in the service's registry, only the latest kept |
 | GET | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/dependents` | ✓ | Services and jobs, at any level, whose variables come from this service today |
-| GET | `/orgs/{orgId}/projects/{projectId}/health` | ✓ | Services in a project that are not staying up, and why: out of memory (with the limit), crashing (with the exit code), image pull, cannot start; and each service's suggestions from its last build (`hints`), with their fixes |
+| GET | `/orgs/{orgId}/projects/{projectId}/health` | ✓ | Services in a project that are not staying up, and why: out of memory (with the limit), crashing (with the exit code), image pull, cannot start; and each service's suggestions from its last build (`hints`), with their fixes, among them a `security` one when its image has a hole the template catalog names |
 | POST | `/orgs/{orgId}/projects/{projectId}/services/{serviceId}/hints/{kind}/dismiss` | ✓ | Set aside one kind of suggestion (`start_command`, `memory`, `port`) for a service, for everyone |
 | GET | `/orgs/{orgId}/activity` | ✓ | Recent deployments and job runs across the projects the caller can see, with each deployment's level and where its image came from |
 | GET | `/orgs/{orgId}/overview` | ✓ | The workspace overview: what needs attention (failures, offline nodes, missing backups, waiting promotions, hotfixes; domains to admins), each count broken down across every level, and delivery over 14 days (runs per day; deploys a week, change failure rate, time to recover and staging-to-production time, all for production; a deploy sparkline per project) |

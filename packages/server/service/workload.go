@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
 	appk8s "github.com/meshploy/packages/server/k8s"
+	"github.com/meshploy/packages/server/templates"
 	"gorm.io/gorm"
 	"k8s.io/client-go/kubernetes"
 )
@@ -34,6 +35,9 @@ type WorkloadService struct {
 	// git creates the repository hook that makes deploy-on-push work for the
 	// providers that keep hooks per repository. Assigned after construction.
 	git *GitIntegrationService
+	// catalog knows the security holes in the apps it lists. Assigned after
+	// construction; nil gives no such hints.
+	catalog templates.Catalog
 	// nodePortMeshOnly records whether this cluster binds NodePorts to the mesh
 	// range alone. Reported with a database's config so the console can say
 	// what exposing it actually exposes.

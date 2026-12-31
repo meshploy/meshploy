@@ -30,6 +30,8 @@ type Manifest struct {
 	// Notes is what someone deploying the template needs to know that the
 	// app does not tell them, such as its first sign-in. Plain text.
 	Notes string `yaml:"notes" json:"notes,omitempty"`
+	// Security is the holes known in earlier versions of the app.
+	Security []Advisory `yaml:"security" json:"security,omitempty"`
 }
 
 type Links struct {

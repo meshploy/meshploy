@@ -366,7 +366,7 @@ function hintsOf(s: DemoRecord) {
       fixes: [{ action: "port", label: `Use port ${m[1]}`, value: m[1] },
         { action: "start_command", label: "Listen on $PORT", value: s.start_command.replace(m[0], m[0].replace(m[1], "$PORT")) }] })
   const dismissed = String(s.dismissed_hints ?? "").split(",")
-  return out.filter((h) => !dismissed.includes(h.kind))
+  return [...(f?.security ? [{ kind: "security", ...f.security }] : []), ...out.filter((h) => !dismissed.includes(h.kind))]
 }
 
 /** A service's deployments newest first, by when each was made, as the API orders them. */
@@ -982,10 +982,14 @@ export const workspaceHandlers = [
       attention.push({ kind: s.type === "database" ? "database_failed" : "service_failed", severity: "critical",
         title: `${s.name} is failing`, detail: `in ${where(s.project_id)}`, project_id: s.project_id, service_id: s.id })
     for (const s of own) {
-      const hs = hintsOf(s)
+      const hole = hintsOf(s).find((h) => h.kind === "security")
+      if (hole)
+        attention.push({ kind: "security_update", severity: hole.severity === "critical" ? "critical" : "warning", title: hole.title,
+          detail: `Update it; in ${where(s.project_id)}`, project_id: s.project_id, service_id: s.id })
+      const hs = hintsOf(s).filter((h) => h.kind !== "security")
       if (hs.length === 0) continue
       const fixes = `${hs.length} ${hs.length === 1 ? "suggestion" : "suggestions"} on its page`
-      const listed = attention.filter((a) => a.service_id === s.id)
+      const listed = attention.filter((a) => a.service_id === s.id && a.kind !== "security_update")
       if (listed.length > 0) { listed.forEach((a) => { a.detail += `; ${fixes}` }); continue }
       const titles = hs.map((h) => h.title[0].toLowerCase() + h.title.slice(1))
       attention.push({ kind: "service_hints", severity: "warning",

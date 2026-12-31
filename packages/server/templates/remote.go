@@ -139,6 +139,18 @@ func (c *RemoteCatalog) Icon(id string) ([]byte, string, error) {
 	return b, iconContentType(name), nil
 }
 
+// Known is the manifests at hand, for a reader that must not wait for GitHub:
+// the last ones fetched, else the pinned snapshot's.
+func (c *RemoteCatalog) Known() ([]*Manifest, error) {
+	c.mu.RLock()
+	out := append([]*Manifest(nil), c.manifests...)
+	c.mu.RUnlock()
+	if len(out) == 0 && c.fallback != nil {
+		return c.fallback.List()
+	}
+	return out, nil
+}
+
 // ensureLoaded does a one-time synchronous fetch on the first request so the UI
 // gets data immediately, without waiting for the background ticker. On failure
 // it throttles retries to avoid blocking every request against an unreachable

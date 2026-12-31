@@ -135,6 +135,12 @@ Each build also looks at what the app is: its language, its framework and entry 
 
 A fix saves the setting; it reaches the running app on the next deploy, which the page offers. A suggestion goes away once the settings no longer match it, or when someone dismisses it, which sets it aside for everyone.
 
+## Security updates {#security}
+
+The template catalog lists serious security holes found in the apps it offers, with the version that closes each. When a running app's image is an older one, its page says so, and so does the workspace overview, whether it was installed from a template or by hand. An app that keeps its own files in a volume, as WordPress does, is only told of when it came from the template.
+
+Meshploy does not update it for you, since a new version can change the app's data. Back it up, change the version in its image (in the stack's file for an app in a stack), and deploy. The notice goes away once the newer version runs, and cannot be dismissed before that. An image tag that names no exact version, such as `latest`, cannot be checked, so no notice does not mean an app is safe.
+
 ## Common tasks {#how-to}
 
 - **Deploy from a repository.** New resource, choose Service, pick the git connection, repository and branch, then Deploy.

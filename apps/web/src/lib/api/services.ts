@@ -116,12 +116,15 @@ export interface ApiTrouble {
  * configuration no longer matches it, or once dismissed.
  */
 export interface ApiHint {
-  kind: "start_command" | "memory" | "port"
+  kind: "start_command" | "memory" | "port" | "security"
   title: string
   detail: string
   fixes?: ApiHintFix[]
   /** The build the advice comes from, when it comes from one. */
   deployment_id?: string
+  /** A security hint's: how bad the hole is, and where it is described. It cannot be dismissed. */
+  severity?: "critical" | "high"
+  link?: string
 }
 
 export interface ApiHintFix {

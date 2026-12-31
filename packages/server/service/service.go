@@ -387,10 +387,11 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	// Template service - depends on the stack + route services, so wire it after
 	// the aggregate is built. The catalog is remote (GitHub) by default, or a
 	// local dir when TEMPLATE_DIR is set.
+	workloads.catalog = newTemplateCatalog(c)
 	svc.Templates = &TemplateService{
 		db:      db,
 		cfg:     c,
-		catalog: newTemplateCatalog(c),
+		catalog: workloads.catalog,
 		stacks:  svc.Stacks,
 		routes:  svc.Routes,
 	}

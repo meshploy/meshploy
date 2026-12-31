@@ -57,3 +57,26 @@ test("a hint can be dismissed", async ({ page }) => {
   await hint.getByRole("button", { name: /Dismiss/ }).click()
   await expect(hint).toHaveCount(0, { timeout: 15_000 })
 })
+
+// A hole in the app's image is told apart from advice: it is named on the
+// overview, says what to do on the service, and has no dismiss.
+test("a security hole in an app's image is named until it is updated", async ({ page }) => {
+  test.setTimeout(60_000)
+  await loginAsDemo(page)
+  await goto(page, `/projects/${DEMO_PROJECT_ID}/services`)
+  await page.evaluate(async ([org, project, svc]) => {
+    await fetch(`/api/v1/orgs/${org}/projects/${project}/services/${svc}/__stack`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ security: { severity: "critical", title: "Adminer 5.5.1 has a security hole", link: "https://example.com/hole",
+        detail: "Anyone who can open its sign-in page can run code on the server. It runs 5.5.1, and 6.3.4 closes the hole." } }),
+    })
+  }, [DEMO_ORG_ID, DEMO_PROJECT_ID, DEMO_SVC_API])
+  await page.getByRole("link", { name: "Overview" }).first().click()
+  const attention = page.getByRole("region", { name: /Needs attention/ })
+  await attention.getByRole("link", { name: /Adminer 5\.5\.1 has a security hole/ }).click({ timeout: 15_000 })
+  const hole = page.getByTestId("hint-security")
+  await expect(hole).toContainText("6.3.4 closes the hole", { timeout: 30_000 })
+  await expect(hole.getByRole("link", { name: "About this hole" })).toHaveAttribute("href", "https://example.com/hole")
+  await expect(hole.getByRole("button")).toHaveCount(0)
+  await expect(page.getByTestId("hints-panel")).toHaveCount(0)
+})

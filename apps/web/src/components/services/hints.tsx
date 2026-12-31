@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Check, Lightbulb, Loader2, RotateCw, X } from "lucide-react"
+import { Check, ExternalLink, Lightbulb, Loader2, RotateCw, ShieldAlert, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { services as servicesApi, buildConfigs, type ApiHint, type ApiHintFix, type ApiService } from "@/lib/api"
@@ -13,7 +13,9 @@ import { useAuthStore } from "@/store/auth-store"
  * loads, a port the app does not listen on. Taking a fix saves the setting;
  * it reaches the running app on the next deploy, which the panel offers.
  */
-export function HintsPanel({ hints, service, orgId, projectId }: { hints: ApiHint[]; service: ApiService; orgId: string; projectId: string }) {
+export function HintsPanel({ hints: all, service, orgId, projectId }: { hints: ApiHint[]; service: ApiService; orgId: string; projectId: string }) {
+  const security = all.filter((h) => h.kind === "security")
+  const hints = all.filter((h) => h.kind !== "security")
   const token = useAuthStore((s) => s.token)!
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -68,9 +70,26 @@ export function HintsPanel({ hints, service, orgId, projectId }: { hints: ApiHin
     },
   })
 
-  if (hints.length === 0 && !saved) return null
+  const holes = security.map((h) => (
+    <section key={h.title} aria-label="Security update" className="mb-3 flex items-start gap-3 rounded-md border border-red-500/30 bg-red-500/[0.06] px-3 py-2.5" data-testid="hint-security">
+      <ShieldAlert className="mt-0.5 size-4 shrink-0 text-red-400" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-red-300">{h.title}</p>
+        <p className="text-xs text-muted-foreground">{h.detail}</p>
+        {h.link && (
+          <a href={h.link} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 text-xs text-red-300 underline-offset-2 hover:underline">
+            About this hole <ExternalLink className="size-3" />
+          </a>
+        )}
+      </div>
+    </section>
+  ))
+
+  if (hints.length === 0 && !saved) return holes.length > 0 ? <>{holes}</> : null
 
   return (
+    <>
+    {holes}
     <section aria-label="Suggestions from the last build" className="mb-3 overflow-hidden rounded-md border border-sky-500/25 bg-sky-500/[0.05]" data-testid="hints-panel">
       <ul className="divide-y divide-sky-500/15">
         {hints.map((h) => (
@@ -160,5 +179,6 @@ export function HintsPanel({ hints, service, orgId, projectId }: { hints: ApiHin
         )}
       </ul>
     </section>
+    </>
   )
 }

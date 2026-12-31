@@ -230,10 +230,26 @@ func (s *OverviewService) Get(ctx context.Context, orgID uuid.UUID, projectIDs [
 				continue
 			}
 			for sid, hs := range hints {
+				hs = slices.DeleteFunc(hs, func(h Hint) bool {
+					if h.Kind != HintSecurity {
+						return false
+					}
+					severity := SeverityWarning
+					if h.Severity == SeverityCritical {
+						severity = SeverityCritical
+					}
+					add(AttentionItem{Kind: "security_update", Severity: severity, Title: h.Title,
+						Detail:    "Update it; in " + where[p.ID],
+						ProjectID: id(p.ID), ServiceID: id(sid)})
+					return true
+				})
+				if len(hs) == 0 {
+					continue
+				}
 				fixes := fmt.Sprintf("%d %s on its page", len(hs), plural(len(hs), "suggestion", "suggestions"))
 				listed := false
 				for i := range out.Attention {
-					if a := &out.Attention[i]; a.ServiceID != nil && *a.ServiceID == sid {
+					if a := &out.Attention[i]; a.Kind != "security_update" && a.ServiceID != nil && *a.ServiceID == sid {
 						a.Detail += "; " + fixes
 						listed = true
 					}

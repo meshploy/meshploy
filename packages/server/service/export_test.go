@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	appk8s "github.com/meshploy/packages/server/k8s"
+	"github.com/meshploy/packages/server/templates"
 	"net"
 	"time"
 
@@ -319,3 +320,6 @@ func UseProjectQuotaCheckersForTest(cs ...ProjectQuotaChecker) (restore func()) 
 func UseDatabaseShellForTest(s *Services, run func(script string) error) {
 	s.Deployments.execInDatabase = func(_ context.Context, _, _, script string) error { return run(script) }
 }
+
+// UseCatalogForTest gives the service hints a template catalog.
+func UseCatalogForTest(s *Services, c templates.Catalog) { s.Workloads.catalog = c }
