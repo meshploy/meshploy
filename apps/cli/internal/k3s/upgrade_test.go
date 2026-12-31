@@ -263,6 +263,20 @@ func TestAServerThatCannotGoBackIsSaidSo(t *testing.T) {
 	assert.False(t, st.RolledBack)
 	assert.Contains(t, st.Error, "a: not ready on "+newer)
 	assert.Contains(t, st.Error, "the server did not go back: no copy of "+older)
+	assert.False(t, st.Stranded, "a patch goes back without the database")
+}
+
+func TestAServerLeftOnAnotherMinorIsStranded(t *testing.T) {
+	const minor = "v1.36.8+k3s1"
+	for _, c := range []struct {
+		name, broken    string
+		stuck, stranded bool
+	}{{"moved", "", false, false}, {"went back", "a", false, false}, {"could not", "a", true, true}} {
+		cluster := newFake(t, minor, "a")
+		cluster.broken, cluster.stuck = c.broken, c.stuck
+		st, _ := run(cluster, newer)
+		assert.Equal(t, c.stranded, st.Stranded, c.name)
+	}
 }
 
 func TestAClusterThatStartsNoPodGoesBack(t *testing.T) {

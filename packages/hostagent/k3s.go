@@ -139,6 +139,10 @@ type K3sRun struct {
 	// ServerMoved and Moved are what has to go back, set before each move.
 	ServerMoved bool     `json:"server_moved"`
 	Moved       []string `json:"moved,omitempty"`
+	// Stranded is a server on another minor than From, for an upgrade that did
+	// not succeed: it goes back with the cluster's database, and what changes
+	// until then is lost.
+	Stranded bool `json:"stranded,omitempty"`
 	// Was is what a machine in Moved ran, when it was not From.
 	Was map[string]string `json:"was,omitempty"`
 	// Skipped were off when the upgrade started, and have not caught up since.

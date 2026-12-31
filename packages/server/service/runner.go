@@ -1094,7 +1094,7 @@ func (s *RunnerService) scale(ctx context.Context, p *db.RunnerPool, api runnerA
 		s.recordError(p.ID, fmt.Errorf("a runner failed to start, so new ones wait %s: %s", runnerFailureHold, why))
 		return
 	}
-	if s.k3s.Held() {
+	if s.k3s.Upgrading() {
 		return // GitHub keeps the jobs, and its next message asks again
 	}
 	for i := live; i < want; i++ {

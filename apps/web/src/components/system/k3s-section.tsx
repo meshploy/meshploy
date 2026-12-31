@@ -14,7 +14,6 @@ import { TermInfo } from "@/help/term"
 import { cn, formatRelativeTime } from "@/lib/utils"
 
 const short = (release: string) => release.replace(/\+k3s1$/, "")
-const minorOf = (release: string) => release.split(".")[1]
 const hourLabel = (hour: number) => `${String(hour).padStart(2, "0")}:00`
 
 /**
@@ -101,9 +100,9 @@ export function K3sSection() {
 
       {data.owner && (notAllBack(data) || catchUpLeft(data)) && (
         <p className="text-xs text-muted-foreground">
-          Once the cause is settingsDisabled, finish going back on the gateway with{" "}
+          Once the cause is fixed, finish going back on the gateway with{" "}
           <code className="font-mono">sudo meshploy k3s rollback</code>
-          {notAllBack(data) && minorOf(data.run!.from) !== minorOf(data.run!.to) && report.current !== data.run!.from && ". It restores the cluster's database: what you change until then is lost, so go back first."}
+          {stranded(data) && ". It restores the cluster's database, which is why changes are refused."}
         </p>
       )}
 
@@ -228,6 +227,11 @@ function notAllBack({ run }: Pick<K3sStatus, "run">) {
   return run?.state === "failed" && !run.rolled_back
 }
 
+/** The gateway is still on another minor: no change is taken until it is back. */
+function stranded(s: K3sStatus) {
+  return notAllBack(s) && !!s.run!.stranded
+}
+
 /** A machine brought to the release alone could neither follow nor go back. */
 function catchUpLeft({ run }: K3sStatus) {
   return run?.state !== "running" && !!run?.catch_up
@@ -265,7 +269,7 @@ function summary(s: K3sStatus) {
   if (failedHere(s) || notAllBack(s)) {
     return run!.rolled_back
       ? `${short(run!.to)} did not work here: everything is back on ${short(run!.from)}`
-      : `${short(run!.to)} did not work here, and not every machine went back to ${short(run!.from)}`
+      : `${short(run!.to)} did not work here, and not every machine went back to ${short(run!.from)}${stranded(s) ? ". Changes are refused until the gateway is back, and pushes deploy after." : ""}`
   }
   if (report.next && report.needs_meshploy) return `${current}. ${short(report.next)} needs Meshploy ${report.needs_meshploy}: upgrade Meshploy first.`
   if (report.next) return `${short(report.next)} is ready, you run ${current}. Apps keep running; changes are refused for a few minutes, and a push deploys after.`

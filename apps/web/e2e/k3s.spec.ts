@@ -86,9 +86,11 @@ test.describe("k3s upgrades", () => {
     await expect(page.getByText("restores the cluster's database")).toHaveCount(0)
   })
 
-  test("going back a minor late loses changes, and it is said", async ({ page }) => {
+  test("changes are refused while the gateway is left on another minor", async ({ page }) => {
     await goto(page, "/settings?k3s=stuck-minor")
     await expect(page.getByText("restores the cluster's database")).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText("Changes are refused until the gateway is back")).toBeVisible()
+    await expect(page.getByText("Once the cause is fixed")).toBeVisible()
     await expect(machine(page, "gateway")).toContainText("Did not go back: no space left on device")
   })
 

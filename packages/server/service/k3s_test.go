@@ -53,6 +53,14 @@ func TestK3sHold(t *testing.T) {
 	writeK3sRun(t, dir, hostagent.K3sRun{State: "running", HeartbeatAt: "2026-01-01T00:00:00Z"})
 	time.Sleep(2 * time.Millisecond)
 	assert.False(t, h.Held(), "a run that went silent holds nothing")
+
+	writeK3sRun(t, dir, hostagent.K3sRun{State: "failed", Stranded: true})
+	time.Sleep(2 * time.Millisecond)
+	assert.Contains(t, h.Why(), "k3s rollback", "going back would lose what changes")
+	assert.False(t, h.Upgrading(), "backups and CI jobs lose nothing")
+	writeK3sRun(t, dir, hostagent.K3sRun{State: "failed", RolledBack: true})
+	time.Sleep(2 * time.Millisecond)
+	assert.Empty(t, h.Why())
 }
 
 // slowFolder is a cluster agent that no longer answers.

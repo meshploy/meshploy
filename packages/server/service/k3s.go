@@ -87,7 +87,7 @@ func (st K3sStatus) forMembers() K3sStatus {
 	}
 	if r := st.Run; r != nil {
 		st.Run = &hostagent.K3sRun{ID: r.ID, State: r.State, From: r.From, To: r.To,
-			StartedAt: r.StartedAt, HeartbeatAt: r.HeartbeatAt, FinishedAt: r.FinishedAt, RolledBack: r.RolledBack}
+			StartedAt: r.StartedAt, HeartbeatAt: r.HeartbeatAt, FinishedAt: r.FinishedAt, RolledBack: r.RolledBack, Stranded: r.Stranded}
 		if r.Error != "" {
 			st.Run.Error = k3sOwnerSees
 		}
@@ -164,11 +164,30 @@ type K3sHold struct {
 	untold   bool          // the host agent could not be told, which was logged
 }
 
-// Held is whether an upgrade is running. One that went silent holds nothing,
-// so a dead run never locks the console.
-func (h *K3sHold) Held() bool {
+// Held is whether changes wait: an upgrade is running, or left the server
+// where going back loses them. Another that went silent holds nothing, so a
+// dead run never locks the console.
+func (h *K3sHold) Held() bool { return h.Why() != "" }
+
+// Why is what to tell someone whose change is refused, empty when none is.
+func (h *K3sHold) Why() string {
+	run := h.lastRun()
+	switch {
+	case run.Live(time.Now()):
+		return "k3s is being upgraded: apps keep running, and changes are possible again in a few minutes"
+	case run != nil && run.Stranded:
+		return "an upgrade of k3s failed and the gateway did not go back: it will lose what changes until then, so changes are refused. The server's owner finishes going back on the gateway, with sudo meshploy k3s rollback"
+	}
+	return ""
+}
+
+// Upgrading is whether an upgrade is running, for what changes nothing that
+// going back would lose.
+func (h *K3sHold) Upgrading() bool { return h.lastRun().Live(time.Now()) }
+
+func (h *K3sHold) lastRun() *hostagent.K3sRun {
 	if h == nil || h.host == nil {
-		return false
+		return nil
 	}
 	h.mu.Lock()
 	if h.reading == nil && time.Since(h.readAt) >= k3sHoldEvery {
@@ -185,7 +204,7 @@ func (h *K3sHold) Held() bool {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.run.Live(time.Now())
+	return h.run
 }
 
 func (h *K3sHold) look(done chan struct{}) {
@@ -256,7 +275,7 @@ func (h *K3sHold) tell(running bool) {
 	h.untold = err != nil
 }
 
-// Wait returns once no upgrade is running.
+// Wait returns once changes are possible.
 func (h *K3sHold) Wait(ctx context.Context) {
 	for h.Held() {
 		select {

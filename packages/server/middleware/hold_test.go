@@ -3,6 +3,7 @@ package middleware
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -23,10 +24,13 @@ func TestHoldChanges(t *testing.T) {
 		{"POST", org + "/projects", false, 200},
 	} {
 		w := httptest.NewRecorder()
-		HoldChanges(func() bool { return c.held })(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).
+		HoldChanges(func() string { return map[bool]string{true: "why it is held"}[c.held] })(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).
 			ServeHTTP(w, httptest.NewRequest(c.method, c.path, nil))
 		if w.Code != c.want {
 			t.Errorf("%s %s, held %t: got %d want %d", c.method, c.path, c.held, w.Code, c.want)
+		}
+		if said := strings.Contains(w.Body.String(), "why it is held"); said != (c.want == 503) {
+			t.Errorf("%s %s: answered %s", c.method, c.path, w.Body)
 		}
 	}
 }

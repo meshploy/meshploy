@@ -119,7 +119,7 @@ func (u *Upgrader) Upgrade(st *State, r Release) error {
 		}
 	}
 
-	st.ServerMoved = true
+	st.ServerMoved, st.Stranded = true, !SameMinor(st.From, st.To)
 	u.step(st, "Updating the server")
 	apparmor, err := u.Cluster.SwapServer(r)
 	if err == nil {
@@ -153,7 +153,7 @@ func (u *Upgrader) Upgrade(st *State, r Release) error {
 		}
 	}
 	caughtUp(st, st.Moved...)
-	st.State = Succeeded
+	st.State, st.Stranded = Succeeded, false
 	u.step(st, "")
 	return nil
 }
@@ -271,6 +271,8 @@ func (u *Upgrader) TakeBack(st *State, cause error) error {
 		}
 		if err != nil {
 			failed = append(failed, fmt.Errorf("the server did not go back: %w", err))
+		} else {
+			st.Stranded = false
 		}
 	}
 	st.RolledBack, st.Reboot = len(failed) == 0, st.RebootBefore

@@ -209,6 +209,8 @@ export interface K3sStatus {
     failed_on?: string
     rolled_back: boolean
     server_moved: boolean
+    /** Going back restores the cluster's database: changes are refused until then. */
+    stranded?: boolean
     moved?: string[]
     /** The one machine being brought to the release, unnamed for members. Once the run is over, one that could not go back. */
     catch_up?: { machine: string }

@@ -316,7 +316,7 @@ func (s *BackupService) StartScheduler(ctx context.Context) {
 }
 
 func (s *BackupService) schedulerTick(ctx context.Context) {
-	if s.k3s.Held() {
+	if s.k3s.Upgrading() {
 		return // still due once the cluster's upgrade is over
 	}
 	now := time.Now()
