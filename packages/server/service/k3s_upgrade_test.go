@@ -14,6 +14,7 @@ import (
 	"time"
 
 	meshdb "github.com/meshploy/packages/db"
+	"github.com/google/uuid"
 	"github.com/meshploy/packages/hostagent"
 	"github.com/meshploy/packages/server"
 	"github.com/meshploy/packages/server/config"
@@ -239,6 +240,7 @@ func TestABackupAndAnUpgradeOfK3sKeepOutOfEachOthersWay(t *testing.T) {
 	reportK3s(t, hostDir, hostagent.K3sRunFile, over)
 	require.Eventually(t, func() bool {
 		service.BackupTickForTest(ctx, svc)
+		time.Sleep(500 * time.Millisecond) // one that started shows, and is not started twice
 		_, err := os.Stat(flag)
 		return err == nil
 	}, 10*time.Second, 100*time.Millisecond, "still due")
@@ -480,23 +482,68 @@ func TestAStackFollowsWhatTakesTheHeldDeploymentsPlace(t *testing.T) {
 	web := heldService(t, e, "stacked")
 	old := meshdb.Deployment{ServiceID: web.ID, Status: meshdb.DeploymentDeploying, Source: meshdb.DeploySourceImage, Image: "nginx:1", Log: held}
 	require.NoError(t, e.db.Create(&old).Error)
-	stack := meshdb.Stack{ProjectID: web.ProjectID, Name: "s"}
-	require.NoError(t, e.db.Create(&stack).Error)
-	steps, err := json.Marshal([]service.RolloutStep{{Name: "web", ServiceID: web.ID, DeploymentID: &old.ID, Status: service.RolloutStarted}})
-	require.NoError(t, err)
-	run := meshdb.StackRun{StackID: stack.ID, Kind: "apply", Status: meshdb.StackRunRunning, Rollout: string(steps)}
-	require.NoError(t, e.db.Create(&run).Error)
+	// A push came after it, and waits too.
+	newer := meshdb.Deployment{ServiceID: web.ID, Status: meshdb.DeploymentDeploying, Source: meshdb.DeploySourceImage, Image: "nginx:1", Log: held}
+	require.NoError(t, e.db.Create(&newer).Error)
+	run := rollingOut(t, e, web, old.ID)
 
 	restarted := service.New(e.db, &config.Config{HostDir: hostDir})
 	service.UseK8sForTest(restarted, fake.NewSimpleClientset())
 	restarted.Deployments.ResumeInFlight(ctx)
 	var by meshdb.Deployment
-	require.NoError(t, e.db.First(&by, "service_id = ? AND id <> ?", web.ID, old.ID).Error)
+	require.NoError(t, e.db.First(&by, "service_id = ? AND status <> ?", web.ID, meshdb.DeploymentFailed).Error)
 	restarted.Stacks.ResumeRuns(ctx)
 	time.Sleep(300 * time.Millisecond)
-	view, err := restarted.Stacks.GetRun(ctx, stack.ID, run.ID)
+	view, err := restarted.Stacks.GetRun(ctx, run.StackID, run.ID)
 	require.NoError(t, err)
 	assert.Equal(t, meshdb.StackRunRunning, view.Status)
 	require.Len(t, view.Rollout, 1)
 	assert.Equal(t, by.ID, *view.Rollout[0].DeploymentID)
+}
+
+// rollingOut is a stack's run that started web with that deployment.
+func rollingOut(t *testing.T, e upgradeEnv, web meshdb.Service, deployment uuid.UUID) meshdb.StackRun {
+	t.Helper()
+	stack := meshdb.Stack{ProjectID: web.ProjectID, Name: "s"}
+	require.NoError(t, e.db.Create(&stack).Error)
+	steps, err := json.Marshal([]service.RolloutStep{{Name: "web", ServiceID: web.ID, DeploymentID: &deployment, Status: service.RolloutStarted}})
+	require.NoError(t, err)
+	run := meshdb.StackRun{StackID: stack.ID, Kind: "apply", Status: meshdb.StackRunRunning, Rollout: string(steps)}
+	require.NoError(t, e.db.Create(&run).Error)
+	return run
+}
+
+// Without a restart, the rollout under way follows the newer one as well.
+func TestAStackFollowsTheNewerDeploymentThatWaitedToo(t *testing.T) {
+	e, svc, hostDir := newMigrationEnv(t, true)
+	ctx := context.Background()
+	service.UseK8sForTest(svc, fake.NewSimpleClientset())
+	upgrade := runningK3s()
+	reportK3s(t, hostDir, hostagent.K3sRunFile, upgrade)
+	web := heldService(t, e, "live")
+	older, err := svc.Deployments.Trigger(ctx, service.TriggerInput{ServiceID: web.ID})
+	require.NoError(t, err)
+	newer, err := svc.Deployments.Trigger(ctx, service.TriggerInput{ServiceID: web.ID})
+	require.NoError(t, err)
+	run := rollingOut(t, e, web, older.ID)
+	svc.Stacks.ResumeRuns(ctx)
+
+	upgrade.State = "succeeded"
+	reportK3s(t, hostDir, hostagent.K3sRunFile, upgrade)
+	status := func(id uuid.UUID) meshdb.DeploymentStatus {
+		var d meshdb.Deployment
+		require.NoError(t, e.db.First(&d, "id = ?", id).Error)
+		return d.Status
+	}
+	require.Eventually(t, func() bool { return status(older.ID) == meshdb.DeploymentFailed }, 10*time.Second, 50*time.Millisecond)
+	view := func() *service.StackRunView {
+		v, err := svc.Stacks.GetRun(ctx, run.StackID, run.ID)
+		require.NoError(t, err)
+		return v
+	}
+	time.Sleep(6 * time.Second) // a rollout looks every five
+	assert.Equal(t, meshdb.StackRunRunning, view().Status)
+	require.NoError(t, e.db.Model(&meshdb.Deployment{}).Where("id = ?", newer.ID).Update("status", meshdb.DeploymentSuccess).Error)
+	require.Eventually(t, func() bool { return view().Status != meshdb.StackRunRunning }, 10*time.Second, 100*time.Millisecond)
+	assert.Equal(t, service.RolloutSucceeded, view().Rollout[0].Status)
 }

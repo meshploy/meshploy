@@ -154,12 +154,24 @@ func (s *DeploymentService) startHeld(ctx context.Context, d db.Deployment) {
 // followInstead has the stack rollouts that follow a deployment follow the one
 // that takes its place.
 func (s *DeploymentService) followInstead(ctx context.Context, old, by uuid.UUID) {
+	s.replacedBy.Store(old, by) // for the rollouts under way, which read their run once
 	var runs []db.StackRun
 	if err := s.db.WithContext(ctx).Where("status = ? AND rollout LIKE ?", db.StackRunRunning, "%"+old.String()+"%").Find(&runs).Error; err != nil {
 		log.Printf("resume deployments: the stack that follows %s: %v", old, err)
 	}
 	for _, run := range runs {
 		s.db.WithContext(ctx).Model(&run).Update("rollout", strings.ReplaceAll(run.Rollout, old.String(), by.String()))
+	}
+}
+
+// standIn is the deployment that took id's place, or id itself.
+func (s *DeploymentService) standIn(id uuid.UUID) uuid.UUID {
+	for {
+		by, ok := s.replacedBy.Load(id)
+		if !ok {
+			return id
+		}
+		id = by.(uuid.UUID)
 	}
 }
 

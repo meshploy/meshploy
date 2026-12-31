@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -476,18 +477,22 @@ func (s *StackService) waitDeployments(ctx context.Context, ids []uuid.UUID, lim
 	}
 	deadline := time.Now().Add(limit)
 	for {
+		followed := map[uuid.UUID]uuid.UUID{} // the one that takes its place, or itself -> the one asked about
+		for _, id := range ids {
+			followed[s.deployment.standIn(id)] = id
+		}
 		var deps []meshdb.Deployment
-		if err := s.db.WithContext(ctx).Where("id IN ?", ids).Find(&deps).Error; err != nil {
+		if err := s.db.WithContext(ctx).Where("id IN ?", slices.Collect(maps.Keys(followed))).Find(&deps).Error; err != nil {
 			return out, err
 		}
 		done := 0
 		for _, d := range deps {
 			switch d.Status {
 			case meshdb.DeploymentFailed:
-				out[d.ID] = RolloutFailed
+				out[followed[d.ID]] = RolloutFailed
 				done++
 			case meshdb.DeploymentSuccess:
-				out[d.ID] = RolloutSucceeded
+				out[followed[d.ID]] = RolloutSucceeded
 				done++
 			}
 		}

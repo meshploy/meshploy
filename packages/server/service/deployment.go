@@ -79,6 +79,9 @@ type DeploymentService struct {
 	k3s *K3sHold
 	// awaiting is the deployments this process holds back until then.
 	awaiting sync.Map
+	// replacedBy is, by deployment, the one that took its place after an
+	// upgrade of k3s.
+	replacedBy sync.Map
 	// pulls is each build job's image download under way (*pullWatch), by
 	// job name.
 	pulls sync.Map
@@ -467,12 +470,13 @@ func (s *DeploymentService) awaitK3s(ctx context.Context, d db.Deployment) bool 
 // dropIfReplaced ends d when a newer deployment of its service waited for the upgrade
 // of k3s with it: started together, the older one could end last and win.
 func (s *DeploymentService) dropIfReplaced(ctx context.Context, d db.Deployment) bool {
-	var newer int64
-	if err := s.db.WithContext(ctx).Model(&db.Deployment{}).
+	var newer []db.Deployment
+	if err := s.db.WithContext(ctx).
 		Where("service_id = ? AND id <> ? AND created_at >= ? AND status <> ?", d.ServiceID, d.ID, d.CreatedAt, db.DeploymentFailed).
-		Count(&newer).Error; err != nil || newer == 0 {
+		Order("created_at DESC").Limit(1).Find(&newer).Error; err != nil || len(newer) == 0 {
 		return false
 	}
+	s.followInstead(ctx, d.ID, newer[0].ID)
 	s.setStatus(d.ID, db.DeploymentFailed, d.Log+"Not deployed: a newer deployment waited for the upgrade of k3s too, and replaces it.\n")
 	return true
 }

@@ -286,15 +286,15 @@ func (s *SystemService) followK3s(ctx context.Context, every time.Duration) {
 				s.tellK3s(ctx, run)
 				ended = run
 			}
-			now := ""
+			nowBlocked := ""
 			if report != nil {
-				now = report.NightBlocked
+				nowBlocked = report.NightBlocked
 			}
-			if !first && blocked == "" && now != "" {
+			if !first && blocked == "" && nowBlocked != "" {
 				s.tellK3sEvent(ctx, "cluster.upgrade_failed", NotificationData{
 					Detail: "The patch after " + report.Current + " did not start that night. The server tries again each night", Error: k3sOwnerSees})
 			}
-			blocked, first = now, false
+			blocked, first = nowBlocked, false
 		}
 		select {
 		case <-ctx.Done():
