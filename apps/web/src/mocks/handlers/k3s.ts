@@ -67,6 +67,7 @@ function status(asked: string | null): K3sStatus {
       : scene === "stuck-minor" ? run({ state: "failed", from: OLD, moved: [], stranded: true, error: `the server: not ready on ${TO}\nthe server did not go back: no space left on device`, failed_on: "gateway" })
       : scene === "stuck-worker" ? run({ state: "failed", from: OLD, moved: ["worker-1", "worker-2"], error: `worker-2: not ready on ${TO}\nworker-1 did not go back: no space left on device`, failed_on: "worker-2" })
       : live ? run({ state: "running", finished_at: "", moved: polls > 2 ? ["worker-1"] : [] })
+      : scene === "checking" ? run({ finished_at: demoAt(0) })
       : scene === "late" ? run({ error: "worker-1 stays on v1.36.8+k3s1: no space left on device", failed_on: "worker-1" })
       : moved ? run({})
       : scene === "failed" ? run({ state: "failed", rolled_back: true, error: "worker-1: not ready on v1.37.4+k3s1", failed_on: "worker-1" })

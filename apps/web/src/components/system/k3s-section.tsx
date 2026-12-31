@@ -300,6 +300,8 @@ function stateOf(m: K3sMachine, s: K3sStatus): MachineState {
     const last = m.server ? moved.length === 0 : moved.at(-1) === m.name
     return last ? { ...working, text: "Updating" } : { ...done, text: "Done", version: run.to }
   }
+  // The report is from before the upgrade until the gateway looks again.
+  if (!s.pending && underWay(s)) return { ...working, text: "Checking" }
   const why = failureOf(m, s)
   if (why) return { icon: AlertCircle, tone: "text-destructive", text: why }
   if (failedHere(s) || notAllBack(s)) {

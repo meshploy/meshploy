@@ -24,6 +24,12 @@ test.describe("k3s upgrades", () => {
     await expect(machine(page, "worker-1")).toContainText("Up to date")
   })
 
+  test("right after an upgrade, the releases from before are not shown as they were", async ({ page }) => {
+    await goto(page, "/settings?k3s=checking")
+    await expect(page.getByText("Checking every machine after the upgrade.")).toBeVisible({ timeout: 10_000 })
+    await expect(machine(page, "gateway")).toContainText("Checking")
+  })
+
   test("a failed upgrade says which machine, and can be tried again", async ({ page }) => {
     await goto(page, "/settings?k3s=failed")
     await expect(page.getByText("everything is back on v1.37.3")).toBeVisible({ timeout: 10_000 })
