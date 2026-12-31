@@ -31,6 +31,18 @@
     email ops@example.com
     cert_issuer acme
     cert_issuer acme https://acme.zerossl.com/v2/DV90
+    # When something behind Caddy does not answer, Caddy logs the request that
+    # met it. An address's query string and headers can hold what a visitor
+    # sent or a key, so neither is written. A body never is.
+    log default {
+        format filter {
+            wrap json
+            fields {
+                request>headers delete
+                request>uri regexp "\?.*" ""
+            }
+        }
+    }
     on_demand_tls {
         # One ask endpoint for the whole server, because on_demand_tls is a
         # global option and cannot vary per site. It approves an active workload
