@@ -10,3 +10,6 @@
 # Same reasoning: CRLF breaks line continuations and here-docs in RUN steps.
 Dockerfile      text eol=lf
 Dockerfile.*    text eol=lf
+
+# Git hooks run under sh too, and carry no extension.
+.githooks/*     text eol=lf

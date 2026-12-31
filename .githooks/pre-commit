@@ -1,0 +1,4 @@
+#!/bin/sh
+# Refuses a commit that touches the console while ESLint reports anything.
+git diff --cached --quiet -- apps/web && exit 0
+cd apps/web && npm run lint

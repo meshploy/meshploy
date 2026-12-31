@@ -71,6 +71,17 @@ cd apps/web && npm install && npm run dev
 # Runs on :5173. Route tree is auto-generated.
 ```
 
+### Turn on the commit hook
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Once per clone; it covers every worktree. A commit that touches `apps/web` is
+then refused while `npm run lint` reports anything, warnings included. It needs
+`npm install` to have run in `apps/web`, and checks the files as they are on
+disk, not only what is staged.
+
 ### Build the CLI
 
 ```bash
@@ -169,6 +180,7 @@ One subject line, no trailing period. Keep it short: around 100 characters is a 
 - **Tests for service-layer changes.** The `packages/server/service/` package has integration tests — add coverage for new service methods.
 - **Build must pass.** Run `go build ./...` before pushing.
 - **Type-check the frontend.** Run `npm run build` in `apps/web/` to catch TypeScript errors.
+- **Lint the frontend.** `npm run lint` in `apps/web/` must report nothing, warnings included.
 
 ---
 

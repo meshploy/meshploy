@@ -279,6 +279,9 @@ jobs:
       - name: typecheck
         run: cd apps/web && npx tsc -b
 
+      - name: lint
+        run: cd apps/web && npm run lint
+
   # ── Web E2E (demo mode) ───────────────────────────────────────────────────────
   e2e-web:
     name: Web E2E
