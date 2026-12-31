@@ -112,6 +112,9 @@ jobs:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
           GIT: ${{ github.server_url }}/${{ github.repository }}#${{ github.ref_name }}#scripts/k3s-check/app
         run: |
+          # GitHub's machines come with a MySQL, whose AppArmor profile Ubuntu 26.04
+          # applies to a container's MySQL too, and blocks it.
+          sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld
           jq -n --argjson entry "$ENTRY" '[$entry]' > /tmp/next.json
           sudo --preserve-env=GITHUB_PAT scripts/k3s-check/run.sh /tmp/meshploy "$FROM" /tmp/next.json "$GIT"
 
