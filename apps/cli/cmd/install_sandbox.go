@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/meshploy/apps/cli/internal/k3s"
 	"github.com/spf13/cobra"
 )
 
@@ -51,6 +52,9 @@ const (
 	sandboxNodeLabel = "meshploy.com/sandbox"
 )
 
+// k3sNodeMoving is a seam for tests.
+var k3sNodeMoving = k3s.NodeMoving
+
 func installSandbox() error {
 	// It restarts k3s at the end: no upgrade starts until then.
 	unlock, err := takeK3s()
@@ -58,6 +62,9 @@ func installSandbox() error {
 		return err
 	}
 	defer unlock()
+	if k3sNodeMoving() {
+		return errors.New("this machine's k3s is being upgraded from the gateway: try again in a few minutes")
+	}
 	unit := k3sUnit()
 	if unit == "" {
 		return fmt.Errorf("k3s is not running here: only a node in the cluster can run sandboxed projects")

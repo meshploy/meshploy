@@ -547,6 +547,14 @@ func TestTheSandboxAndAnUpgradeOfK3sNeverOverlap(t *testing.T) {
 	unlock()
 	require.NoError(t, writeHostJSON(k3sRunPath(), k3s.State{State: k3s.Running}))
 	assert.ErrorContains(t, installSandbox(), "k3s upgrade is running")
+
+	// On another machine than the server, its swap takes the same lock.
+	assert.Equal(t, k3s.NodeLock, filepath.Join("/var/lib/meshploy/upgrade", updaterLock))
+	require.NoError(t, os.Remove(k3sRunPath()))
+	orig := k3sNodeMoving
+	t.Cleanup(func() { k3sNodeMoving = orig })
+	k3sNodeMoving = func() bool { return true }
+	assert.ErrorContains(t, installSandbox(), "upgraded from the gateway")
 }
 
 func TestAnEdgeWhoseAgentHoldsNothingBackIsUpgradedFirst(t *testing.T) {

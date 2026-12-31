@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -18,6 +19,8 @@ const (
 	// each machine. Root only: the database holds the cluster's secrets.
 	Dir        = "/var/lib/meshploy/k3s"
 	nodeRevert = "meshploy-k3s-revert"
+	// NodeLock is the lock of the machine's own upgrades, as the CLI takes it.
+	NodeLock = "/var/lib/meshploy/upgrade/lock"
 	// spareDisk is room for the new program and what k3s unpacks from it.
 	spareDisk = 1 << 30
 )
@@ -347,6 +350,11 @@ func (h *Host) script(body string, env ...string) (string, error) {
 const nodeSwap = `set -eu
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH
 case "$(uname -m)" in x86_64) url=$URL_AMD64 sum=$SHA_AMD64 ;; aarch64) url=$URL_ARM64 sum=$SHA_ARM64 ;; *) echo "unsupported architecture"; exit 1 ;; esac
+# install sandbox restarts k3s too, under this lock.
+if command -v flock >/dev/null; then
+  mkdir -p "$(dirname "$LOCK")"; exec 9>>"$LOCK"
+  flock -w 120 9 || { echo "meshploy install sandbox runs on it"; exit 1; }
+fi
 bin=$(readlink -f "$(command -v k3s)")
 install -d -m 700 "$DIR" "$DIR/previous"
 curl -fsSL --retry 3 -o "$DIR/k3s.new" "$url"
@@ -385,6 +393,12 @@ func (h *Host) SwapNode(name string, r Release) (bool, error) {
 	return strings.Contains(out, "apparmor=Y"), err
 }
 
+// NodeMoving is whether this machine is being moved to another release from
+// its server. The timer says so, and a restart of the machine ends it.
+func NodeMoving() bool {
+	return exec.Command("systemctl", "is-active", "--quiet", nodeRevert+".timer").Run() == nil
+}
+
 func (h *Host) KeepNode(name string) error {
 	_, err := h.onNode(name, nodeKeep)
 	return err
@@ -399,7 +413,7 @@ func (h *Host) RevertNode(name, to string) error {
 // API's image cleanup does.
 func (h *Host) onNode(node, script string, env ...string) (string, error) {
 	type m = map[string]any
-	vars := []m{{"name": "DIR", "value": Dir}, {"name": "UNIT", "value": nodeRevert}}
+	vars := []m{{"name": "DIR", "value": Dir}, {"name": "UNIT", "value": nodeRevert}, {"name": "LOCK", "value": NodeLock}}
 	for i := 0; i < len(env); i += 2 {
 		vars = append(vars, m{"name": env[i], "value": env[i+1]})
 	}

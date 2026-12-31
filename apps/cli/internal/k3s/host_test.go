@@ -107,6 +107,7 @@ func inDir(t *testing.T, dir, script, installed, copied string, env ...string) (
 	program(filepath.Join(bin, "systemctl"), "echo systemctl $* >> "+dir+"/did")
 	program(filepath.Join(bin, "systemd-run"), "echo systemd-run $* >> "+dir+"/did")
 	program(filepath.Join(bin, "uname"), "echo x86_64")
+	program(filepath.Join(bin, "flock"), `[ -z "${LOCKED:-}" ]`)
 	// What it downloads is the release asked for, at -o's path.
 	program(filepath.Join(bin, "curl"), `while [ "$1" != -o ]; do shift; done; printf '%s' "$NEXT" > "$2"`)
 	for _, f := range []string{"db/state.db", "cred/passwd", "tls/ca.crt", "token"} {
@@ -117,7 +118,7 @@ func inDir(t *testing.T, dir, script, installed, copied string, env ...string) (
 		program(filepath.Join(dir, "previous", "k3s"), "echo k3s version "+copied)
 	}
 	c := exec.Command("sh", "-c", strings.Replace(script, "PATH=/usr/local/sbin:", "PATH=$PATH:/usr/local/sbin:", 1))
-	c.Env = append([]string{"PATH=" + bin + ":" + os.Getenv("PATH"), "DIR=" + dir, "DATA=" + dir + "/data", "UNIT=revert", "DATABASE=false"}, env...)
+	c.Env = append([]string{"PATH=" + bin + ":" + os.Getenv("PATH"), "DIR=" + dir, "DATA=" + dir + "/data", "UNIT=revert", "DATABASE=false", "LOCK=" + dir + "/locks/lock"}, env...)
 	out, err := c.CombinedOutput()
 	if err != nil {
 		err = errors.New(string(out))
@@ -195,6 +196,11 @@ func TestAMachinesSwapGoesBackByItselfUnlessKept(t *testing.T) {
 	previous, err := exec.Command(filepath.Join(dir, "previous", "k3s")).Output()
 	require.NoError(t, err)
 	assert.Contains(t, string(previous), older)
+
+	did, now, err = inDir(t, t.TempDir(), nodeSwap, older, "", "NEXT="+programOf(newer), "URL_AMD64=https://k3s", "SHA_AMD64=", "LOCKED=1")
+	require.ErrorContains(t, err, "install sandbox runs on it")
+	assert.Equal(t, older, now)
+	assert.Empty(t, did)
 
 	_, did, now, err = swap(strings.Repeat("0", 64))
 	require.Error(t, err)
