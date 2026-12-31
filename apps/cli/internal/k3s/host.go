@@ -446,7 +446,8 @@ func (h *Host) onNode(node, script string, env ...string) (string, error) {
 		if phase == "Succeeded" || phase == "Failed" {
 			out, _ := h.kubectl("logs", pod, "-n", "kube-system")
 			if phase == "Failed" {
-				return out, errors.New(cmp.Or(strings.TrimSpace(out), "the command failed"))
+				why, _, _ := strings.Cut(out, "apparmor=") // what nodeSwap answers is no reason
+				return out, errors.New(cmp.Or(strings.TrimSpace(why), "it stopped before it was done"))
 			}
 			return out, nil
 		}

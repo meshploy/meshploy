@@ -209,18 +209,21 @@ func TestAMachinesSwapGoesBackByItselfUnlessKept(t *testing.T) {
 }
 
 func TestAMachineThatFailsTheCommandSaysWhy(t *testing.T) {
-	phase := "Failed"
+	phase, said := "Failed", "no space left on device\n"
 	h := &Host{Run: func(_, _ string, args ...string) (string, error) {
 		switch line := strings.Join(args, " "); {
 		case strings.Contains(line, "jsonpath={.status.phase}"):
 			return phase, nil
 		case strings.Contains(line, " logs "):
-			return "no space left on device\napparmor=Y\n", nil
+			return said + "apparmor=Y\n", nil
 		}
 		return "", nil
 	}}
 	_, err := h.SwapNode("box", Release{K3s: newer})
 	assert.ErrorContains(t, err, "no space left on device")
+	said = ""
+	_, err = h.SwapNode("box", Release{K3s: newer})
+	assert.EqualError(t, err, "it stopped before it was done", "it lost its power")
 	phase = "Succeeded"
 	apparmor, err := h.SwapNode("box", Release{K3s: newer})
 	require.NoError(t, err)
