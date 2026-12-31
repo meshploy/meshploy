@@ -282,6 +282,9 @@ jobs:
       - name: lint
         run: cd apps/web && npm run lint
 
+      - name: commit hook
+        run: scripts/test-pre-commit.sh
+
   # ── Web E2E (demo mode) ───────────────────────────────────────────────────────
   e2e-web:
     name: Web E2E

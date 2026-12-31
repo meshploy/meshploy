@@ -6,7 +6,7 @@ staged() {
   git diff --cached --name-only -z --no-renames --diff-filter=d "$@"
 }
 sources() {
-  staged "$@" -- 'apps/web/*.ts' 'apps/web/*.tsx' 'apps/web/*.js' 'apps/web/*.mjs'
+  staged "$@" -- 'apps/web/*.ts' 'apps/web/*.tsx'
 }
 rules() {
   staged -- apps/web/eslint.config.mjs apps/web/package.json apps/web/package-lock.json
@@ -14,6 +14,10 @@ rules() {
 
 [ -n "$(sources | tr '\0' ' ')$(rules | tr '\0' ' ')" ] || exit 0
 
+if ! command -v node >/dev/null; then
+  echo "The commit hook runs ESLint, and node is not in its PATH: $PATH" >&2
+  exit 1
+fi
 if [ ! -x apps/web/node_modules/.bin/eslint ]; then
   echo "ESLint is not installed: run npm install in apps/web." >&2
   exit 1
@@ -37,6 +41,11 @@ if [ -n "$(sources | tr '\0' ' ')" ]; then
   sources --relative=apps/web |
     (cd apps/web && xargs -0 node_modules/.bin/eslint $fix --max-warnings 0 --no-warn-ignored --) || status=1
   [ -z "$fix" ] || sources | xargs -0 git --literal-pathspecs add -- || status=1
+  # A merge is worth its commit even when it changes nothing.
+  if git diff --cached --quiet && ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    echo "Nothing left to commit: ESLint's fixes undo the change." >&2
+    exit 1
+  fi
 fi
 
 # New rules or versions can fail any file, not only those committed.

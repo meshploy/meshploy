@@ -11,7 +11,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
-import { Context, type Entry } from "@/components/layout/config-draft"
+import { ConfigSaveContext, type Entry } from "@/components/layout/config-draft"
 
 export function ConfigSaveBar({ children }: { children: ReactNode }) {
   const entries = useRef(new Set<() => Entry>())
@@ -68,7 +68,7 @@ export function ConfigSaveBar({ children }: { children: ReactNode }) {
     context.notify()
   }
   return (
-    <Context value={context}>
+    <ConfigSaveContext value={context}>
       <div className="config-draft-page">
         <fieldset disabled={busy} className="min-w-0 border-0 p-0 m-0">
           {children}
@@ -138,6 +138,6 @@ export function ConfigSaveBar({ children }: { children: ReactNode }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Context>
+    </ConfigSaveContext>
   )
 }

@@ -1,4 +1,4 @@
-export function round(n: number) {
+export function formatShort(n: number) {
   return n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, "")
 }
 
@@ -6,6 +6,6 @@ export function round(n: number) {
 export function duration(seconds?: number) {
   if (seconds === undefined) return undefined
   if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))}m`
-  if (seconds < 86_400) return `${round(seconds / 3600)}h`
-  return `${round(seconds / 86_400)}d`
+  if (seconds < 86_400) return `${formatShort(seconds / 3600)}h`
+  return `${formatShort(seconds / 86_400)}d`
 }

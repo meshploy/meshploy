@@ -7,7 +7,7 @@ export type Entry = {
   reset: () => void
 }
 
-export const Context = createContext<{
+export const ConfigSaveContext = createContext<{
   register: (get: () => Entry) => () => void
   notify: () => void
 } | null>(null)
@@ -56,7 +56,7 @@ export function useConfigSave<T>(
   save: () => Promise<unknown>,
   enabled = true
 ) {
-  const context = useContext(Context)!
+  const context = useContext(ConfigSaveContext)!
   const latest = useRef<Entry>(null!)
   useLayoutEffect(() => {
     latest.current = {

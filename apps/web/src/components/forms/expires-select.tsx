@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { defaultExpiry, DEFAULT_DAYS, day } from "@/components/forms/default-expiry"
+import { defaultExpiry, DEFAULT_DAYS, DAY_MS } from "@/components/forms/default-expiry"
 
 const PRESETS = [
   { value: "30", label: "30 days" },
@@ -22,10 +22,10 @@ export function ExpiresSelect({ onChange }: { onChange: (expiresAt: string | und
   const [choice, setChoice] = useState(String(DEFAULT_DAYS))
   const [date, setDate] = useState("")
   const [end, setEnd] = useState<Date | undefined>(() => new Date(defaultExpiry()))
-  const [tomorrow] = useState(() => new Date(Date.now() + day).toISOString().slice(0, 10))
+  const [tomorrow] = useState(() => new Date(Date.now() + DAY_MS).toISOString().slice(0, 10))
 
   const pick = (next: string, nextDate = date) => {
-    const at = next === "custom" ? (nextDate ? new Date(`${nextDate}T00:00`) : undefined) : next === "never" ? undefined : new Date(Date.now() + Number(next) * day)
+    const at = next === "custom" ? (nextDate ? new Date(`${nextDate}T00:00`) : undefined) : next === "never" ? undefined : new Date(Date.now() + Number(next) * DAY_MS)
     setChoice(next); setDate(nextDate); setEnd(at)
     onChange(next === "custom" && !at ? null : at?.toISOString())
   }

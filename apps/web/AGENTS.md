@@ -203,6 +203,8 @@ Everything is client-side React. Ignore `"use client"` directives in `src/compon
 npm run dev       # Start Vite dev server (also regenerates routeTree.gen.ts)
 npm run build     # tsc type-check + vite build
 npm run preview   # Preview the production build
+npm run lint      # ESLint, which must report nothing, warnings included
+npm run lint:fix  # The same, fixing what it can
 ```
 
 ---

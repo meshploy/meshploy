@@ -5,7 +5,7 @@ import type { ApiDelivery } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { TermInfo } from "@/help/term"
-import { duration, round } from "@/components/system/duration"
+import { duration, formatShort } from "@/components/system/duration"
 
 /**
  * How the workspace ships: what ran each day for two weeks, and the four
@@ -31,7 +31,7 @@ export function DeliveryPanel({ delivery }: { delivery: ApiDelivery }) {
         <span className="text-xs text-muted-foreground">Last 14 days · numbers are production</span>
       </div>
       <div className="grid grid-cols-2 gap-px bg-border/40 md:grid-cols-4">
-        <Metric term="overview.deploys-a-week" label="Deploys a week" value={delivery.deploys_per_week ? round(delivery.deploys_per_week) : "0"} note="successful, to production" />
+        <Metric term="overview.deploys-a-week" label="Deploys a week" value={delivery.deploys_per_week ? formatShort(delivery.deploys_per_week) : "0"} note="successful, to production" />
         <Metric
           term="overview.change-failure-rate"
           label="Change failure rate"

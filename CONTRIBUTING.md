@@ -73,14 +73,28 @@ cd apps/web && npm install && npm run dev
 
 ### The commit hook
 
-`npm install` in `apps/web` turns on `.githooks/pre-commit` for the clone and
-its worktrees, unless `core.hooksPath` is already set. When a commit touches
-the console, it fixes what ESLint can in the committed files, adds the fixes to
-the commit, and refuses it while anything is left, warnings included. A file
-staged in part is refused: stage it whole.
+`npm install` in `apps/web` adds a `pre-commit` hook to the clone, for all its
+worktrees. It runs the `.githooks/pre-commit` of the branch you commit on: when
+a commit touches the console, it fixes what ESLint can in the committed files,
+adds the fixes to the commit, and refuses it while anything is left, warnings
+included.
 
-`npm run lint:fix` does the same for all of `apps/web`. To turn the hook off:
-`git config core.hooksPath .git/hooks`.
+- Your own hooks stay. If you already have a `pre-commit`, or a
+  `core.hooksPath`, call `.githooks/pre-commit` from it yourself.
+- A file staged in part is refused: stage it whole.
+- `git commit <path>` checks but does not fix: use `git add`.
+- A change to the ESLint configuration or the packages checks all of
+  `apps/web` as it is on disk, uncommitted files included.
+
+`npm run lint:fix` fixes all of `apps/web`.
+
+To turn it off in a hook of your own, remove the line that calls
+`.githooks/pre-commit`. For the hook `npm install` added, and only that one, as
+this erases what is there, leave an empty one, which `npm install` keeps:
+
+```bash
+echo '#!/bin/sh' > "$(git rev-parse --git-path hooks)/pre-commit"
+```
 
 ### Build the CLI
 
