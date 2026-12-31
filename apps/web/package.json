@@ -10,6 +10,8 @@
     "build:demo": "cross-env VITE_DEMO_MODE=true vite build",
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",
+    "lint:fix": "npm run lint -- --fix",
+    "prepare": "git config core.hooksPath || git config core.hooksPath .githooks || exit 0",
     "routes:generate": "tsr generate",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui"

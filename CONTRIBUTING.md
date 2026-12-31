@@ -71,16 +71,16 @@ cd apps/web && npm install && npm run dev
 # Runs on :5173. Route tree is auto-generated.
 ```
 
-### Turn on the commit hook
+### The commit hook
 
-```bash
-git config core.hooksPath .githooks
-```
+`npm install` in `apps/web` turns on `.githooks/pre-commit` for the clone and
+its worktrees, unless `core.hooksPath` is already set. When a commit touches
+the console, it fixes what ESLint can in the committed files, adds the fixes to
+the commit, and refuses it while anything is left, warnings included. A file
+staged in part is refused: stage it whole.
 
-Once per clone; it covers every worktree. A commit that touches `apps/web` is
-then refused while `npm run lint` reports anything, warnings included. It needs
-`npm install` to have run in `apps/web`, and checks the files as they are on
-disk, not only what is staged.
+`npm run lint:fix` does the same for all of `apps/web`. To turn the hook off:
+`git config core.hooksPath .git/hooks`.
 
 ### Build the CLI
 
