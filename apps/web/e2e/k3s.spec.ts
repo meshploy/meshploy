@@ -89,6 +89,16 @@ test.describe("k3s upgrades", () => {
   test("going back a minor late loses changes, and it is said", async ({ page }) => {
     await goto(page, "/settings?k3s=stuck-minor")
     await expect(page.getByText("restores the cluster's database")).toBeVisible({ timeout: 10_000 })
+    await expect(machine(page, "gateway")).toContainText("Did not go back: no space left on device")
+  })
+
+  test("with the gateway back nothing more is lost, and the machine that is not back says so", async ({ page }) => {
+    await goto(page, "/settings?k3s=stuck-worker")
+    await expect(machine(page, "worker-1")).toContainText("Did not go back: no space left on device", { timeout: 10_000 })
+    await expect(machine(page, "gateway")).toContainText("Went back")
+    await expect(machine(page, "worker-2")).toContainText("not ready on v1.37.4")
+    await expect(page.getByText("sudo meshploy k3s rollback")).toBeVisible()
+    await expect(page.getByText("restores the cluster's database")).toHaveCount(0)
   })
 
   test("a release too old for the validated ones is not up to date", async ({ page }) => {

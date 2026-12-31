@@ -8,11 +8,12 @@ import { demoAt } from "../data"
 // request's own answer), late (a machine that did not catch up), blocked (the
 // patch did not start that night), confirm (it's you), silent (no report), off
 // (the updater is off), member, member-catchup, starting (the gateway took the request and has
-// not started), lost (it never did), stuck (not every machine went back), stuck-minor (from another minor), old (no
-// validated release can be reached),
+// not started), lost (it never did), stuck (not every machine went back), stuck-minor (nor the gateway, from
+// another minor), stuck-worker (from another minor too, but only worker-1 did
+// not), old (no validated release can be reached),
 // catchup (one machine is being brought to the release) or unread (the status
 // cannot be read).
-const [FROM, TO] = ["v1.37.3+k3s1", "v1.37.4+k3s1"]
+const [OLD, FROM, TO] = ["v1.36.8+k3s1", "v1.37.3+k3s1", "v1.37.4+k3s1"]
 const start = new URLSearchParams(window.location.search).get("k3s") ?? "ready"
 const MIN = 60_000
 
@@ -32,8 +33,8 @@ function status(asked: string | null): K3sStatus {
   if (scene === "running" && ++polls > 4) scene = "reboot"
   const live = scene === "running" && polls > 1 || scene === "catchup"
   const moved = scene === "reboot"
-  const release = moved ? TO : FROM
-  const report = { checked_at: demoAt(-MIN), current: release, next: moved || scene === "old" ? undefined : TO, too_old_for: scene === "old" ? "v1.39.1+k3s1" : undefined }
+  const release = moved || scene === "stuck-minor" ? TO : scene === "stuck-worker" ? OLD : FROM
+  const report = { checked_at: demoAt(-MIN), current: release, next: release === TO || scene === "old" ? undefined : TO, too_old_for: scene === "old" ? "v1.39.1+k3s1" : undefined }
   if (scene.startsWith("member")) {
     const catchup = scene === "member-catchup"
     return { owner: false, enabled: true, pending: false, live: catchup, report: { ...report, settings: { auto: false, hour: 0 } },
@@ -55,14 +56,16 @@ function status(asked: string | null): K3sStatus {
       updater_off: scene === "off",
       machines: [
         { name: "gateway", server: true, version: release, online: true },
-        { name: "worker-1", server: false, version: release, online: true },
+        { name: "worker-1", server: false, version: scene.startsWith("stuck") ? TO : release, online: true },
         { name: "worker-2", server: false, version: FROM, online: false },
       ],
       reboot: moved ? ["gateway"] : [],
       behind: moved ? ["worker-2"] : scene === "late" ? ["worker-1"] : [],
     },
     run: scene === "catchup" ? run({ state: "running", catch_up: { machine: "worker-1" } })
-      : scene.startsWith("stuck") ? run({ state: "failed", from: scene === "stuck" ? FROM : "v1.36.8+k3s1", error: "the server: not ready on v1.37.4+k3s1\nworker-1 did not go back: no space left on device", failed_on: "gateway" })
+      : scene === "stuck" ? run({ state: "failed", error: `the server: not ready on ${TO}\nworker-1 did not go back: no space left on device`, failed_on: "gateway" })
+      : scene === "stuck-minor" ? run({ state: "failed", from: OLD, moved: [], error: `the server: not ready on ${TO}\nthe server did not go back: no space left on device`, failed_on: "gateway" })
+      : scene === "stuck-worker" ? run({ state: "failed", from: OLD, moved: ["worker-1", "worker-2"], error: `worker-2: not ready on ${TO}\nworker-1 did not go back: no space left on device`, failed_on: "worker-2" })
       : live ? run({ state: "running", finished_at: "", moved: polls > 2 ? ["worker-1"] : [] })
       : scene === "late" ? run({ error: "worker-1 stays on v1.36.8+k3s1: no space left on device", failed_on: "worker-1" })
       : moved ? run({})

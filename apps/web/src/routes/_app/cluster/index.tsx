@@ -30,6 +30,7 @@ import { AllowPhone } from "@/components/nodes/allow-phone"
 import { usePhoneAllowance } from "@/components/nodes/use-phone-allowance"
 import { RolePicker } from "@/components/nodes/role-picker"
 import { NODE_ROLES } from "@/components/nodes/node-roles"
+import { ErrorLine } from "@/components/services/form-primitives"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { formatRelativeTime } from "@/lib/utils"
 import { MeshGraph } from "@/routes/_app/index"
@@ -625,12 +626,7 @@ function ProvisioningTokensPanel() {
             )}
           </div>
         )}
-        {error && os !== "phone" && (
-          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2">
-            <ShieldAlert className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />
-            <p className="text-xs text-destructive">{error}</p>
-          </div>
-        )}
+        {error && os !== "phone" && <ErrorLine text={error} />}
         {os === "phone" ? (
           <AllowPhone phone={phone} />
         ) : !provToken ? (

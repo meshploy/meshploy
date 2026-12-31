@@ -81,7 +81,7 @@ export function K3sSection() {
   const settings = (save.isPending ? save.variables : refused || reported ? undefined : asked?.settings) ?? report.settings
   const locked = !data.enabled || !!report.updater_off
   // One request is followed at a time: the upgrade's, until it starts.
-  const fixed = locked || save.isPending || soon
+  const settingsDisabled = locked || save.isPending || soon
   const unexplained = !(report.machines ?? []).some((m) => failureOf(m, data))
 
   return (
@@ -101,9 +101,9 @@ export function K3sSection() {
 
       {data.owner && (notAllBack(data) || catchUpLeft(data)) && (
         <p className="text-xs text-muted-foreground">
-          Once the cause is fixed, finish going back on the gateway with{" "}
+          Once the cause is settingsDisabled, finish going back on the gateway with{" "}
           <code className="font-mono">sudo meshploy k3s rollback</code>
-          {notAllBack(data) && minorOf(data.run!.from) !== minorOf(data.run!.to) && ". It restores the cluster's database: what you change until then is lost, so go back first."}
+          {notAllBack(data) && minorOf(data.run!.from) !== minorOf(data.run!.to) && report.current !== data.run!.from && ". It restores the cluster's database: what you change until then is lost, so go back first."}
         </p>
       )}
 
@@ -137,7 +137,7 @@ export function K3sSection() {
           <Switch
             aria-label="Take patches at night"
             checked={settings.auto}
-            disabled={fixed}
+            disabled={settingsDisabled}
             onCheckedChange={(auto) => save.mutate({ ...settings, auto })}
           />
           <div className="min-w-0 flex-1 basis-52">
@@ -146,7 +146,7 @@ export function K3sSection() {
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">starts at</span>
-            <Select value={String(settings.hour)} disabled={fixed} onValueChange={(v) => v && save.mutate({ ...settings, hour: Number(v) })}>
+            <Select value={String(settings.hour)} disabled={settingsDisabled} onValueChange={(v) => v && save.mutate({ ...settings, hour: Number(v) })}>
               <SelectTrigger size="sm" aria-label="Hour, on the server's clock" title="On the server's clock">
                 <SelectValue>{hourLabel(settings.hour)}</SelectValue>
               </SelectTrigger>
@@ -243,12 +243,15 @@ function stillWrong(s: K3sStatus) {
   return !underWay(s) && !!s.run?.error && (!s.run.rolled_back || failedHere(s))
 }
 
-/** What failed on this machine, without its name in front. */
+/** What failed on this machine, or kept it from going back, without its name in front. */
 function failureOf(m: K3sMachine, s: K3sStatus) {
-  if (!stillWrong(s) || s.run!.failed_on !== m.name) return undefined
-  const [why] = s.run!.error.split("\n")
-  const prefix = m.server ? "the server: " : `${m.name}: `
-  return why.startsWith(prefix) ? why.slice(prefix.length) : why
+  if (!stillWrong(s)) return undefined
+  const name = m.server ? "the server" : m.name
+  const lines = s.run!.error.split("\n")
+  const stuck = lines.find((line) => line.startsWith(`${name} did not go back: `))
+  if (stuck) return stuck.slice(name.length + 1).replace(/^d/, "D")
+  if (s.run!.failed_on !== m.name) return undefined
+  return lines[0].startsWith(`${name}: `) ? lines[0].slice(name.length + 2) : lines[0]
 }
 
 function summary(s: K3sStatus) {
@@ -295,8 +298,9 @@ function stateOf(m: K3sMachine, s: K3sStatus): MachineState {
   }
   const why = failureOf(m, s)
   if (why) return { icon: AlertCircle, tone: "text-destructive", text: why }
-  if (failedHere(s)) {
+  if (failedHere(s) || notAllBack(s)) {
     if (m.server ? run!.server_moved : run!.moved?.includes(m.name)) return { icon: RotateCcw, tone: "text-muted-foreground", text: "Went back" }
+    if (notAllBack(s)) return m.online ? { ...waits, text: "Waits until every machine is back" } : { ...off, text: "Off" }
   }
   if (report.reboot?.includes(m.name)) return { icon: Power, tone: "text-next", text: "Restart it to finish" }
   if (!m.online) return report.next || report.behind?.includes(m.name) ? off : { ...off, text: "Off" }
