@@ -386,6 +386,7 @@ if __name__ == "__main__":
     except (Exception, SystemExit) as e:
         print(f"\n✘ {e}\n", file=sys.stderr)
         for args in (["k3s", "kubectl", "get", "nodes,pods", "-A", "-o", "wide"], ["k3s", "kubectl", "get", "events", "-A", "--sort-by=.lastTimestamp"],
+                     ["k3s", "kubectl", "logs", "-n", "check", "-l", "app", "--prefix", "--tail=25", "--max-log-requests=20"],
                      ["journalctl", "-u", "k3s", "-n", "60", "--no-pager"], ["docker", "logs", "--tail", "60", "meshploy-api-1"], ["cat", str(RUN)]):
             print(f"--- {' '.join(args)}\n" + sh(*args, ok=False)[-6000:], file=sys.stderr)
         sys.exit(1)
