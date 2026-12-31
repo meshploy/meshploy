@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	meshdb "github.com/meshploy/packages/db"
 	"github.com/google/uuid"
+	meshdb "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/hostagent"
 	"github.com/meshploy/packages/server"
 	"github.com/meshploy/packages/server/config"
@@ -347,15 +347,14 @@ func TestOnlyTheNewestHeldDeploymentGoesOn(t *testing.T) {
 	}, 10*time.Second, 50*time.Millisecond)
 }
 
-// What names a commit or an image is never replaced by the branch's newest.
-func TestAHeldRollbackOrPinnedBuildIsNotReplacedByTheNewestCode(t *testing.T) {
+// What names an image is never replaced by the branch's newest.
+func TestAHeldRollbackIsNotReplacedByTheNewestCode(t *testing.T) {
 	e, _, hostDir := newMigrationEnv(t, true)
 	ctx := context.Background()
 	project := meshdb.Project{OrganizationID: e.first, Name: "shop", Slug: "shop"}
 	require.NoError(t, e.db.Create(&project).Error)
 	reportK3s(t, hostDir, hostagent.K3sRunFile, runningK3s())
 	for name, d := range map[string]meshdb.Deployment{
-		"pinned":        {Status: meshdb.DeploymentPending, BuildJobName: "build-gone", Source: meshdb.DeploySourceBuild, SourceCommit: "abc1234"},
 		"rollback":      {Status: meshdb.DeploymentDeploying, Image: "registry/web:old", Source: meshdb.DeploySourceBuild},
 		"another-image": {Status: meshdb.DeploymentDeploying, Image: "nginx:0", Source: meshdb.DeploySourceImage},
 	} {
@@ -371,9 +370,29 @@ func TestAHeldRollbackOrPinnedBuildIsNotReplacedByTheNewestCode(t *testing.T) {
 		require.NoError(t, e.db.Model(&meshdb.Deployment{}).Where(where).Count(&n).Error)
 		return n
 	}
-	require.Eventually(t, func() bool { return count("status = 'failed'") == 3 }, 10*time.Second, 50*time.Millisecond)
-	assert.EqualValues(t, 3, count("true"), "none is deployed in another's place")
-	assert.EqualValues(t, 3, count("log LIKE '%Deploy it again%'"))
+	require.Eventually(t, func() bool { return count("status = 'failed'") == 2 }, 10*time.Second, 50*time.Millisecond)
+	assert.EqualValues(t, 2, count("true"), "none is deployed in another's place")
+	assert.EqualValues(t, 2, count("log LIKE '%Deploy it again%'"))
+}
+
+// A build pinned to a commit starts anew on that commit, not on the newest.
+func TestAHeldPinnedBuildStartsAnewOnItsCommit(t *testing.T) {
+	e, _, hostDir := newMigrationEnv(t, true)
+	svc := heldService(t, e, "pinned")
+	registry := meshdb.RegistryIntegration{OrganizationID: e.first, Name: "r", Endpoint: "registry:5000"}
+	require.NoError(t, e.db.Create(&registry).Error)
+	require.NoError(t, e.db.Create(&meshdb.BuildConfig{ServiceID: svc.ID, GitRepo: "https://example.com/r.git", Branch: "main", RegistryIntegrationID: &registry.ID}).Error)
+	reportK3s(t, hostDir, hostagent.K3sRunFile, runningK3s())
+	d := meshdb.Deployment{ServiceID: svc.ID, Status: meshdb.DeploymentPending, BuildJobName: "build-gone", Source: meshdb.DeploySourceBuild, SourceCommit: "abc1234", Log: held}
+	require.NoError(t, e.db.Create(&d).Error)
+	restarted := service.New(e.db, &config.Config{HostDir: hostDir})
+	service.UseK8sForTest(restarted, fake.NewSimpleClientset())
+	restarted.Deployments.ResumeInFlight(context.Background())
+	var by meshdb.Deployment
+	require.Eventually(t, func() bool {
+		return e.db.Where("service_id = ? AND id <> ?", svc.ID, d.ID).First(&by).Error == nil
+	}, 10*time.Second, 50*time.Millisecond)
+	assert.Equal(t, "abc1234", by.SourceCommit)
 }
 
 // held is the log of a deployment an upgrade of k3s holds back.

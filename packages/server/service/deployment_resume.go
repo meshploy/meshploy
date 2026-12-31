@@ -64,8 +64,7 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 	case d.BuildJobName != "" && (d.Status == db.DeploymentPending || d.Status == db.DeploymentBuilding):
 		// The job goes on in the cluster whatever the API does: follow it again.
 		if _, err := s.k8s.BatchV1().Jobs(namespace).Get(ctx, d.BuildJobName, metav1.GetOptions{}); err != nil {
-			// One pinned to a commit would build the branch's newest instead.
-			if held && d.SourceCommit == "" {
+			if held {
 				s.startHeld(ctx, d)
 				return
 			}
@@ -142,7 +141,7 @@ func (s *DeploymentService) startHeld(ctx context.Context, d db.Deployment) {
 	if s.dropIfReplaced(ctx, d) {
 		return
 	}
-	by, err := s.Trigger(ctx, TriggerInput{ServiceID: d.ServiceID})
+	by, err := s.Trigger(ctx, TriggerInput{ServiceID: d.ServiceID, Commit: d.SourceCommit})
 	if err != nil {
 		s.failDeployment(d.ID, d.Log+restartNote+"it waited for the upgrade of k3s, and could not be started again: "+err.Error())
 		return
