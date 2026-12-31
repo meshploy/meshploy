@@ -47,6 +47,8 @@ def test():
     listed = ["v1.37.4+k3s1", "v1.37.3+k3s1"]
     assert find(listed, {"stable": "v1.37.4+k3s1", "v1.37": "v1.37.4+k3s1", "v1.36": "v1.36.8+k3s1"}) == []
     assert find(listed, {"stable": "v1.37.10+k3s1", "v1.37": "v1.37.10+k3s1"}) == [{"from": "v1.37.4+k3s1", "to": "v1.37.10+k3s1"}]
+    # An older minor is followed too once it is validated.
+    assert find(listed + ["v1.36.8+k3s1"], {"stable": "v1.37.4+k3s1", "v1.37": "v1.37.4+k3s1", "v1.36": "v1.36.9+k3s1"}) == [{"from": "v1.36.8+k3s1", "to": "v1.36.9+k3s1"}]
     # A newer minor waits until k3s calls it stable, and no minor is skipped.
     assert find(listed, {"stable": "v1.37.4+k3s1", "v1.38": "v1.38.1+k3s1"}) == []
     assert find(listed, {"stable": "v1.39.1+k3s1", "v1.38": "v1.38.2+k3s1", "v1.39": "v1.39.1+k3s1"}) == [{"from": "v1.37.4+k3s1", "to": "v1.38.2+k3s1"}]
