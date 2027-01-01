@@ -1,7 +1,8 @@
 import { MetricTile, ResourcePanel, ResourceFact } from "@/components/layout/resource-workbench"
 import { createFileRoute, useNavigate, useParams, Link } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
-import { ConfigSaveBar, useConfigDraft, useConfigSave } from "@/components/layout/config-save-bar"
+import { ConfigSaveBar } from "@/components/layout/config-save-bar"
+import { useConfigDraft, useConfigSave } from "@/components/layout/config-draft"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Box, FileCog, Loader2, Plus, Trash2, Unplug } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -21,7 +22,8 @@ import { useOrgStore } from "@/store/org-store"
 import { Section, Field, inputCls } from "@/components/services/form-primitives"
 import { DetailPageHeader } from "@/components/layout/detail-page-header"
 import { ConfigFileEditor } from "@/components/config-files/config-file-editor"
-import { StackPill, useStackNames } from "@/components/stacks/stack-pill"
+import { StackPill } from "@/components/stacks/stack-pill"
+import { useStackNames } from "@/components/stacks/use-stack-names"
 import { cn, formatRelativeTime } from "@/lib/utils"
 
 // Its own component so useConfigSave runs inside the save bar's provider: the
@@ -36,13 +38,13 @@ function FileSection({ file, orgId, projectId, fileId, token, attachedCount }: {
 }) {
   const qc = useQueryClient()
   const draft = useConfigDraft({ name: file.name, path: file.path, content: "" })
-  const { value: form } = draft
+  const { value: form, sync } = draft
   const patch = (p: Partial<typeof form>) => draft.setValue((v) => ({ ...v, ...p }))
 
   // A background refetch reaches the draft only while nothing is unsaved.
   useEffect(() => {
-    draft.sync({ name: file.name, path: file.path, content: "" })
-  }, [file])
+    sync({ name: file.name, path: file.path, content: "" })
+  }, [file, sync])
 
   const saveMut = useMutation({
     mutationFn: () =>

@@ -1,15 +1,5 @@
 import { ReauthCancelled } from "@/store/reauth-store"
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type Dispatch,
-  type SetStateAction,
-} from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useBlocker } from "@tanstack/react-router"
 import { Info, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -21,106 +11,40 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
-
-type Entry = {
-  name: string
-  dirty: boolean
-  save: () => Promise<unknown>
-  reset: () => void
-}
-const Context = createContext<{
-  register: (get: () => Entry) => () => void
-  notify: () => void
-} | null>(null)
-const equal = (a: unknown, b: unknown) =>
-  JSON.stringify(a) === JSON.stringify(b)
-
-/** A draft of a sorted key list carried onto what the server now holds: what it added and removed, on top. */
-export function rebaseKeys(value: string[], baseline: string[], incoming: string[]): string[] {
-  const added = value.filter((k) => !baseline.includes(k))
-  const removed = new Set(baseline.filter((k) => !value.includes(k)))
-  return [...new Set([...incoming.filter((k) => !removed.has(k)), ...added])].sort()
-}
-
-/** Keep background query refreshes from replacing an unsaved draft. */
-export function useConfigDraft<T>(initial: T) {
-  const [value, setValue] = useState(initial)
-  const [baseline, setBaseline] = useState(initial)
-  const current = useRef({ value, baseline })
-  current.current = { value, baseline }
-  // merge, given, carries a pending draft onto what the server now holds, so
-  // Save does not undo a change made meanwhile; without it a draft is kept as is.
-  const sync = useCallback((incoming: T, merge?: (value: T, baseline: T, incoming: T) => T) => {
-    const { value, baseline } = current.current
-    const dirty = !equal(value, baseline)
-    if (dirty && !merge) return
-    const next = dirty ? merge!(value, baseline, incoming) : incoming
-    current.current = { value: next, baseline: incoming }
-    setValue(next)
-    setBaseline(incoming)
-  }, [])
-  return {
-    value,
-    setValue: setValue as Dispatch<SetStateAction<T>>,
-    sync,
-    dirty: !equal(value, baseline),
-    reset: () => setValue(baseline),
-    // Unless a refetch during the save already brought what the server holds.
-    commit: (saved: T) => setBaseline((now) => now === baseline ? saved : now),
-  }
-}
-
-export function useConfigSave<T>(
-  name: string,
-  draft: ReturnType<typeof useConfigDraft<T>>,
-  save: () => Promise<unknown>,
-  enabled = true
-) {
-  const context = useContext(Context)!
-  const latest = useRef<Entry>(null!)
-  latest.current = {
-    name,
-    dirty: enabled && draft.dirty,
-    reset: draft.reset,
-    save: async () => {
-      const snapshot = draft.value
-      await save()
-      draft.commit(snapshot)
-    },
-  }
-  useEffect(() => context.register(() => latest.current), [context])
-  useEffect(() => context.notify(), [context, draft.dirty, enabled])
-}
+import { ConfigSaveContext, type Entry } from "@/components/layout/config-draft"
 
 export function ConfigSaveBar({ children }: { children: ReactNode }) {
   const entries = useRef(new Set<() => Entry>())
-  const [, update] = useState(0)
+  const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const [context] = useState(() => ({
-    register: (get: () => Entry) => {
-      entries.current.add(get)
-      return () => {
-        entries.current.delete(get)
-      }
-    },
-    notify: () => update((n) => n + 1),
-  }))
-  const dirty = [...entries.current].map((get) => get()).filter((e) => e.dirty)
+  const [context] = useState(() => {
+    const notify = () => setDirty([...entries.current].some((get) => get().dirty))
+    return {
+      register: (get: () => Entry) => {
+        entries.current.add(get)
+        return () => {
+          entries.current.delete(get)
+          notify()
+        }
+      },
+      notify,
+    }
+  })
   const shouldBlock = useCallback(
     () => busy || [...entries.current].some((get) => get().dirty),
     [busy]
   )
   const blocker = useBlocker({ shouldBlockFn: shouldBlock, withResolver: true })
   useEffect(() => {
-    if (!dirty.length && !busy) return
+    if (!dirty && !busy) return
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       e.returnValue = ""
     }
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
-  }, [dirty.length, busy])
+  }, [dirty, busy])
   async function save() {
     setBusy(true)
     setError("")
@@ -144,12 +68,12 @@ export function ConfigSaveBar({ children }: { children: ReactNode }) {
     context.notify()
   }
   return (
-    <Context value={context}>
+    <ConfigSaveContext value={context}>
       <div className="config-draft-page">
         <fieldset disabled={busy} className="min-w-0 border-0 p-0 m-0">
           {children}
         </fieldset>
-        {(dirty.length > 0 || busy) && (
+        {(dirty || busy) && (
           <div className="config-save-position">
             <div
               className="config-save-bar"
@@ -214,6 +138,6 @@ export function ConfigSaveBar({ children }: { children: ReactNode }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Context>
+    </ConfigSaveContext>
   )
 }

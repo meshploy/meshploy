@@ -12,18 +12,11 @@ import {
 import type { Health, MapEdge, MapItem, ProjectGraph } from "@/lib/map/graph"
 import { CONTAINERS, layoutGraph, sizeOf, type Layout } from "@/lib/map/layout"
 import { cn } from "@/lib/utils"
+import { HEALTH } from "@/components/map/health"
 
 // The drawing both maps share: boxes that say how each thing is, edges for how
 // they connect, and a panel for the one clicked. What goes in the panel is the
 // page's: a service offers Promote, a node its machine.
-
-export const HEALTH: Record<Health, { ring: string; dot: string; text: string; label: string }> = {
-  ok:      { ring: "border-border/70",                   dot: "bg-emerald-400",         text: "text-emerald-400",      label: "Healthy" },
-  warn:    { ring: "border-amber-500/50",                dot: "bg-amber-400",           text: "text-amber-400",        label: "Needs a look" },
-  waiting: { ring: "border-amber-500/40 border-dashed",  dot: "bg-amber-400/70",        text: "text-amber-300",        label: "Waiting" },
-  bad:     { ring: "border-destructive/70",              dot: "bg-destructive",         text: "text-destructive",      label: "Down" },
-  idle:    { ring: "border-border/50",                   dot: "bg-muted-foreground/40", text: "text-muted-foreground", label: "Stopped" },
-}
 
 const ICON = {
   route: Globe, service: Box, database: Database, volume: HardDrive, stack: Layers,

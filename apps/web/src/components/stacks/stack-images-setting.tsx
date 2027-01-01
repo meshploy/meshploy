@@ -4,7 +4,7 @@ import { RotateCcw } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
 import { stacks as stacksApi } from "@/lib/api"
 import { CountStepper } from "@/components/forms/steppers"
-import { useConfigDraft, useConfigSave } from "@/components/layout/config-save-bar"
+import { useConfigDraft, useConfigSave } from "@/components/layout/config-draft"
 
 // How many images a stack's built services keep for rollback. A stack keeps
 // every image until this is turned on; a service that says otherwise in the

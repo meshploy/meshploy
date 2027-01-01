@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { useAuthStore } from "@/store/auth-store"
-import { CliLoginApproval, cliLoginHref } from "@/components/auth/cli-login-approval"
+import { CliLoginApproval } from "@/components/auth/cli-login-approval"
+import { cliLoginHref } from "@/components/auth/cli-login-href"
 
 // Signing in first, two-factor included, happens on the console's own login,
 // which sends people back here.

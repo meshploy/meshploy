@@ -1,7 +1,7 @@
 import { FormLayout } from "@/components/layout/form-layout"
 import { ResourceIntro } from "@/components/layout/resource-workbench"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Eraser, Loader2, RotateCcw, Save, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -34,9 +34,11 @@ function SettingsTab() {
   const [name, setName] = useState("")
   const [deleteConfirm, setDeleteConfirm] = useState("")
 
-  useEffect(() => {
-    if (service) setName(service.name)
-  }, [service])
+  const [loaded, setLoaded] = useState<typeof service>()
+  if (service && service !== loaded) {
+    setLoaded(service)
+    setName(service.name)
+  }
 
   const renameMutation = useMutation({
     mutationFn: () => servicesApi.update(orgId, projectId, serviceId, { name }, token),

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { cn } from "@/lib/utils"
 import type { ApiDNSProvider } from "@/lib/api/dns-providers"
 import { RecordTable, type DnsRecord } from "@/components/domains/dns-records"
+import { zoneFor } from "@/components/domains/zone-for"
 
 /**
  * Who keeps an on-demand domain's records: the operator by hand, or a
@@ -11,16 +12,6 @@ import { RecordTable, type DnsRecord } from "@/components/domains/dns-records"
  * holding that name, the same rule the API applies, so the choice fails here
  * rather than on submit.
  */
-
-/** The zone among zones that holds name, the longest that is name or a parent
- *  of it; undefined when none does. */
-export function zoneFor(zones: string[] | null | undefined, name: string): string | undefined {
-  let best: string | undefined
-  for (const z of zones ?? []) {
-    if ((name === z || name.endsWith("." + z)) && z.length > (best?.length ?? 0)) best = z
-  }
-  return best
-}
 
 export function RecordsPicker({
   value,

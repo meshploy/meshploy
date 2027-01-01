@@ -1,4 +1,5 @@
-import { ResourceSearch, useResourceSearch } from "@/components/layout/resource-search"
+import { ResourceSearch } from "@/components/layout/resource-search"
+import { useResourceSearch } from "@/components/layout/use-resource-search"
 import { createFileRoute, useNavigate, useParams } from "@tanstack/react-router"
 import { useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
@@ -11,7 +12,8 @@ import {
 import { configFiles as configFilesApi, type ApiConfigFile } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore } from "@/store/org-store"
-import { StackPill, useStackNames } from "@/components/stacks/stack-pill"
+import { StackPill } from "@/components/stacks/stack-pill"
+import { useStackNames } from "@/components/stacks/use-stack-names"
 import { HelpButton } from "@/help/help-button"
 import { livePoll } from "@/lib/live-poll"
 

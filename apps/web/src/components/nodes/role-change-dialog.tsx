@@ -8,7 +8,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { NODE_ROLES } from "@/components/nodes/role-picker"
+import { NODE_ROLES } from "@/components/nodes/node-roles"
 import type { MeshRole, Node } from "@/types"
 
 /**

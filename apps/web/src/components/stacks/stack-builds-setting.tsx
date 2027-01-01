@@ -4,7 +4,7 @@ import { Hammer } from "lucide-react"
 import { Switch } from "@/components/ui/switch"
 import { stacks as stacksApi } from "@/lib/api"
 import { CountStepper } from "@/components/forms/steppers"
-import { useConfigDraft, useConfigSave } from "@/components/layout/config-save-bar"
+import { useConfigDraft, useConfigSave } from "@/components/layout/config-draft"
 
 // How many of a stack's services a rollout builds at once. Off, every
 // service in a layer builds together, which a small server may not have the

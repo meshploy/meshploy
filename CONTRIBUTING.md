@@ -71,6 +71,31 @@ cd apps/web && npm install && npm run dev
 # Runs on :5173. Route tree is auto-generated.
 ```
 
+### The commit hook
+
+`npm install` in `apps/web` adds a `pre-commit` hook to the clone, for all its
+worktrees. It runs the `.githooks/pre-commit` of the branch you commit on: when
+a commit touches the console, it fixes what ESLint can in the committed files,
+adds the fixes to the commit, and refuses it while anything is left, warnings
+included.
+
+- Your own hooks stay. If you already have a `pre-commit`, or a
+  `core.hooksPath`, call `.githooks/pre-commit` from it yourself.
+- A file staged in part is refused: stage it whole.
+- `git commit <path>` checks but does not fix: use `git add`.
+- A change to the ESLint configuration or the packages checks all of
+  `apps/web` as it is on disk, uncommitted files included.
+
+`npm run lint:fix` fixes all of `apps/web`.
+
+To turn it off in a hook of your own, remove the line that calls
+`.githooks/pre-commit`. For the hook `npm install` added, and only that one, as
+this erases what is there, leave an empty one, which `npm install` keeps:
+
+```bash
+echo '#!/bin/sh' > "$(git rev-parse --git-path hooks)/pre-commit"
+```
+
 ### Build the CLI
 
 ```bash
@@ -169,6 +194,7 @@ One subject line, no trailing period. Keep it short: around 100 characters is a 
 - **Tests for service-layer changes.** The `packages/server/service/` package has integration tests — add coverage for new service methods.
 - **Build must pass.** Run `go build ./...` before pushing.
 - **Type-check the frontend.** Run `npm run build` in `apps/web/` to catch TypeScript errors.
+- **Lint the frontend.** `npm run lint` in `apps/web/` must report nothing, warnings included.
 
 ---
 

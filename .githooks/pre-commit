@@ -1,0 +1,55 @@
+#!/bin/sh
+# Fixes what ESLint can in the console files being committed, and refuses the
+# commit while anything is left, warnings included.
+# git runs from the root throughout: GIT_INDEX_FILE can be relative to it.
+staged() {
+  git diff --cached --name-only -z --no-renames --diff-filter=d "$@"
+}
+sources() {
+  staged "$@" -- 'apps/web/*.ts' 'apps/web/*.tsx'
+}
+rules() {
+  staged -- apps/web/eslint.config.mjs apps/web/package.json apps/web/package-lock.json
+}
+
+[ -n "$(sources | tr '\0' ' ')$(rules | tr '\0' ' ')" ] || exit 0
+
+if ! command -v node >/dev/null; then
+  echo "The commit hook runs ESLint, and node is not in its PATH: $PATH" >&2
+  exit 1
+fi
+if [ ! -x apps/web/node_modules/.bin/eslint ]; then
+  echo "ESLint is not installed: run npm install in apps/web." >&2
+  exit 1
+fi
+
+# Fixing a file staged in part would commit the rest of it too.
+partial=$({ sources; rules; } | xargs -0 git --literal-pathspecs diff --name-only --)
+if [ -n "$partial" ]; then
+  echo "Staged in part, so ESLint cannot check what is committed. Stage them whole:" >&2
+  echo "$partial" >&2
+  exit 1
+fi
+
+# "git commit <path>" commits from a temporary index, and a fix added to it
+# would be missing from the real one: only check then.
+fix=--fix
+case "$GIT_INDEX_FILE" in *next-index*) fix= ;; esac
+
+status=0
+if [ -n "$(sources | tr '\0' ' ')" ]; then
+  sources --relative=apps/web |
+    (cd apps/web && xargs -0 node_modules/.bin/eslint $fix --max-warnings 0 --no-warn-ignored --) || status=1
+  [ -z "$fix" ] || sources | xargs -0 git --literal-pathspecs add -- || status=1
+  # A merge is worth its commit even when it changes nothing.
+  if git diff --cached --quiet && ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    echo "Nothing left to commit: ESLint's fixes undo the change." >&2
+    exit 1
+  fi
+fi
+
+# New rules or versions can fail any file, not only those committed.
+if [ -n "$(rules | tr '\0' ' ')" ]; then
+  (cd apps/web && npm run --silent lint) || status=1
+fi
+exit $status

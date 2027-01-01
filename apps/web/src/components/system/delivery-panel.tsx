@@ -1,9 +1,11 @@
+import { useState } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart"
 import type { ApiDelivery } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { TermInfo } from "@/help/term"
+import { duration, formatShort } from "@/components/system/duration"
 
 /**
  * How the workspace ships: what ran each day for two weeks, and the four
@@ -29,7 +31,7 @@ export function DeliveryPanel({ delivery }: { delivery: ApiDelivery }) {
         <span className="text-xs text-muted-foreground">Last 14 days · numbers are production</span>
       </div>
       <div className="grid grid-cols-2 gap-px bg-border/40 md:grid-cols-4">
-        <Metric term="overview.deploys-a-week" label="Deploys a week" value={delivery.deploys_per_week ? round(delivery.deploys_per_week) : "0"} note="successful, to production" />
+        <Metric term="overview.deploys-a-week" label="Deploys a week" value={delivery.deploys_per_week ? formatShort(delivery.deploys_per_week) : "0"} note="successful, to production" />
         <Metric
           term="overview.change-failure-rate"
           label="Change failure rate"
@@ -161,28 +163,17 @@ function DayTooltip(props: { active?: boolean; payload?: readonly { payload?: Re
   )
 }
 
-function round(n: number) {
-  return n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, "")
-}
-
-/** "45m", "3h", "2.5d": a duration at the scale it matters. */
-export function duration(seconds?: number) {
-  if (seconds === undefined) return undefined
-  if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))}m`
-  if (seconds < 86_400) return `${round(seconds / 3600)}h`
-  return `${round(seconds / 86_400)}d`
-}
-
 /** Fourteen days as tiny bars: a project's deploys, every level together. */
 export function Sparkline({ counts, className }: { counts?: number[]; className?: string }) {
+  const [now, setNow] = useState(Date.now)
   if (!counts || counts.every((c) => c === 0)) return null
   const max = Math.max(...counts)
   const total = counts.reduce((a, b) => a + b, 0)
   const busiest = counts.indexOf(max)
-  const busiestDay = new Date(Date.now() - (counts.length - 1 - busiest) * 86_400_000)
+  const busiestDay = new Date(now - (counts.length - 1 - busiest) * 86_400_000)
     .toLocaleDateString(undefined, { month: "short", day: "numeric" })
   return (
-    <Tooltip>
+    <Tooltip onOpenChange={() => setNow(Date.now())}>
       <TooltipTrigger
         render={<span className={cn("flex h-5 items-end gap-px", className)} data-testid="sparkline" />}
       >

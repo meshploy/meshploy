@@ -63,7 +63,6 @@ function DeploymentsTab() {
 
   const queryKey = ["deployments", orgId, projectId, serviceId]
   const servicesQueryKey = ["services", orgId, projectId]
-  const serviceQueryKey = ["service", orgId, projectId, serviceId]
 
   const { data: deploymentList = [], isLoading } = useQuery({
     queryKey,
@@ -82,11 +81,11 @@ function DeploymentsTab() {
     const active = deploymentList.some((d) => ACTIVE_STATUSES.has(d.status))
     if (wasActive.current && !active) {
       queryClient.invalidateQueries({ queryKey: ["board", orgId] })
-      queryClient.invalidateQueries({ queryKey: servicesQueryKey })
-      queryClient.invalidateQueries({ queryKey: serviceQueryKey })
+      queryClient.invalidateQueries({ queryKey: ["services", orgId, projectId] })
+      queryClient.invalidateQueries({ queryKey: ["service", orgId, projectId, serviceId] })
     }
     wasActive.current = active
-  }, [deploymentList])
+  }, [deploymentList, orgId, projectId, serviceId, queryClient])
 
   const triggerMutation = useMutation({
     mutationFn: () => deploymentsApi.trigger(orgId!, projectId, serviceId, token),

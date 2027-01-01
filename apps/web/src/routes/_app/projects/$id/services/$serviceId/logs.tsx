@@ -69,6 +69,19 @@ function LogsTab() {
     return `/api/v1/orgs/${orgId}/projects/${projectId}/services/${serviceId}/logs/stream${qs ? `?${qs}` : ""}`
   }
 
+  // A new stream starts from an empty box.
+  const streamKey = orgId && token ? `${token} ${buildStreamURL()}` : null
+  const [shownStream, setShownStream] = useState<string | null>(null)
+  if (streamKey !== shownStream) {
+    setShownStream(streamKey)
+    if (streamKey) {
+      setLogLines([])
+      setStreamDone(false)
+      setError(null)
+      setStreaming(true)
+    }
+  }
+
   const startStream = () => {
     if (!orgId || !token) return
 
@@ -76,10 +89,6 @@ function LogsTab() {
     const controller = new AbortController()
     abortRef.current = controller
 
-    setLogLines([])
-    setStreamDone(false)
-    setError(null)
-    setStreaming(true)
     autoScrollRef.current = true
 
     ;(async () => {

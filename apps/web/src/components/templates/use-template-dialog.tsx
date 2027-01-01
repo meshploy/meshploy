@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from "react"
+import { useState, type ReactElement } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { ArrowRight, FolderKanban } from "lucide-react"
@@ -52,9 +52,7 @@ export function UseTemplateDialog({
   })
 
   // One project → preselect it so it's a single click.
-  useEffect(() => {
-    if (open && !projectId && projects.length === 1) setProjectId(projects[0].id)
-  }, [open, projects, projectId])
+  if (open && !projectId && projects.length === 1) setProjectId(projects[0].id)
 
   function go() {
     if (!projectId) return

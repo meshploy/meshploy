@@ -1,7 +1,7 @@
 import { createFileRoute, useParams } from "@tanstack/react-router"
 import { editorTheme } from "@/lib/theme"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { Loader2, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { stacks as stacksApi } from "@/lib/api"
@@ -48,11 +48,8 @@ function StackVariablesTab() {
   const [text, setText] = useState("")
   const [dirty, setDirty] = useState(false)
 
-  useEffect(() => {
-    if (stack && !dirty) {
-      setText(varsToText(stack.variables ?? {}))
-    }
-  }, [stack, dirty])
+  const stored = varsToText(stack?.variables ?? {})
+  if (stack && !dirty && text !== stored) setText(stored)
 
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -83,7 +80,7 @@ function StackVariablesTab() {
             height="260px"
             theme={editorTheme()}
             extensions={[envLanguage, envTheme]}
-            onChange={(val) => { setText(val); setDirty(val !== varsToText(stack?.variables ?? {})) }}
+            onChange={(val) => { setText(val); setDirty(val !== stored) }}
             placeholder={"JWT_SECRET=your-secret\nPOSTGRES_PASSWORD=admin123\nAPI_KEY=..."}
             style={{ fontSize: 12 }}
             basicSetup={{ lineNumbers: true, foldGutter: false, autocompletion: false }}

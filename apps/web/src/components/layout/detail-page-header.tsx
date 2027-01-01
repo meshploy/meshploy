@@ -102,13 +102,3 @@ export const tabLinkCls =
   "px-3.5 py-2 text-xs border-b-2 transition-colors whitespace-nowrap " +
   "text-muted-foreground hover:text-foreground border-b-transparent hover:border-b-border/60 " +
   "data-[status=active]:text-foreground data-[status=active]:border-b-primary"
-
-/** Class string for a button/manual-active tab. */
-export function tabItemCls(isActive: boolean) {
-  return cn(
-    "px-3.5 py-2 text-xs border-b-2 transition-colors whitespace-nowrap",
-    isActive
-      ? "text-primary border-b-primary"
-      : "text-muted-foreground hover:text-foreground border-b-transparent hover:border-b-border/60"
-  )
-}

@@ -9,8 +9,10 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table"
-import { DnsModePicker, dnsModeLabel } from "@/components/domains/dns-mode-picker"
-import { RecordsPicker, zoneFor } from "@/components/domains/records-picker"
+import { DnsModePicker } from "@/components/domains/dns-mode-picker"
+import { dnsModeLabel } from "@/components/domains/dns-modes"
+import { RecordsPicker } from "@/components/domains/records-picker"
+import { zoneFor } from "@/components/domains/zone-for"
 import { domains as domainsApi, dnsProviders as dnsProvidersApi, ApiError } from "@/lib/api"
 import type { ApiDomain, ApiDomainRoute, DnsMode } from "@/lib/api/domains"
 import { useAuthStore } from "@/store/auth-store"

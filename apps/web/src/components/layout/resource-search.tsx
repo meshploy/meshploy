@@ -1,22 +1,6 @@
 import { Input } from "@/components/ui/input"
-import { useState } from "react"
 import { Search, X } from "lucide-react"
 
-export function useResourceSearch() {
-  const [search, setSearch] = useState("")
-  const matches = (resource: {
-    name?: string
-    hostname?: string
-    image?: string
-    description?: string
-  }) =>
-    [resource.name, resource.hostname, resource.image, resource.description]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase()
-      .includes(search.toLowerCase().trim())
-  return { search, setSearch, matches }
-}
 // A list this short is quicker to scan than to search, so the box stays
 // hidden until it grows, unless a search is already typed.
 const SEARCH_FROM = 9

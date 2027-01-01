@@ -353,12 +353,6 @@ export function AgentAccessTable({ role, projects, token, onToggle, inside, memb
   )
 }
 
-/** The workspace's projects, with none granted: what a new agent starts with. */
-export function useFreshProjects(orgId: string, token: string): ProjectAccess[] {
-  const { data = [] } = useQuery({ queryKey: ["projects", orgId], queryFn: () => projectsApi.list(orgId, token), enabled: !!orgId })
-  return data.map((p) => ({ id: p.id, name: p.name, slug: p.slug, granted: new Set(), via: new Map(), inside: [], insideLevels: new Set() }))
-}
-
 type AccessProps = { orgId: string; agent: Pick<AgentDTO, "id" | "role">; token: string; member?: boolean }
 
 /** A member's page: the same table, with only what a member has. */

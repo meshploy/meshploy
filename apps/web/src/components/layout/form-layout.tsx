@@ -1,23 +1,6 @@
 import { SectionOutline } from "./section-outline"
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react"
-
-type FormSection = { id: string; title: string }
-const SectionContext = createContext<
-  ((section: FormSection) => () => void) | null
->(null)
-
-export function useFormSection(id: string, title: string) {
-  const register = useContext(SectionContext)
-  useEffect(() => register?.({ id, title }), [id, title, register])
-}
+import { useCallback, useMemo, useState, type ReactNode } from "react"
+import { SectionContext, type FormSection } from "@/components/layout/use-form-section"
 
 /** An outline of the actual sections in a long form; short forms stay simple. */
 export function FormLayout({ children }: { children: ReactNode }) {

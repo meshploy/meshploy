@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, ExternalLink, FolderUp, GitBranch, GitCommitHorizontal, Package, RefreshCw, RotateCcw } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { originTitle, fromFolder } from "@/components/services/origin-title"
 
 /** Where a deployment's image came from, as a deployment or a board cell carries it. */
 export interface DeploymentOrigin {
@@ -19,27 +20,9 @@ const sourceIcon = {
   redeploy: RefreshCw,
 } as const
 
-/** A build of an uploaded folder, which the builder reports as "Uploaded from <name>". */
-function fromFolder(o: DeploymentOrigin): boolean {
-  return o.source === "build" && !o.source_branch && !!o.source_commit_message?.startsWith("Uploaded from ")
-}
-
-function iconOf(o: DeploymentOrigin) {
-  return fromFolder(o) ? FolderUp : sourceIcon[o.source as keyof typeof sourceIcon] ?? GitBranch
-}
-
-/** The headline: built from a branch, or moved here from another level. */
-export function originTitle(o: DeploymentOrigin): string {
-  switch (o.source) {
-    case "build": return o.source_branch ? `Built from ${o.source_branch}` : fromFolder(o) ? "Built from a folder" : "Built here"
-    case "promotion": return `Promoted from ${o.from_level || "the level below"}`
-    case "bring_down": return `Brought down from ${o.from_level || "the level above"}`
-    case "rollback": return "Rolled back"
-    case "image": return "Deployed from an image"
-    case "redeploy": return o.source_branch ? `Redeployed, built from ${o.source_branch}` : "Redeployed"
-    case "password": return "Restarted with a new password"
-    default: return ""
-  }
+function OriginIcon({ origin, className }: { origin: DeploymentOrigin; className: string }) {
+  const Icon = fromFolder(origin) ? FolderUp : sourceIcon[origin.source as keyof typeof sourceIcon] ?? GitBranch
+  return <Icon className={className} />
 }
 
 /**
@@ -48,7 +31,6 @@ export function originTitle(o: DeploymentOrigin): string {
  */
 export function OriginLine({ origin, className }: { origin: DeploymentOrigin; className?: string }) {
   if (!origin.source) return null
-  const Icon = iconOf(origin)
   const moved = origin.source === "promotion" || origin.source === "bring_down"
   return (
     <p
@@ -56,7 +38,7 @@ export function OriginLine({ origin, className }: { origin: DeploymentOrigin; cl
       title={[originTitle(origin), origin.source_commit_message].filter(Boolean).join(": ")}
       data-testid="origin-line"
     >
-      <Icon className={cn("h-3.5 w-3.5 shrink-0", moved ? "text-sky-300/90" : "text-foreground/80")} />
+      <OriginIcon origin={origin} className={cn("h-3.5 w-3.5 shrink-0", moved ? "text-sky-300/90" : "text-foreground/80")} />
       <span className={cn("shrink-0", moved ? "text-sky-300/90" : "text-foreground/80")}>{originTitle(origin)}</span>
       {moved && origin.source_branch && <span className="shrink-0">· {origin.source_branch}</span>}
       {origin.source_commit && <span className="shrink-0">· <span className="font-mono text-foreground/70">{origin.source_commit.slice(0, 7)}</span></span>}
@@ -80,7 +62,6 @@ function repoName(url: string): string {
  */
 export function OriginStrip({ origin, image, repoUrl }: { origin: DeploymentOrigin; image?: string; repoUrl?: string }) {
   if (!origin.source) return null
-  const Icon = iconOf(origin)
   const moved = origin.source === "promotion" || origin.source === "bring_down"
   return (
     <div
@@ -91,7 +72,7 @@ export function OriginStrip({ origin, image, repoUrl }: { origin: DeploymentOrig
       data-testid="origin-strip"
     >
       <span className={cn("inline-flex items-center gap-1.5 font-medium", moved ? "text-sky-300" : "text-foreground")}>
-        <Icon className="h-3.5 w-3.5" />
+        <OriginIcon origin={origin} className="h-3.5 w-3.5" />
         {originTitle(origin)}
       </span>
       {moved && origin.source_branch && (

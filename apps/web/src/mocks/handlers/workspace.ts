@@ -1,5 +1,5 @@
 import { forecastNodeDown } from "../forecast"
-import { cpuMillis, memoryBytes } from "@/components/forms/steppers"
+import { cpuMillis, memoryBytes } from "@/components/forms/quantities"
 import { shopTroubles } from "../map-demo"
 import { http, HttpResponse } from "msw"
 import { parse } from "yaml"
@@ -29,7 +29,6 @@ import {
   DEMO_ORG_ID,
   DEMO_TOKEN,
   DEMO_USER_ID,
-  DEMO_SVC_DB,
   demoAt,
 } from "../data"
 
@@ -69,7 +68,6 @@ const find = (kind: string, id: unknown) => db[kind].find((r) => r.id === id)
 
 // The one migration step the demo has running, if any, and until when.
 // The demo stacks' Syncs and Applies, newest first.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const demoStackRuns: any[] = []
 let demoMigrationRun: { kind: string; until: number } | null = null
 // Set once the demo's edge has been taken first: the ports are Meshploy's while

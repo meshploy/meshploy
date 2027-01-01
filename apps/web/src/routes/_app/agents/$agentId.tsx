@@ -23,7 +23,8 @@ import {
 } from "@/lib/api"
 import { AgentAccess } from "@/components/agents/agent-access"
 import { ConfigSaveBar } from "@/components/layout/config-save-bar"
-import { defaultExpiry, ExpiresSelect } from "@/components/forms/expires-select"
+import { ExpiresSelect } from "@/components/forms/expires-select"
+import { defaultExpiry } from "@/components/forms/default-expiry"
 import { TokenRevealDialog } from "@/components/agents/token-reveal-dialog"
 import {
   MCP_CLIENT_GUIDES,
@@ -34,7 +35,8 @@ import {
 import { useAuthStore } from "@/store/auth-store"
 import { useOrgStore, useOrgRole } from "@/store/org-store"
 import { cn, formatRelativeTime } from "@/lib/utils"
-import { AgentSessions, mcpAddress } from "@/components/auth/connected-sessions"
+import { AgentSessions } from "@/components/auth/connected-sessions"
+import { mcpAddress } from "@/components/auth/mcp-address"
 import { useEdgeChannel } from "@/components/system/use-edge-channel"
 import { system } from "@/lib/api/system"
 
@@ -51,7 +53,7 @@ function AgentDetailPage() {
 
   useEffect(() => {
     if (role === "member") navigate({ to: "/" })
-  }, [role])
+  }, [role, navigate])
 
   const { data: agents = [], isLoading } = useQuery({
     queryKey: ["agents", orgId],
@@ -372,9 +374,12 @@ function AddTokenDialog({ open, onOpenChange, orgId, agentId, token, onCreated }
   const [name, setName] = useState("")
   const [expiresAt, setExpiresAt] = useState<string | undefined | null>(defaultExpiry)
 
-  useEffect(() => {
+  // Each opening starts from an empty form.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
     if (open) { setName(""); setExpiresAt(defaultExpiry()) }
-  }, [open])
+  }
 
   const { mutate, isPending, error } = useMutation({
     mutationFn: () => agentsApi.createToken(orgId, agentId, {

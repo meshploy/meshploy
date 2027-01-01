@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { useQueryClient, type QueryKey } from "@tanstack/react-query"
-import { rebaseKeys, useConfigDraft, useConfigSave } from "@/components/layout/config-save-bar"
+import { rebaseKeys, useConfigDraft, useConfigSave } from "@/components/layout/config-draft"
 import { permissions as permissionsApi, type PermissionBody } from "@/lib/api"
 
 /**

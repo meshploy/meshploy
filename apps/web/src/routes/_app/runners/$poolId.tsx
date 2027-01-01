@@ -217,7 +217,12 @@ function JobHistory({ orgId, poolId, token, summary }: { orgId: string; poolId: 
 
   // Jobs finished since the newest shown, kept above the loaded pages.
   const [fresh, setFresh] = useState<RunnerJob[]>([])
-  useEffect(() => { setFresh([]) }, [repo, result, machine])
+  const filterKey = [repo, result, machine].join("|")
+  const [freshFor, setFreshFor] = useState(filterKey)
+  if (filterKey !== freshFor) {
+    setFreshFor(filterKey)
+    setFresh([])
+  }
   // While a filter's first page loads, the dimmed rows are the old filter's;
   // new jobs are fetched for the new filter only once its page is in.
   const settled = pages.isSuccess && !pages.isPlaceholderData

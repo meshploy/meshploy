@@ -8,7 +8,8 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog"
 import { ResourcePanel } from "@/components/layout/resource-workbench"
-import { DnsModePicker, dnsModeLabel } from "@/components/domains/dns-mode-picker"
+import { DnsModePicker } from "@/components/domains/dns-mode-picker"
+import { dnsModeLabel } from "@/components/domains/dns-modes"
 import { DnsRecords } from "@/components/domains/dns-records"
 import { ProviderRecords, RecordsPicker } from "@/components/domains/records-picker"
 import { MoveRouteDialog } from "@/components/domains/move-route-dialog"

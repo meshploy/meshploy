@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useSearch, useNavigate, Link } from "@tanstack/react-router"
 import { createContext, useContext, useEffect, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Bell, Box, Globe, GitBranch, HardDrive, Loader2, Mail, Pencil, Plus, Trash2, Download, RefreshCw, ExternalLink, Workflow } from "lucide-react"
+import { Bell, Box, Globe, GitBranch, HardDrive, Loader2, Mail, Pencil, Plus, Trash2, Download, RefreshCw, Workflow } from "lucide-react"
 import { EventPicker } from "@/components/notifications/event-picker"
 import { DeliveryLogDialog, DeliveryStatus, TestChannelButton, TestEmailProviderButton } from "@/components/notifications/delivery-log"
 import { Input } from "@/components/ui/input"
@@ -93,7 +93,7 @@ export function GitSourcesTab() {
       qc.invalidateQueries({ queryKey: ["git-integrations", orgId] })
       navigate({ to: "/integrations/git", replace: true })
     }
-  }, [search.github_setup, search.github, search.gitlab, search.gitea, search.bitbucket])
+  }, [search.github_setup, search.github, search.gitlab, search.gitea, search.bitbucket, orgId, qc, navigate])
 
   const { data: gitList = [], isLoading: gitLoading } = useQuery({
     queryKey: ["git-integrations", orgId],
@@ -642,7 +642,13 @@ function EditEventsDialog({ channel, open, onOpenChange }: {
   const qc = useQueryClient()
   const [events, setEvents] = useState<string[]>(channel.events)
 
-  useEffect(() => { if (open) setEvents(channel.events) }, [open, channel.events])
+  // Each opening, and a change to the channel while open, starts from its events.
+  const source = open ? channel.events : null
+  const [shown, setShown] = useState(source)
+  if (source !== shown) {
+    setShown(source)
+    if (source) setEvents(source)
+  }
 
   const save = useMutation({
     mutationFn: () => notificationsApi.update(orgId, channel.id, { events }, token),

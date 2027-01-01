@@ -1,6 +1,6 @@
 import { createFileRoute, useParams } from "@tanstack/react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { GitBranch, Loader2, Pencil, Save } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { gitIntegrations, stacks as stacksApi } from "@/lib/api"
@@ -42,11 +42,7 @@ function StackEditorTab() {
   })
   const access = integrations.find((i) => i.id === stack?.git_integration_id)
 
-  useEffect(() => {
-    if (stack && !dirty) {
-      setSpec(stack.spec)
-    }
-  }, [stack, dirty])
+  if (stack && !dirty && spec !== stack.spec) setSpec(stack.spec)
 
   const saveMutation = useMutation({
     mutationFn: () => stacksApi.update(orgId!, projectId, stackId, { spec }, token),

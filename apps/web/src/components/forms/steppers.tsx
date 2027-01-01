@@ -2,6 +2,7 @@ import { ChevronDown, Minus, Plus } from "lucide-react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { Select, SelectContent, SelectItem, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { cpuMillis, formatCpu, memoryBytes, formatMemory } from "@/components/forms/quantities"
 
 // Resources are picked, not typed: − and + step through sizes that make sense,
 // and the value between them opens the whole list. A typed "2G" or "1000"
@@ -87,21 +88,6 @@ function StepButton({ icon: Icon, label, disabled, onClick }: {
 
 const CPU_LADDER = ["50m", "100m", "250m", "500m", "750m", "1", "1500m", "2", "3", "4", "6", "8", "12", "16"]
 
-/** Millicores of a Kubernetes CPU quantity: "250m", "1", "1.5". */
-export function cpuMillis(v: string): number | null {
-  const s = v.trim()
-  const m = /^(\d+(?:\.\d+)?)(m?)$/.exec(s)
-  if (!m) return null
-  const n = parseFloat(m[1])
-  return m[2] ? n : n * 1000
-}
-
-export function formatCpu(v: string): string {
-  const m = cpuMillis(v)
-  if (m === null) return v
-  return `${+(m / 1000).toFixed(3)} CPU`
-}
-
 export function CpuStepper(props: QuantityProps) {
   return <QuantityStepper {...props} ladder={CPU_LADDER} parse={cpuMillis} format={formatCpu} />
 }
@@ -110,24 +96,6 @@ export function CpuStepper(props: QuantityProps) {
 
 const MEMORY_LADDER = ["64Mi", "128Mi", "256Mi", "384Mi", "512Mi", "768Mi", "1Gi", "1536Mi", "2Gi", "3Gi", "4Gi",
   "6Gi", "8Gi", "12Gi", "16Gi", "24Gi", "32Gi", "48Gi", "64Gi"]
-
-const MEMORY_UNITS: Record<string, number> = {
-  "": 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9, T: 1e12, Ki: 1024, Mi: 1024 ** 2, Gi: 1024 ** 3, Ti: 1024 ** 4,
-}
-
-/** Bytes of a Kubernetes memory quantity: "512Mi", "2Gi", "1G". */
-export function memoryBytes(v: string): number | null {
-  const m = /^(\d+(?:\.\d+)?)(Ki|Mi|Gi|Ti|k|K|M|G|T)?$/.exec(v.trim())
-  if (!m) return null
-  return parseFloat(m[1]) * MEMORY_UNITS[m[2] ?? ""]
-}
-
-export function formatMemory(v: string): string {
-  const b = memoryBytes(v)
-  if (b === null) return v
-  const gib = b / 1024 ** 3
-  return gib >= 1 ? `${+gib.toFixed(2)} GiB` : `${+(b / 1024 ** 2).toFixed(0)} MiB`
-}
 
 export function MemoryStepper(props: QuantityProps) {
   return <QuantityStepper {...props} ladder={MEMORY_LADDER} parse={memoryBytes} format={formatMemory} />

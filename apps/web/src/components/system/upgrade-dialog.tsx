@@ -38,11 +38,6 @@ function phaseOf(s: UpgradeStatus | undefined, tracked: string | null, unreachab
   return "queued"
 }
 
-/** An upgrade is queued or running on the server. */
-export function upgradeInProgress(s: UpgradeStatus | undefined): boolean {
-  return !!s && (s.pending || s.state === "running")
-}
-
 /** A move to the other release channel, instead of an upgrade on this one. */
 export interface ChannelSwitchTarget {
   channel: ReleaseChannel
@@ -104,11 +99,10 @@ export function UpgradeDialog({
   const phase = phaseOf(s, tracked, status.isError)
 
   // Opened while an upgrade is queued or running: follow that one.
-  useEffect(() => {
-    if (tracked || !s) return
+  if (!tracked && s) {
     if (s.pending && s.pending_id) setTracked(s.pending_id)
-    else if (s.state === "running") setTracked(s.id)
-  }, [s, tracked])
+    else if (s.state === "running" && s.id) setTracked(s.id)
+  }
 
   useEffect(() => {
     if (phase !== "queued") return

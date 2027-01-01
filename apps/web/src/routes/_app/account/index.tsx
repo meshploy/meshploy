@@ -1,6 +1,6 @@
 import { SettingsWorkspace } from "@/components/layout/settings-workspace"
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy, Loader2, RefreshCw, ShieldCheck, ShieldOff, X } from "lucide-react"
 import QRCode from "qrcode"
@@ -220,7 +220,11 @@ function TwoFactorSection() {
     onError: showError,
   })
 
-  useEffect(() => { setCode(""); setPassword(""); setError(null) }, [step])
+  const [lastStep, setLastStep] = useState(step)
+  if (step !== lastStep) {
+    setLastStep(step)
+    setCode(""); setPassword(""); setError(null)
+  }
 
   function copyAll() {
     navigator.clipboard.writeText(recoveryCodes.join("\n"))
