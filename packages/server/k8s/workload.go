@@ -331,7 +331,14 @@ func progressDeadline(p WorkloadParams) *int32 {
 // Everything else keeps the rolling update, which is what makes a deploy of a
 // stateless service invisible to its callers. A claim that is only read is no
 // reason to stop the old pod: both can read it.
+//
+// A model run as an API (Restricted) is replaced too: a second copy of it asks
+// for the model's memory again, which a machine sized for one does not have,
+// and the new pod would wait for room the old one never gives back.
 func rolloutStrategy(p WorkloadParams) appsv1.DeploymentStrategy {
+	if p.Restricted {
+		return appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}
+	}
 	for _, v := range p.VolumeMounts {
 		if !v.ReadOnly {
 			return appsv1.DeploymentStrategy{Type: appsv1.RecreateDeploymentStrategyType}

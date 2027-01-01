@@ -24,6 +24,11 @@ func TestDeploymentStrategyFollowsVolumes(t *testing.T) {
 			want:   appsv1.RecreateDeploymentStrategyType,
 		},
 		{
+			name:   "a model run as an API",
+			params: WorkloadParams{Name: "qwen", Namespace: "proj", Image: "llama", Restricted: true, VolumeMounts: []VolumeAttachment{{PVCName: "model-1", MountPath: "/models/qwen", ReadOnly: true}}},
+			want:   appsv1.RecreateDeploymentStrategyType,
+		},
+		{
 			name:   "without one",
 			params: WorkloadParams{Name: "web", Namespace: "proj", Image: "nginx"},
 			want:   appsv1.RollingUpdateDeploymentStrategyType,

@@ -38,11 +38,11 @@ Only apps in your cluster can reach it, and they need its key. Meshploy puts the
 
 Before you run it, the page says how much memory it takes and whether a machine has that much. Once it runs, send it a message from the same page to see how it answers and how fast.
 
-If the key may have leaked, use **Change key**. The app starts again with a new key, then the apps of the same level that call it are started again too. Those in another level have to be deployed again, and the page names them.
+If the key may have leaked, use **Change key**. The app stops and starts again with a new key, then the apps of the same level that call it are started again too. Those in another level have to be deployed again, and the page names them.
 
 The server runs without root rights and with a read-only disk, from one exact release, because it reads files made by other people. Deleting the app deletes its variable group too.
 
-It is an app like any other. Change its memory, or settings such as `LLAMA_ARG_CTX_SIZE`, on its own page. To reach it from outside, make its port public and add a route. Callers still need the key. The app's [request limit](/concepts/services#request-limit) counts what comes through a route, not calls from apps in the cluster. It runs on the processor, so a small model answers at a reading pace and a large one is slow.
+It is an app like any other. An update stops the running copy before it starts the new one, so a machine needs memory for one only, and the model does not answer for that moment. Change its memory, or settings such as `LLAMA_ARG_CTX_SIZE`, on its own page. To reach it from outside, make its port public and add a route. Callers still need the key. The app's [request limit](/concepts/services#request-limit) counts what comes through a route, not calls from apps in the cluster. It runs on the processor, so a small model answers at a reading pace and a large one is slow.
 
 ## Downloads {#downloads}
 

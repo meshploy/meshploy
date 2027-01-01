@@ -51,8 +51,8 @@ func (s *PlacementService) MemoryNotes(ctx context.Context, svc *db.Service, on 
 	if err != nil {
 		return nil, err
 	}
-	// Mounting a volume stops the old version before the new one starts, so
-	// what the old one holds is there for the new one.
+	// Mounting a volume stops the old version before the new one starts, as
+	// running a model does, so what the old one holds is there for the new one.
 	var volumes int64
 	if err := s.db.WithContext(ctx).Model(&db.VolumeMount{}).Where("service_id = ?", svc.ID).Count(&volumes).Error; err != nil {
 		return nil, err
@@ -87,7 +87,7 @@ func (s *PlacementService) MemoryNotes(ctx context.Context, svc *db.Service, on 
 		if free, ok := freeNow[n.ID]; ok {
 			m.free = free
 		}
-		if volumes > 0 {
+		if volumes > 0 || svc.Restricted {
 			for _, pod := range placed.Pods {
 				if pod.Node == n.K8sName {
 					m.room += placed.MemoryRequest
