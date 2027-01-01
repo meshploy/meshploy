@@ -1,10 +1,13 @@
 package service_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/meshploy/packages/db"
+	"github.com/meshploy/packages/hostagent"
 	"github.com/meshploy/packages/server/service"
 	"github.com/stretchr/testify/require"
 )
@@ -197,6 +200,36 @@ func TestAModelsKeyIsChanged(t *testing.T) {
 
 	_, _, err = w.svcs.Models.ChangeKey(t.Context(), web.ID)
 	require.ErrorContains(t, err, "does not run a model")
+}
+
+func TestModelsWaitForAnUpgradeOfK3s(t *testing.T) {
+	w := newModelWorld(t)
+	ran, web := w.runs(t)
+	require.NoError(t, w.gdb.Model(&db.Service{}).Where("id IN ?", []uuid.UUID{ran.Service.ID, web.ID}).Update("status", db.ServiceRunning).Error)
+	d, _, err := w.svcs.Models.ChangeKey(t.Context(), ran.Service.ID)
+	require.NoError(t, err)
+	require.Equal(t, db.DeploymentSuccess, w.ended(t, d.ID).Status)
+	require.NoError(t, w.gdb.Model(&db.ModelCopy{}).Where("TRUE").Update("last_used_at", time.Now().Add(-30*24*time.Hour)).Error)
+	left := func() (copies, deployed int64) {
+		require.NoError(t, w.gdb.Model(&db.ModelCopy{}).Count(&copies).Error)
+		require.NoError(t, w.gdb.Model(&db.Deployment{}).Where("service_id = ?", web.ID).Count(&deployed).Error)
+		return copies, deployed
+	}
+	reconcile := func() {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		w.svcs.Models.StartReconciler(ctx)
+	}
+
+	service.HoldForTest(w.svcs, runningK3s())
+	reconcile()
+	copies, deployed := left()
+	require.Equal(t, []int64{1, 1}, []int64{copies, deployed}, "nothing changes during an upgrade")
+
+	service.HoldForTest(w.svcs, hostagent.K3sRun{State: "succeeded"})
+	reconcile()
+	copies, deployed = left()
+	require.Equal(t, []int64{0, 2}, []int64{copies, deployed}, "what waited is done after it")
 }
 
 func TestAModelsAppTakesItsVariableGroupWithIt(t *testing.T) {

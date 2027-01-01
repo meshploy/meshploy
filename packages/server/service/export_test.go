@@ -366,9 +366,10 @@ func init() { modelPoll = 5 * time.Millisecond }
 // UseCatalogForTest gives the service hints a template catalog.
 func UseCatalogForTest(s *Services, c templates.Catalog) { s.Workloads.catalog = c }
 
-// HoldRunnersForTest has runners see run as the last upgrade of k3s.
-func HoldRunnersForTest(s *Services, run hostagent.K3sRun) {
-	s.Runners.k3s = &K3sHold{host: hostagent.Local("/nonexistent"), run: &run, readAt: time.Now().Add(time.Hour)}
+// HoldForTest has runners and models see run as the last upgrade of k3s.
+func HoldForTest(s *Services, run hostagent.K3sRun) {
+	hold := &K3sHold{host: hostagent.Local("/nonexistent"), run: &run, readAt: time.Now().Add(time.Hour)}
+	s.Runners.k3s, s.Models.k3s = hold, hold
 }
 
 // BackupWorkForTest is everything that reads or writes a database's data, each

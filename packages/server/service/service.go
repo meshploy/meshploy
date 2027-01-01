@@ -318,6 +318,7 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	}
 	deployments.models = models
 	models.deployments = deployments
+	models.k3s = k3s
 	deployments.placement = placement
 
 	nodes.headscale = headscaleSvc

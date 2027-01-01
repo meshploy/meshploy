@@ -35,6 +35,8 @@ type ModelService struct {
 	image     string // of the fetcher; empty is this channel's
 	// deployments starts again the apps that call a model whose key changed.
 	deployments *DeploymentService
+	// k3s holds the reconciler while the cluster's k3s is upgraded.
+	k3s *K3sHold
 
 	// readLog stands in for reading a download's output, in tests.
 	readLog func(ctx context.Context, namespace, job string) string

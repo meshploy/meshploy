@@ -115,12 +115,12 @@ func TestARunnerWaitsForTheUpgradeOfK3s(t *testing.T) {
 	ctx, _, svcs, gh, cs, ids := runnerFixture(t)
 	pool, err := svcs.Runners.CreatePool(ctx, ids.org, service.RunnerPoolInput{Name: "ci", GitIntegrationID: ids.app, MaxConcurrent: 3})
 	require.NoError(t, err)
-	service.HoldRunnersForTest(svcs, runningK3s())
+	service.HoldForTest(svcs, runningK3s())
 	gh.opening = scaleset.Statistics{TotalAssignedJobs: 2}
 	require.ErrorIs(t, service.RunRunnerSessionForTest(ctx, svcs, pool.ID), errScriptDone)
 	assert.Empty(t, runnerJobs(t, cs))
 
-	service.HoldRunnersForTest(svcs, hostagent.K3sRun{State: "succeeded"})
+	service.HoldForTest(svcs, hostagent.K3sRun{State: "succeeded"})
 	require.ErrorIs(t, service.RunRunnerSessionForTest(ctx, svcs, pool.ID), errScriptDone)
 	assert.Len(t, runnerJobs(t, cs), 2, "GitHub still has them")
 }
