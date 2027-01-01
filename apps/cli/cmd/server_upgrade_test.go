@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -880,5 +883,40 @@ func TestImagesComeFromTheComposeFileTheInstallNames(t *testing.T) {
 	images, err := composeImages(composeFile(dir))
 	if err != nil || len(images) != 1 || images[0] != "ghcr.io/meshploy/proxy:latest" {
 		t.Fatalf("an edge's images: %v %v", images, err)
+	}
+}
+
+func TestDeployFilesComeFromTheSiteAndLeaveTheServersOwn(t *testing.T) {
+	if out, _ := exec.Command("tar", "--version").Output(); !strings.Contains(string(out), "GNU") {
+		t.Skip("needs GNU tar, as every server has")
+	}
+	var archive bytes.Buffer
+	gz := gzip.NewWriter(&archive)
+	tw := tar.NewWriter(gz)
+	for _, name := range []string{"deploy/docker-compose.yml", "deploy/.env", "apps/main.go"} {
+		if err := tw.WriteHeader(&tar.Header{Name: "meshploy-1.2.3/" + name, Mode: 0o644, Size: 1}); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = tw.Write([]byte("x"))
+	}
+	tw.Close()
+	gz.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/"+meshployRepo+"/archive/v1.2.3.tar.gz" {
+			http.Error(w, "API rate limit exceeded", http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write(archive.Bytes())
+	}))
+	defer srv.Close()
+	useGitHub(t, srv.URL)
+
+	dest := t.TempDir()
+	if err := downloadDeployTarball("", "v1.2.3", dest); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dest)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "docker-compose.yml" {
+		t.Errorf("extracted %v (%v), want docker-compose.yml alone", entries, err)
 	}
 }

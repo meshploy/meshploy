@@ -19,6 +19,7 @@ func TestEveryDispatchedEventIsInTheCatalogue(t *testing.T) {
 		"restore.success", "restore.failed", "restore_check.failed",
 		"node.joined", "node.offline", "node.online",
 		"member.joined", "member.two_factor_reset", "agent.token_created",
+		"cluster.upgraded", "cluster.upgrade_failed",
 	}
 	for _, event := range dispatched {
 		if _, ok := eventDef(event); !ok {
@@ -54,6 +55,7 @@ func TestRecommendedIsWhatNeedsAttention(t *testing.T) {
 		"deploy.failed": true, "service.crashed": true, "job.failed": true,
 		"backup.failed": true, "backup.skipped": true, "restore.failed": true, "restore_check.failed": true,
 		"node.joined": true, "node.offline": true, "member.joined": true, "member.two_factor_reset": true, "agent.token_created": true,
+		"cluster.upgrade_failed": true,
 	}
 	for _, d := range eventCatalogue {
 		if d.Recommended != want[d.Event] {

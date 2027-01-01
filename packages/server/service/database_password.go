@@ -757,6 +757,9 @@ var passwordAnswerTimeout = 5 * time.Minute
 // and then what connects to it. Everything it does is read from what is saved,
 // so an API that restarted meanwhile does it again.
 func (s *DeploymentService) followPasswordChange(ctx context.Context, dep db.Deployment) {
+	// Asked for before an upgrade of k3s, and picked up during it by an API
+	// that restarted: what is applied meanwhile could be taken back.
+	s.k3s.Wait(ctx)
 	text := dep.Log
 	say := func(line string) { s.appendLog(dep.ID, &text, line) }
 

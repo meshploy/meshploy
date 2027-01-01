@@ -48,9 +48,7 @@ func serveAssets(t *testing.T, files map[string][]byte, wrong map[string]string)
 	})
 	srv = httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	orig := githubAPI
-	githubAPI = srv.URL
-	t.Cleanup(func() { githubAPI = orig })
+	useGitHub(t, srv.URL)
 }
 
 // installedMesh puts a mesh holding these binaries in a folder of its own, as

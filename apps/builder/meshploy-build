@@ -163,7 +163,9 @@ else
         log "Cloning ${GIT_REPO:-${GIT_URL}}@${GIT_BRANCH} at ${GIT_COMMIT:0:12}…"
         git init -q "${WORKDIR}"
         git -C "${WORKDIR}" remote add origin "${GIT_URL}"
-        if GIT_TERMINAL_PROMPT=0 git -C "${WORKDIR}" fetch -q --depth=1 origin "${GIT_COMMIT}" 2>/dev/null; then
+        # Only a whole hash: a short one could be the name of a branch.
+        if [[ "${GIT_COMMIT}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] \
+            && GIT_TERMINAL_PROMPT=0 git -C "${WORKDIR}" fetch -q --depth=1 origin "${GIT_COMMIT}" 2>/dev/null; then
             git -C "${WORKDIR}" checkout -q FETCH_HEAD
         elif GIT_TERMINAL_PROMPT=0 git -C "${WORKDIR}" fetch -q --depth=200 origin "${GIT_BRANCH}" \
             && git -C "${WORKDIR}" cat-file -e "${GIT_COMMIT}^{commit}" 2>/dev/null; then

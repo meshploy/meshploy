@@ -12,6 +12,9 @@ type HealthOutput struct {
 		Status string `json:"status"`
 		Time   string `json:"time"`
 		DB     string `json:"db"`
+		// HoldsForK3s says this API holds changes and backups back during an
+		// upgrade of k3s: the gateway's CLI starts none beside one that does not.
+		HoldsForK3s bool `json:"holds_for_k3s"`
 	}
 }
 
@@ -28,6 +31,7 @@ func (h *Handler) registerHealthRoute(api huma.API) {
 func (h *Handler) Health(ctx context.Context, _ *struct{}) (*HealthOutput, error) {
 	out := &HealthOutput{}
 	out.Body.Status = "ok"
+	out.Body.HoldsForK3s = true
 	out.Body.Time = time.Now().UTC().Format(time.RFC3339)
 
 	// Ping the database - surface connectivity problems early.

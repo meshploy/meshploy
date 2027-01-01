@@ -410,6 +410,27 @@ read_env() {
   grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- || true
 }
 
+# validated_k3s: the k3s release a server installs. One that already has k3s,
+# stopped, keeps its own: its database may not open in another. A new server
+# gets the newest that passed Meshploy's own test (deploy/k3s/versions.json).
+# The published list is read first, so a fix needs no Meshploy release, then the
+# copy shipped here.
+validated_k3s() {
+  local list release="${K3S_VERSION:-${INSTALL_K3S_VERSION:-}}"
+  [[ -n "$release" ]] && { echo "$release"; return; }
+  [[ -n "${INSTALL_K3S_CHANNEL:-}" ]] && warn "INSTALL_K3S_CHANNEL is not used: Meshploy installs a k3s it has validated. Set K3S_VERSION to choose another." >&2
+  if command -v k3s &>/dev/null; then
+    release="$(k3s --version 2>/dev/null | awk 'NR==1{print $3}' || true)"
+    [[ "$release" == v*+k3s* ]] && { echo "$release"; return; }
+  fi
+  for list in "$(curl -fsSL --max-time 15 https://raw.githubusercontent.com/meshploy/meshploy/main/deploy/k3s/versions.json 2>/dev/null || true)" \
+              "$(cat k3s/versions.json 2>/dev/null || true)"; do
+    release="$(grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+' <<<"$list" | sort -V | tail -1 || true)"
+    [[ -n "$release" ]] && { echo "$release"; return; }
+  done
+  die "No validated k3s release found. Set K3S_VERSION to choose one."
+}
+
 # set_env <key> <value> — rewrite KEY=value in .env, appending it when absent.
 #
 # The counterpart of the CLI's setEnvVar, and the reason this installer no
@@ -1596,7 +1617,8 @@ if [[ "$NODE_TYPE" == "master" ]]; then
     # because it brings up the Headscale that issues the pre-auth key. Passing it
     # here makes k3s exit with "unable to find interface tailscale0" and the whole
     # install stops. It is set once the mesh is up, further down.
-    curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--disable=traefik --disable=servicelb --node-ip=${MESH_IP} --secrets-encryption" sh -
+    _K3S_RELEASE="$(validated_k3s)" || exit 1
+    curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$_K3S_RELEASE" INSTALL_K3S_EXEC="--disable=traefik --disable=servicelb --node-ip=${MESH_IP} --secrets-encryption" sh -
     success "k3s server installed and started"
   fi
 
@@ -2524,7 +2546,8 @@ elif [[ "$NODE_TYPE" == "edge" ]]; then
   if command -v k3s &>/dev/null && systemctl is-active --quiet k3s 2>/dev/null; then
     success "k3s server already running: $(k3s --version | head -1)"
   else
-    curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${K3S_VERSION:-}" INSTALL_K3S_EXEC="--disable=traefik --disable=servicelb --node-ip=${MESH_IP} --flannel-iface=${MESH_IFACE} --tls-san=${MESH_IP} --secrets-encryption --kube-proxy-arg=nodeport-addresses=${NODEPORT_CIDRS}" sh - \
+    _K3S_RELEASE="$(validated_k3s)" || exit 1
+    curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$_K3S_RELEASE" INSTALL_K3S_EXEC="--disable=traefik --disable=servicelb --node-ip=${MESH_IP} --flannel-iface=${MESH_IFACE} --tls-san=${MESH_IP} --secrets-encryption --kube-proxy-arg=nodeport-addresses=${NODEPORT_CIDRS}" sh - \
       || die "k3s did not install. Check: journalctl -u k3s"
     success "k3s server installed and started"
   fi

@@ -1,13 +1,13 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { AlertCircle, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { system as systemApi, type FleetLink } from "@/lib/api/system"
 import { ApiError } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { Section } from "@/components/services/form-primitives"
+import { ErrorLine, Section } from "@/components/services/form-primitives"
 import { TermInfo } from "@/help/term"
 import { cn, formatRelativeTime } from "@/lib/utils"
 
@@ -240,14 +240,5 @@ function Linked({ link }: { link: FleetLink }) {
       </div>
       {error && <div className="mt-4"><ErrorLine text={error} /></div>}
     </Section>
-  )
-}
-
-function ErrorLine({ text }: { text: string }) {
-  return (
-    <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3">
-      <AlertCircle className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />
-      <p className="text-xs text-destructive">{text}</p>
-    </div>
   )
 }

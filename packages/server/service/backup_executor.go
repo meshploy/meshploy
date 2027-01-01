@@ -316,6 +316,7 @@ func chIdent(name string) string {
 // duplicate executions for the same config ID. The semaphore caps total
 // concurrent backups across the entire service.
 func (s *BackupService) execBackup(ctx context.Context, cfgID uuid.UUID) {
+	defer s.k3s.BackingUp()()
 	s.sem <- struct{}{}
 	defer func() { <-s.sem }()
 	// 1. Load config with all needed associations.
@@ -554,6 +555,7 @@ var ErrNoBackup = errors.New("this database has no backup yet")
 
 // restoreObject streams a backup object into target's running database pod.
 func (s *BackupService) restoreObject(ctx context.Context, storage db.StorageIntegration, key string, target db.Service) error {
+	defer s.k3s.BackingUp()()
 	var dc db.DatabaseConfig
 	if err := s.db.WithContext(ctx).Where("service_id = ?", target.ID).First(&dc).Error; err != nil {
 		return fmt.Errorf("load database config: %w", err)
@@ -640,6 +642,7 @@ func (s *BackupService) awaitRedisReload(ctx context.Context, namespace, podName
 }
 
 func (s *BackupService) execSystemRestore(ctx context.Context, cfgID uuid.UUID, key string) error {
+	defer s.k3s.BackingUp()()
 	var cfg db.SystemBackupConfig
 	if err := s.db.WithContext(ctx).
 		Preload("StorageIntegration").
@@ -682,6 +685,7 @@ func (s *BackupService) execSystemRestore(ctx context.Context, cfgID uuid.UUID, 
 // (see apps/api/Dockerfile). The DATABASE_URL is used directly, so the dump
 // connects through the same network path the API uses.
 func (s *BackupService) execSystemBackup(ctx context.Context, cfgID uuid.UUID) {
+	defer s.k3s.BackingUp()()
 	s.sem <- struct{}{}
 	defer func() { <-s.sem }()
 

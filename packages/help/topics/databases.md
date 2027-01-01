@@ -9,6 +9,8 @@ pages: [databases]
 
 A **database** is a managed service in a project: Postgres, MySQL, MongoDB, Redis, Dragonfly or ClickHouse. Meshploy runs it with a volume for its data, creates its user and password, and keeps the password encrypted.
 
+On an Ubuntu 26.04 machine that has its own MySQL installed, a MySQL database never finishes starting: that MySQL's AppArmor profile applies to the database's container too. Uninstall it from the machine, or unload its profile with `sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.mysqld`, which lasts until the machine restarts, then restart the database.
+
 ## Connecting to one {#connecting}
 
 A database **publishes its connection details** as a variable group, such as `PRIMARY_DB_URL`, host, port, user and password. Attach that group to a service and refer to it, as `DATABASE_URL=${PRIMARY_DB_URL}`, and the service always has the current values.

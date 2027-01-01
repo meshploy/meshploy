@@ -198,6 +198,26 @@ func hostServe(ctx context.Context, logw io.Writer) error {
 		}
 	}()
 
+	// A k3s upgrade cut short leaves the cluster between two releases: it is
+	// taken back. The keeper then reports where k3s stands, and starts what is
+	// due by itself.
+	go func() {
+		var keeper k3sKeeper
+		tellBack, tellKeeper := sayOnce(logw, "k3s: "), sayOnce(logw, "k3s: ")
+		t := time.NewTicker(recoverInterval)
+		defer t.Stop()
+		for {
+			_, err := takeBackInterrupted(logw)
+			tellBack(err)
+			tellKeeper(keeper.check(time.Now()))
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+
 	// A reboot can leave services down that Docker will not try again.
 	go func() {
 		recovery := newRecoverer(logw)

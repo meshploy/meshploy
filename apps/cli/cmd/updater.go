@@ -152,6 +152,10 @@ The API cannot touch the host, so it only queues a request. The host agent
 updates the CLI, runs server-upgrade with the new binary on the server's current
 channel, and waits for the API to come back healthy.
 
+It switches the console's upgrades of k3s too: with the updater off, the server
+also takes no patch of k3s at night, and leaves a machine that missed an upgrade
+as it is. sudo meshploy k3s upgrade works all the same.
+
   start    let the console start upgrades, and make sure the host agent runs
   stop     stop taking requests; an upgrade already running finishes
   status   whether the watcher is on, and the last run with its log
@@ -333,7 +337,7 @@ func runUpgrade(ctx context.Context, out io.Writer, opts upgradeOptions) error {
 	if err := os.MkdirAll(upgradeStateDir(), 0755); err != nil {
 		return err
 	}
-	unlock, locked, err := lockUpgrade(filepath.Join(upgradeDir, "lock"))
+	unlock, locked, err := lockUpgrades(updaterLock)
 	if err != nil {
 		return err
 	}
@@ -600,6 +604,54 @@ func clip(s string) string {
 	return b.String()
 }
 
+// The locks under upgradeDir. server-upgrade has its own, since the updater
+// holds its lock while it runs it. What must not run beside either takes both.
+const (
+	updaterLock       = "lock"
+	serverUpgradeLock = "server-upgrade.lock"
+	// migrationLock is shared by the stages of a migration.
+	migrationLock = "migration.lock"
+)
+
+// lockUpgrades takes every lock named, or none.
+func lockUpgrades(names ...string) (unlock func(), ok bool, err error) {
+	if err := os.MkdirAll(upgradeDir, 0o755); err != nil {
+		return nil, false, err
+	}
+	var held []func()
+	unlock = func() {
+		for _, u := range held {
+			u()
+		}
+	}
+	for _, name := range names {
+		u, ok, err := lockUpgrade(filepath.Join(upgradeDir, name))
+		if !ok {
+			unlock()
+			return nil, false, err
+		}
+		held = append(held, u)
+	}
+	return unlock, true, nil
+}
+
+// shareLock takes a lock others may hold with it, but none that lockUpgrades
+// gives. It waits for one looking whether the lock is free, which lets go at once.
+func shareLock(name string) (unlock func(), err error) {
+	if err := os.MkdirAll(upgradeDir, 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(upgradeDir, name), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { f.Close() }, nil
+}
+
 // lockUpgrade takes the lock that keeps two runs from overlapping. ok is false
 // when another run holds it. Closing the descriptor releases it, so a crashed
 // run never leaves it held.
@@ -656,8 +708,9 @@ func readUpgradeStatus(stateDir string) (*upgradeStatus, error) {
 }
 
 // writeFileAtomic replaces path in one rename, so a reader never sees half a
-// file. The temporary file is created exclusively and the rename replaces a
-// symlink rather than following it.
+// file, and puts it on disk before returning: after a power cut, a renamed file
+// can otherwise come back empty. The temporary file is created exclusively and
+// the rename replaces a symlink rather than following it.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
@@ -672,10 +725,22 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 		tmp.Close()
 		return err
 	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		return err
+	}
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
 
 // waitForHealthyAPI polls /health until it reports ok or timeout passes. The

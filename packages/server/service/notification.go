@@ -520,6 +520,9 @@ var eventCatalogue = []EventDef{
 	{"node.joined", "Node", "Machine joined", "A machine joined the network by itself: a server, a laptop or a desktop added with a token. Whether it was expected is yours to judge.", ToneWarning, true},
 	{"node.offline", "Node", "Node went offline", "A node stopped answering on the mesh. Its workloads reschedule only if another node can take them.", ToneWarning, true},
 	{"node.online", "Node", "Node came back", "A node that was reported offline is answering again.", ToneGood, false},
+
+	{"cluster.upgraded", "Cluster", "k3s upgraded", "The cluster moved to another k3s release. Sent to the organization that owns the server.", ToneGood, false},
+	{"cluster.upgrade_failed", "Cluster", "k3s upgrade failed", "The cluster, or one of its machines, could not move to another k3s release. The message says whether it went back to the one it had. A patch that did not start at night is told once. Sent to the organization that owns the server.", ToneBad, true},
 }
 
 // Events is the catalogue, for the console's picker.

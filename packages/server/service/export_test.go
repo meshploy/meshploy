@@ -5,6 +5,7 @@ import (
 	appk8s "github.com/meshploy/packages/server/k8s"
 	"github.com/meshploy/packages/server/templates"
 	"net"
+	"testing"
 	"time"
 
 	meshdb "github.com/meshploy/packages/db"
@@ -39,6 +40,12 @@ func UseAgentNodesForTest(s *Services, f hostagent.Folder) {
 func UseK8sForTest(s *Services, client kubernetes.Interface) {
 	s.Deployments.k8s = client
 	s.Deployments.cluster = appk8s.NewLocalDriver(client, nil)
+}
+
+// RunPipelineForTest builds and rolls out nothing: it stops at the first step
+// that needs more than a cluster.
+func RunPipelineForTest(ctx context.Context, s *Services, namespace string) {
+	s.Deployments.runPipeline(ctx, runPipelineArgs{namespace: namespace, deployment: meshdb.Deployment{}})
 }
 
 // UseJobsK8sForTest gives the job service a cluster client, so a test can see
@@ -358,3 +365,38 @@ func init() { modelPoll = 5 * time.Millisecond }
 
 // UseCatalogForTest gives the service hints a template catalog.
 func UseCatalogForTest(s *Services, c templates.Catalog) { s.Workloads.catalog = c }
+
+// HoldForTest has runners and models see run as the last upgrade of k3s.
+func HoldForTest(s *Services, run hostagent.K3sRun) {
+	hold := &K3sHold{host: hostagent.Local("/nonexistent"), run: &run, readAt: time.Now().Add(time.Hour)}
+	s.Runners.k3s, s.Models.k3s = hold, hold
+}
+
+// BackupWorkForTest is everything that reads or writes a database's data, each
+// on something that does not exist: only what surrounds it runs.
+func BackupWorkForTest(s *Services) map[string]func(context.Context) {
+	return map[string]func(context.Context){
+		"backup":         func(ctx context.Context) { s.Backups.execBackup(ctx, uuid.New()) },
+		"system backup":  func(ctx context.Context) { s.Backups.execSystemBackup(ctx, uuid.New()) },
+		"system restore": func(ctx context.Context) { _ = s.Backups.execSystemRestore(ctx, uuid.New(), "k") },
+		"restore": func(ctx context.Context) {
+			_ = s.Backups.restoreObject(ctx, meshdb.StorageIntegration{}, "k", meshdb.Service{})
+		},
+		"restore check": func(ctx context.Context) { s.Backups.runRestoreCheck(ctx, &meshdb.RestoreCheck{}) },
+	}
+}
+
+// BackupTickForTest is one look of the scheduler at what is due.
+func BackupTickForTest(ctx context.Context, s *Services) { s.Backups.schedulerTick(ctx) }
+
+// FollowK3sForTest follows the upgrades of k3s, looking that often.
+func FollowK3sForTest(ctx context.Context, s *Services, every time.Duration) {
+	go s.System.followK3s(ctx, every)
+}
+
+// BackupBeatForTest has a backup under way told again every so often.
+func BackupBeatForTest(t *testing.T, every time.Duration) {
+	orig := k3sBackupBeat
+	t.Cleanup(func() { k3sBackupBeat = orig })
+	k3sBackupBeat = every
+}

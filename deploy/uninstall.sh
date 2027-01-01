@@ -157,6 +157,7 @@ if $WORKER; then
   if command -v k3s-agent-uninstall.sh &>/dev/null; then
     if confirm "Run k3s-agent-uninstall.sh? (stops agent, removes binaries and data)"; then
       sudo k3s-agent-uninstall.sh || true
+      sudo rm -rf /var/lib/meshploy/k3s # what an upgrade could go back to
       success "k3s agent removed"
     fi
   elif systemctl is-enabled k3s-agent &>/dev/null 2>&1; then
@@ -303,6 +304,8 @@ else
       info "  meshploy node remove <name> <user@host>"
       if confirm "Run k3s-uninstall.sh? (${BOLD}deletes the cluster and every workload and volume on this node${RESET})"; then
         sudo k3s-uninstall.sh || true
+        # What an upgrade could go back to, the cluster's secrets included.
+        sudo rm -rf /var/lib/meshploy/k3s
         # k3s's uninstaller keeps the node's password, which a later join of
         # this machine under the same name would be refused for.
         sudo rm -rf /etc/rancher/node

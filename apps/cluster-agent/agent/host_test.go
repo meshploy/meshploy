@@ -77,9 +77,25 @@ func TestTheAgentCarriesTheAPIsRequestsToTheHostAgent(t *testing.T) {
 	if err := hostagent.QueueRequest(f, up); err != nil {
 		t.Fatalf("server.upgrade: %v", err)
 	}
+	for kind, args := range map[string]map[string]string{
+		hostagent.RequestClusterUpgrade:  {"release": "v1.37.4+k3s1"},
+		hostagent.RequestClusterSettings: {"auto": "true", "hour": "3"},
+	} {
+		req := hostagent.Request{ID: uuid.NewString(), Type: kind, RequestedBy: "meshploy", RequestedAt: time.Now().UTC(), Args: args}
+		if err := hostagent.QueueRequest(f, req); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+	}
 	pending, err := hostagent.PendingRequests(f)
-	if err != nil || len(pending) != 3 {
+	if err != nil || len(pending) != 5 {
 		t.Fatalf("pending through the agent: %+v, %v", pending, err)
+	}
+
+	if err := f.Put(hostagent.BackupFile, []byte(`{"running":true}`), false); err != nil {
+		t.Fatalf("a backup is running: %v", err)
+	}
+	if !hostagent.BackupRunning(hostagent.Local(dir), time.Now()) {
+		t.Fatal("the host agent does not see the backup")
 	}
 
 	if err := hostagent.WriteDesiredEdgeSnapshot(f, edgeToServe()); err != nil {
@@ -210,5 +226,16 @@ func TestTheAPIReadsTheEdgesUpgrade(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "state", hostagent.UpgradeFile), []byte(`{"id":"u1","state":"succeeded","channel":"stable"}`), 0o644)
 	if st, err := hostagent.ReadUpgrade(f); err != nil || st == nil || st.State != "succeeded" {
 		t.Fatalf("the edge's upgrade: %+v %v", st, err)
+	}
+}
+
+func TestTheAPIReadsTheEdgesK3s(t *testing.T) {
+	f, dir := hostFolder(t, true)
+	os.MkdirAll(filepath.Join(dir, "state"), 0o755)
+	os.WriteFile(filepath.Join(dir, "state", hostagent.K3sFile), []byte(`{"current":"v1.37.3+k3s1"}`), 0o644)
+	os.WriteFile(filepath.Join(dir, "state", hostagent.K3sRunFile), []byte(`{"state":"succeeded"}`), 0o644)
+	report, run, err := hostagent.ReadK3s(f)
+	if err != nil || report == nil || report.Current != "v1.37.3+k3s1" || run == nil || run.State != "succeeded" {
+		t.Fatalf("%+v %+v %v", report, run, err)
 	}
 }

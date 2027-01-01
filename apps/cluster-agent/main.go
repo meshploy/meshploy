@@ -44,6 +44,9 @@ func main() {
 		cmdServe(os.Args[2:])
 	case "approve-terminal":
 		cmdApprove(os.Args[2:])
+	case "holds-for-k3s":
+		// Ends well: this agent carries what holds changes back during an upgrade
+		// of k3s, which the CLI asks before one. An earlier agent does not know it.
 	default:
 		usage()
 	}

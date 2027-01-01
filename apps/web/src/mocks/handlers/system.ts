@@ -24,6 +24,7 @@ export const systemHandlers = [
     })
   ),
   http.get("/api/v1/me/meshploy-account/calls", () => HttpResponse.json({ calls: agentCalls })),
+  http.get("/api/v1/system/fleet", () => HttpResponse.json({ linked: false, connected: false })),
   http.get("/api/v1/system/version", () =>
     HttpResponse.json({
       current: "0.5.0",
@@ -34,9 +35,11 @@ export const systemHandlers = [
   ),
 
   // The demo has no server to upgrade, so the dialog shows its read-only state.
+  // ?owner shows what only the server's owner sees.
   http.get("/api/v1/system/upgrade", () =>
     HttpResponse.json({
       enabled: true,
+      owner: new URLSearchParams(window.location.search).has("owner"),
       can_upgrade: false,
       pending: false,
       id: "",

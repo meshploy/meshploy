@@ -76,6 +76,8 @@ func New(cfg *config.Config, db *gorm.DB) *http.Server {
 		return err
 	}))
 
+	r.Use(middleware.HoldChanges(svc.K3s.Why))
+
 	// Extension middleware, post-auth phase. Empty in CE builds. The principal
 	// is in context by this point, which is what audit logging requires.
 	for _, mw := range middlewareFor(PriorityBeforeAuth, PriorityAfterAuth) {

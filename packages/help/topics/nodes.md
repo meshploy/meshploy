@@ -66,6 +66,24 @@ The Mesh page says which relays this install uses. The server's operator chooses
 
 The gateway's relay is served on the same name and port as the mesh's control server, so it needs no new name or certificate. It also answers on UDP port 3478, which helps machines find a direct path, so that port has to be open on the gateway's firewall. An install on a local network with no domain always relays through itself, on its local address.
 
+## Upgrading Kubernetes {#k3s}
+
+Your apps run on **k3s**, a small Kubernetes installed on the gateway and every machine of the cluster. Meshploy offers a new k3s release only once it has passed a full trial: apps, builds, databases, backups and a second machine, before and after the upgrade.
+
+The server's owner upgrades it from Settings, or with `sudo meshploy k3s upgrade` on the gateway. The gateway goes first, then each machine, one by one. Apps keep running. For those few minutes the console refuses changes, a deployment asked for by hand and a query in a database's **Explorer** included; a push received meanwhile deploys by itself once it is over, the newest one alone when there were several. Scheduled jobs still start on time. An upgrade that started cannot be cancelled: it ends, or goes back by itself.
+
+If the gateway, a machine or an app does not come back as it was, the whole cluster returns to the release it had, and the notification channels listening for it hear **k3s upgrade failed**. When something could not go back, `sudo meshploy k3s rollback` on the gateway tries again once the cause is fixed, and no other upgrade starts before. When the gateway itself did not go back from a new Kubernetes minor, changes are refused until it has, since going back restores the cluster's database; pushes wait, and backups go on.
+
+Two things can keep it from finishing. A build still running: cancel it in the console or, while changes are refused, wait for its end, an hour at most. A machine that is gone for good: remove it from the cluster in the console, once the gateway is back, then run the command again.
+
+A machine that was off is upgraded by itself once it is back, as long as the updater is on; changes wait for those few minutes too.
+
+**Take patches at night** lets the gateway take validated patches by itself, at the hour you choose on its clock. While something is being deployed, built or backed up it tries again until that hour is over, then the next night, and it does not retry a release that failed here. The first night it cannot start, the same notification says so. A new Kubernetes minor (1.37 to 1.38) always waits for you.
+
+k3s moves one Kubernetes minor at a time, so a server further behind than that from every validated release is **too old to be upgraded** from here. Bring it closer by hand first, one minor at a time, as [k3s's documentation](https://docs.k3s.io/upgrades/manual) says; the console offers the rest.
+
+Some releases need a machine restarted to finish. Meshploy says which, and restarts nothing itself.
+
 ## Metrics history {#metrics-history}
 
 Meshploy reads every online node and every running service once a minute and keeps what it reads, so a node's page and a service's overview can show the last hour, day or week, not only this moment. A node's history is its CPU, memory, disk and network; a service's is its CPU, memory, running pods and restarts, summed over its pods.
@@ -80,5 +98,6 @@ Readings are kept as they are for a day. After that each five minutes becomes on
 - **Mesh-only** {#mesh-only -> roles}: On the mesh but not in the cluster: nothing is scheduled on it, and routes can reach its ports.
 - **Keep metrics for** {#metric-retention -> metrics-history}: How many days node and service readings are stored, from 1 to 30.
 - **New** {#new-node -> joining}: A machine that joined by itself with a token and that no admin has looked at yet.
+- **Take patches at night** {#k3s-auto -> k3s}: The gateway upgrades k3s by itself, for validated patches only.
 - **Relay** {#relay -> relays}: A server that passes on encrypted traffic between two machines that cannot reach each other directly.
 - **Provisioning token** {#provisioning-token -> joining}: A join token that works once. A registration token can be used again.

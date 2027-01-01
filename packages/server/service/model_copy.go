@@ -659,10 +659,11 @@ func (s *ModelService) Check(ctx context.Context, projectID, modelID uuid.UUID) 
 }
 
 // StartReconciler follows downloads nobody waits for, and every hour removes
-// the copies nothing has run with for a while.
+// the copies nothing has run with for a while. It waits for an upgrade of k3s.
 func (s *ModelService) StartReconciler(ctx context.Context) {
 	tidied := time.Time{}
 	for {
+		s.k3s.Wait(ctx)
 		s.reconcile(ctx)
 		s.tellCallers(ctx)
 		if time.Since(tidied) > time.Hour {

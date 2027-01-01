@@ -61,7 +61,7 @@ var (
 	deleteWorkspace = GridRule{Label: "Delete the workspace", Needs: "owner", Confirm: confirmAlways, Holds: []string{
 		"Delete it and everything in it"}}
 	changeServer = GridRule{Label: "Change the whole server", Needs: "server_owner", Confirm: confirmAlways, Holds: []string{
-		"Restore the system database", "Switch the mesh policy on or off", "Migrate from Dokploy"}}
+		"Restore the system database", "Switch the mesh policy on or off", "Migrate from Dokploy", "Upgrade the cluster's k3s, or let it take patches at night"}}
 
 	grid = []GridRule{eraseData, writeDatabase, changeDatabasePassword, cutBackups, openServiceTerminal, changeMachines, joinNetwork, openNodeTerminal,
 		giveAccess, removeMember, givePower, cutSystemBackups, deleteWorkspace, changeServer}

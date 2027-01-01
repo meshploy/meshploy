@@ -74,6 +74,14 @@ type DeploymentService struct {
 	// nodes reads a node's metrics, for a build's image download. Assigned
 	// in service.New.
 	nodes *NodeService
+	// k3s holds a deploy until the cluster's upgrade is over: a push that
+	// arrives meanwhile is not sent again. Assigned in service.New.
+	k3s *K3sHold
+	// awaiting is the deployments this process holds back until then.
+	awaiting sync.Map
+	// replacedBy is, by deployment, the one that took its place after an
+	// upgrade of k3s.
+	replacedBy sync.Map
 	// pulls is each build job's image download under way (*pullWatch), by
 	// job name.
 	pulls sync.Map
@@ -286,6 +294,9 @@ func (s *DeploymentService) triggerDirectDeploy(ctx context.Context, svc *db.Ser
 
 	go func() {
 		bgCtx := context.Background()
+		if !s.awaitK3s(bgCtx, deployment) {
+			return
+		}
 		namespace := svc.Project.Slug
 
 		if err := appk8s.EnsureNamespace(bgCtx, s.k8s, namespace); err != nil {
@@ -435,7 +446,45 @@ func (a runPipelineArgs) uploadedSource() *appk8s.UploadedSource {
 	}
 }
 
+// waitsForK3s ends the log of a deployment for as long as an upgrade of k3s
+// holds it back: nothing of it has started, which an API that restarts reads there.
+const waitsForK3s = "Waiting for the upgrade of k3s to end.\n"
+
+// awaitK3s holds d back while k3s is upgraded. It answers false when d must not
+// go on, a newer one having waited too.
+func (s *DeploymentService) awaitK3s(ctx context.Context, d db.Deployment) bool {
+	if !s.k3s.Held() {
+		return true
+	}
+	s.awaiting.Store(d.ID, true)
+	defer s.awaiting.Delete(d.ID)
+	s.setStatus(d.ID, d.Status, d.Log+waitsForK3s)
+	s.k3s.Wait(ctx)
+	if s.dropIfReplaced(ctx, d) {
+		return false
+	}
+	s.setStatus(d.ID, d.Status, d.Log)
+	return true
+}
+
+// dropIfReplaced ends d when a newer deployment of its service waited for the upgrade
+// of k3s with it: started together, the older one could end last and win.
+func (s *DeploymentService) dropIfReplaced(ctx context.Context, d db.Deployment) bool {
+	var newer []db.Deployment
+	if err := s.db.WithContext(ctx).
+		Where("service_id = ? AND id <> ? AND created_at >= ? AND status <> ?", d.ServiceID, d.ID, d.CreatedAt, db.DeploymentFailed).
+		Order("created_at DESC").Limit(1).Find(&newer).Error; err != nil || len(newer) == 0 {
+		return false
+	}
+	s.followInstead(ctx, d.ID, newer[0].ID)
+	s.setStatus(d.ID, db.DeploymentFailed, d.Log+"Not deployed: a newer deployment waited for the upgrade of k3s too, and replaces it.\n")
+	return true
+}
+
 func (s *DeploymentService) runPipeline(ctx context.Context, a runPipelineArgs) {
+	if !s.awaitK3s(ctx, a.deployment) {
+		return
+	}
 	// BUILDER_IMAGE overrides; otherwise the builder matching this API's
 	// channel. It is passed to the job below.
 	builderImage := s.cfg.BuilderImage

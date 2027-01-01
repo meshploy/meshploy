@@ -165,6 +165,74 @@ export interface UpgradeStatus {
   log_tail: string[]
 }
 
+/** The cluster's k3s, and its upgrades. */
+export interface K3sStatus {
+  /** The current user owns this server, the only one who upgrades it. */
+  owner: boolean
+  /** The gateway's host agent reports. */
+  enabled: boolean
+  /** An upgrade is asked for and the host agent has not taken it yet. */
+  pending: boolean
+  /** The request asked about, once the host agent took it. */
+  request?: { state: string; error?: string; finished_at?: string }
+  /** Absent until the gateway has reported. Members get the releases alone. */
+  report?: {
+    checked_at: string
+    current: string
+    settings: K3sSettings
+    /** The validated release an upgrade moves to. */
+    next?: string
+    /** The Meshploy `next` asks for, when this one is older. */
+    needs_meshploy?: string
+    /** The oldest validated release, when `current` is too old to move to any. */
+    too_old_for?: string
+    machines?: K3sMachine[]
+    updater_off?: boolean
+    /** Machines to restart for the last upgrade to be complete. */
+    reboot?: string[]
+    /** Machines that missed it, being off. */
+    behind?: string[]
+    /** What kept the patch from starting the last night. */
+    night_blocked?: string
+    error?: string
+  }
+  /** The last upgrade. */
+  run?: {
+    id: string
+    state: string
+    step: string
+    from: string
+    to: string
+    finished_at: string
+    error: string
+    /** The machine the error is about. */
+    failed_on?: string
+    rolled_back: boolean
+    server_moved: boolean
+    /** Going back restores the cluster's database: changes are refused until then. */
+    stranded?: boolean
+    moved?: string[]
+    /** The one machine being brought to the release, unnamed for members. Once the run is over, one that could not go back. */
+    catch_up?: { machine: string }
+    log?: string[]
+  }
+  /** The last upgrade is running now. */
+  live: boolean
+}
+
+export interface K3sSettings {
+  auto: boolean
+  /** From 0 to 23, on the server's clock. */
+  hour: number
+}
+
+export interface K3sMachine {
+  name: string
+  server: boolean
+  version: string
+  online: boolean
+}
+
 export type ReleaseChannel = "stable" | "edge"
 
 export interface ChannelCommit {
@@ -294,6 +362,17 @@ export const system = {
         : { method: "POST" },
       token
     ),
+
+  /** With the request an upgrade or a settings change returned, how it went. */
+  k3s: (token: string, request?: string) =>
+    apiFetch<K3sStatus>(`/api/v1/system/k3s${request ? `?request=${request}` : ""}`, {}, token),
+
+  /** To the release shown: refused when the server would move to another by now. */
+  upgradeK3s: (release: string, token: string) =>
+    apiFetch<{ request: string }>("/api/v1/system/k3s/upgrade", { method: "POST", body: JSON.stringify({ release }) }, token),
+
+  setK3sSettings: (settings: K3sSettings, token: string) =>
+    apiFetch<{ request: string }>("/api/v1/system/k3s/settings", { method: "PUT", body: JSON.stringify(settings) }, token),
 
   hostAgent: (token: string) =>
     apiFetch<HostAgentStatus>("/api/v1/system/host-agent", {}, token),

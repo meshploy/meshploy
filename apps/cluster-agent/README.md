@@ -64,8 +64,8 @@ it is left:
 
 | | |
 |---|---|
-| written into `inbox/` | a `domain.apply` or `registry.gc` request, the edge to serve (`edge.json`, which must validate) and the DNS providers' tokens it names (`dns-credentials.json`, always root-only). A migration is refused: it acts through an API on the same machine |
-| read | the host agent's reports in `state/` (with `facts.json`, what the install recorded: the public address, where node ports are bound), each request's status, the results of `domain.apply` and `registry.gc`, and the requests still waiting. Nothing else: not the migration's credential or plan, not the tokens the API left, not a link out of the folder |
+| written into `inbox/` | a `domain.apply`, `registry.gc`, `server.upgrade`, `cluster.upgrade` or `cluster.settings` request, the edge to serve (`edge.json`, which must validate), whether the API is backing up a database (`backup.json`, which holds an upgrade of k3s back) and the DNS providers' tokens it names (`dns-credentials.json`, always root-only). A migration is refused: it acts through an API on the same machine |
+| read | the host agent's reports in `state/` (with `facts.json`, what the install recorded: the public address, where node ports are bound, and `k3s.json` and `k3s-run.json`, where the cluster's k3s and its last upgrade stand), each request's status, the results of `domain.apply`, `registry.gc` and `server.upgrade`, and the requests still waiting. Nothing else: not the migration's credential or plan, not the tokens the API left, not a link out of the folder |
 
 ## Commands
 

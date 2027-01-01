@@ -31,6 +31,7 @@ type BackupService struct {
 	cluster appk8s.Driver // exec into database pods; nil exactly when k8s is
 	cfg     *config.Config
 	notif   *NotificationService
+	k3s     *K3sHold
 	// inFlight prevents duplicate concurrent runs for the same backup config.
 	// Key type: uuid.UUID for service backups, string "sys:<uuid>" for system backups.
 	inFlight sync.Map
@@ -315,6 +316,9 @@ func (s *BackupService) StartScheduler(ctx context.Context) {
 }
 
 func (s *BackupService) schedulerTick(ctx context.Context) {
+	if s.k3s.Upgrading() {
+		return // still due once the cluster's upgrade is over
+	}
 	now := time.Now()
 
 	// ── Per-service backups ──────────────────────────────────────────────────

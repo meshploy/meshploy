@@ -7,7 +7,7 @@ Commands are grouped by what they act on:
 | Group | Commands |
 |---|---|
 | [First-time setup](#first-time-setup) | `auth`, `link`, `member` |
-| [Server management](#server-management) | `node install`, `node uninstall`, `node status`, `server-upgrade`, `updater`, `domain apply`, `setup serve`, `setup-token`, `reset-2fa`, `install node-exporter`, `install sandbox`, `install cluster-agent`, `license` |
+| [Server management](#server-management) | `node install`, `node uninstall`, `node status`, `server-upgrade`, `k3s upgrade`, `k3s rollback`, `updater`, `domain apply`, `setup serve`, `setup-token`, `reset-2fa`, `install node-exporter`, `install sandbox`, `install cluster-agent`, `license` |
 | [Cluster and nodes](#cluster-and-nodes) | `node list`, `node add`, `node init`, `node remove`, `node delete`, `node token` |
 | [Projects and workloads](#projects-and-workloads) | `project`, `preview`, `service`, `stack`, `apply`, `job`, `secret`, `volume`, `route` |
 | [Integrations](#integrations) | `integration git`, `integration registry`, `integration storage` |
@@ -166,13 +166,31 @@ Supported: Dokploy schema levels 133 to 229 (v0.26.1 to v0.32.1); anything else 
 
 ### `meshploy host`
 
-The host agent: a systemd service on the gateway, `meshployd.service`, that reports what the API, in its container, cannot see. It listens on nothing; the API reads its reports from `/var/lib/meshploy/host/state`, mounted read-only. It reports the host firewall, so a TCP route can say whether the gateway blocks its port; reports the containers running on the machine, read through the container runtime's own API, and what is listening on its TCP ports, read from `ss` - one endpoint per port, with the container named where the port belongs to one, so the console can show what this server runs that Meshploy does not route; starts the upgrades the console asks for; and runs requests the API drops into `/var/lib/meshploy/host/inbox` - a Dokploy `detect`, `plan`, `prepare`, `move`, `cutover` or `rollback`, and the migration's `credential`, which it takes once and keeps where only root can read it - writing the result under its state directory. It only reads containers - anything that would change one is a named request, and none exist yet. `install.sh` and `server-upgrade` start it. Follow it with `journalctl -u meshployd`. Gateways installed before it had that name ran it as `meshploy-host.service`, which the next `server-upgrade` stops and removes before starting `meshployd`.
+The host agent: a systemd service on the gateway, `meshployd.service`, that reports what the API, in its container, cannot see. It listens on nothing; the API reads its reports from `/var/lib/meshploy/host/state`, mounted read-only. It reports the host firewall, so a TCP route can say whether the gateway blocks its port; reports the containers running on the machine, read through the container runtime's own API, and what is listening on its TCP ports, read from `ss` - one endpoint per port, with the container named where the port belongs to one, so the console can show what this server runs that Meshploy does not route; starts the upgrades the console asks for; upgrades k3s by itself on two occasions, a patch at night when the console's switch is on and a machine that comes back on an earlier release ([`meshploy k3s upgrade`](#meshploy-k3s-upgrade)); and runs requests the API drops into `/var/lib/meshploy/host/inbox` - a Dokploy `detect`, `plan`, `prepare`, `move`, `cutover` or `rollback`, and the migration's `credential`, which it takes once and keeps where only root can read it - writing the result under its state directory. It only reads containers - anything that would change one is a named request, and none exist yet. `install.sh` and `server-upgrade` start it. Follow it with `journalctl -u meshployd`. Gateways installed before it had that name ran it as `meshploy-host.service`, which the next `server-upgrade` stops and removes before starting `meshployd`.
 
 | Command | Description |
 |---|---|
 | `sudo meshploy host start` | Install the service and start it; running it again refreshes the unit |
 | `sudo meshploy host stop` | Stop the service; firewall verdicts turn unknown |
 | `meshploy host status` | Whether it runs, its last report, and the firewall it found |
+
+---
+
+### `meshploy k3s upgrade`
+
+```bash
+sudo meshploy k3s upgrade --check   # run the checks, change nothing
+sudo meshploy k3s upgrade           # move the cluster to the next validated k3s
+sudo meshploy k3s upgrade --patch   # only to a patch of the same Kubernetes minor
+sudo meshploy k3s upgrade --catch-up worker-1   # bring one machine to the gateway's release
+sudo meshploy k3s rollback          # finish taking back an upgrade that failed or was cut short
+```
+
+Moves the cluster to the next k3s release Meshploy has validated (`deploy/k3s/versions.json` on `main`), one minor at a time: the gateway first, then each machine that is on, one by one. Apps keep running. It does not start while a build, a job, a backup, a restore, a deployment, a Dokploy migration, the registry's cleanup or a `server-upgrade` is under way, when a test pod does not run, or when it could not go back, which takes room for the cluster's database twice. The API has to be recent enough to hold changes back meanwhile, so after `meshploy update` run `server-upgrade` first. A k3s more than one minor older than every validated release cannot be moved, and is said so: bring it closer by hand first, one minor at a time ([k3s documentation](https://docs.k3s.io/upgrades/manual)). A release that needs a newer Meshploy waits, and a patch this one can take is offered meanwhile.
+
+Before the gateway moves, its k3s program and database are copied to `/var/lib/meshploy/k3s/previous`, readable by root only. If the gateway, a machine or an app does not come back as it was, every machine returns to the release it had. Going back a minor also restores the database, so what changed in the cluster during the upgrade is lost; going back a patch keeps it. An upgrade cut short, by a restart for instance, is taken back by the host agent, and `server-upgrade` refuses to start until then. Without a host agent, or when something could not go back, `sudo meshploy k3s rollback` does it, and no other upgrade starts before, nor does a machine that was off catch up. While the gateway itself is still on another minor, the API refuses changes, which going back would lose. Like an upgrade, it refuses to start during a backup or a build: cancel the build in the console or, while changes are refused, wait for its end, an hour at most. It never undoes an upgrade that succeeded. A machine that is gone for good keeps it from finishing: once the gateway is back, remove it from the cluster and run it again.
+
+A machine that was off keeps its earlier release until it is back; the host agent then upgrades it alone, and tries again each day if that fails. `--catch-up` does it now, for that machine or any other older than the gateway. The host agent also takes validated patches at night when the console's **Take patches at night** is on, and runs the upgrades the console asks for; all of this needs the updater on (`meshploy updater start`). When the upgrade names machines to restart, restart them: until then their kernel applies the security rules the earlier k3s loaded.
 
 ---
 
@@ -185,7 +203,7 @@ meshploy updater status         # whether it is on, and the last upgrade with it
 sudo meshploy updater run       # upgrade now: update, server-upgrade, health check
 ```
 
-Upgrades the server on request from the console. The API cannot touch the host, so it only queues a request; the host agent (`meshploy host`) notices it and runs `meshploy updater run` as root, as a transient systemd unit, so restarting or replacing the agent never interrupts a run. Servers that ran upgrades through the older `meshploy-upgrade.path` unit have it removed by their next `server-upgrade`. That updates the CLI, runs `server-upgrade` with the new binary, and waits for the API to answer healthy. Progress and the log are kept in `/var/lib/meshploy/upgrade/state`, where the console and `updater status` read them.
+Upgrades the server on request from the console. The same switch covers k3s: with the updater off, the console cannot upgrade it, no patch is taken at night, and a machine that missed an upgrade is left as it is; `sudo meshploy k3s upgrade` still works. The API cannot touch the host, so it only queues a request; the host agent (`meshploy host`) notices it and runs `meshploy updater run` as root, as a transient systemd unit, so restarting or replacing the agent never interrupts a run. Servers that ran upgrades through the older `meshploy-upgrade.path` unit have it removed by their next `server-upgrade`. That updates the CLI, runs `server-upgrade` with the new binary, and waits for the API to answer healthy. Progress and the log are kept in `/var/lib/meshploy/upgrade/state`, where the console and `updater status` read them.
 
 `updater run` also works by hand, as a one-command upgrade. It stays on the channel the server is on now; pass `--edge` or `--stable` to switch. Unlike `server-upgrade`, leaving out `--edge` does not move an edge server to stable. The console's **Settings → Server** switches channels through the same runner, and only forward: it offers edge to stable once a release includes the running build. By hand, `--stable` does not check that. A switch to Enterprise from the licence section runs through it too: the API names the image from the verified licence, and the runner checks it is one of Meshploy's Enterprise API images before passing it to `server-upgrade --ee`.
 
@@ -307,7 +325,7 @@ Turns off two-factor sign-in for someone who lost both their phone and their rec
 | Command | Description |
 |---|---|
 | `install node-exporter` | Install Prometheus node_exporter as a systemd service |
-| `install sandbox` | Install gVisor and label the node `meshploy.com/sandbox=true`, so sandboxed projects can run on it. Restarts k3s (pods keep running). `install.sh --sandbox` does the same during an install |
+| `install sandbox` | Install gVisor and label the node `meshploy.com/sandbox=true`, so sandboxed projects can run on it. Restarts k3s (pods keep running), so it does not start while k3s or Meshploy is being upgraded. `install.sh --sandbox` does the same during an install |
 | `install cluster-agent` | Put `meshploy-cluster-agent` in `/usr/local/bin`, from this CLI's release, checked against its `SHA256SUMS` (`--from <file>` installs a file instead). The edge install runs it; see `apps/cluster-agent` |
 
 ---

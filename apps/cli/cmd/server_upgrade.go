@@ -163,6 +163,20 @@ func runServerUpgrade(cmd *cobra.Command, _ []string) error {
 	if !o.noSync && os.Getuid() != 0 {
 		return fmt.Errorf("must be run as root — try: sudo meshploy server-upgrade")
 	}
+	if err := noK3sUpgrade(); err != nil {
+		return err
+	}
+	unlock, ok, err := lockUpgrades(serverUpgradeLock)
+	switch {
+	case o.noSync && errors.Is(err, fs.ErrPermission):
+		// Without root, which --no-sync does not ask for, there is no lock.
+	case err != nil:
+		return err
+	case !ok:
+		return errAnotherUpgrade
+	default:
+		defer unlock()
+	}
 	return serverUpgrade(cmd.Context(), o)
 }
 
@@ -961,7 +975,16 @@ func resolveUpgradeRef(pat string, edge bool) (string, error) {
 	if edge {
 		return "main", nil
 	}
-	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", meshployRepo)
+	if pat == "" {
+		// The site sends /releases/latest to /releases/tag/<tag>.
+		if resp, err := (&http.Client{Timeout: 15 * time.Second}).Head(fmt.Sprintf("%s/%s/releases/latest", githubWeb, meshployRepo)); err == nil {
+			resp.Body.Close()
+			if _, tag, ok := strings.Cut(resp.Request.URL.Path, "/releases/tag/"); ok {
+				return tag, nil
+			}
+		}
+	}
+	url := fmt.Sprintf("%s/repos/%s/releases/latest", githubAPI, meshployRepo)
 	req, _ := http.NewRequest("GET", url, nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	if pat != "" {
@@ -991,7 +1014,10 @@ func resolveUpgradeRef(pat string, edge bool) (string, error) {
 
 // downloadDeployTarball extracts the release's deploy/ directory into dest.
 func downloadDeployTarball(pat, ref, dest string) error {
-	tarURL := fmt.Sprintf("https://api.github.com/repos/%s/tarball/%s", meshployRepo, ref)
+	tarURL := fmt.Sprintf("%s/%s/archive/%s.tar.gz", githubWeb, meshployRepo, ref)
+	if pat != "" {
+		tarURL = fmt.Sprintf("%s/repos/%s/tarball/%s", githubAPI, meshployRepo, ref)
+	}
 
 	// Files the server owns, or generates for itself - never overwrite. Kept
 	// in step with protectedUpgradePaths, which installStaged checks again.

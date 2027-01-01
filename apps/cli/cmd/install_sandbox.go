@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/meshploy/apps/cli/internal/k3s"
 	"github.com/spf13/cobra"
 )
 
@@ -34,7 +35,12 @@ Restarting k3s keeps pods running; on the gateway the cluster API is away for
 a few seconds. Run it again to upgrade gVisor.
 
 Must be run as root (sudo meshploy install sandbox).`,
-	RunE: runInstallSandbox,
+	RunE: func(*cobra.Command, []string) error {
+		if os.Getuid() != 0 {
+			return errors.New("must be run as root - try: sudo meshploy install sandbox")
+		}
+		return installSandbox()
+	},
 }
 
 const (
@@ -46,9 +52,18 @@ const (
 	sandboxNodeLabel = "meshploy.com/sandbox"
 )
 
-func runInstallSandbox(_ *cobra.Command, _ []string) error {
-	if os.Getuid() != 0 {
-		return fmt.Errorf("must be run as root - try: sudo meshploy install sandbox")
+// k3sNodeMoving is a seam for tests.
+var k3sNodeMoving = k3s.NodeMoving
+
+func installSandbox() error {
+	// It restarts k3s at the end: no upgrade starts until then.
+	unlock, err := takeK3s()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if k3sNodeMoving() {
+		return errors.New("this machine's k3s is being upgraded from the gateway: try again in a few minutes")
 	}
 	unit := k3sUnit()
 	if unit == "" {

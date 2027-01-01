@@ -169,7 +169,7 @@ func TestMeshployWorksThroughTheAgent(t *testing.T) {
 	ports, err := appk8s.ApplyNodePortService(ctx, e.cs, "web", ns, web.Ports)
 	step(t, "its published port", err)
 	t.Logf("     node ports %v", ports)
-	step(t, "a name service", appk8s.ApplyNameService(ctx, e.cs, "www", "web", ns, web.Ports, true))
+	step(t, "a name service", appk8s.ApplyNameService(ctx, e.cs, "www", "web", ns, web.Ports, true, false))
 	step(t, "prune alias services", appk8s.PruneAliasServices(ctx, e.cs, "web", ns, nil))
 
 	avail, cancelAvail := context.WithTimeout(ctx, 3*time.Minute)

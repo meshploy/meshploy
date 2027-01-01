@@ -156,7 +156,7 @@ On top of the role or right each takes, the actions with a lasting impact follow
 | Make, add or invite an admin; create an admin agent, or give it a token or a connection; grant an agent a right | admin | no | no | always |
 | Cut back the system's backups, or remove a storage integration | admin | no | no | always |
 | Delete the organization | owner | no | no | always |
-| Restore the system database, turn the mesh policy on or off, migrate from Dokploy (`credential`, `prepare`) | server's owner | no | no | always |
+| Restore the system database, turn the mesh policy on or off, migrate from Dokploy (`credential`, `prepare`), upgrade the cluster's k3s or change its night patches | server's owner | no | no | always |
 
 Production is a project with `env_level` 0; deleting a level below never asks. What an agent or an app may not do is a plain 403. Confirming is `POST /me/reauth` within the last 15 minutes, through the same console session or CLI token. A console session that began within them counts too, one opened by a sign-in link included; a CLI token just approved does not, nor does a session opened by an app linked through Meshploy Cloud. Otherwise the answer is a 403 titled `Reauthentication required`: confirm, then send the request again.
 
@@ -717,6 +717,9 @@ CI jobs on the workspace's machines. A runners GitHub App (Self-hosted runners o
 | GET | `/system/channels` | ✓ | Describe the stable and edge channels, where this server is, and whether it may switch |
 | GET | `/system/upgrade` | ✓ | Report whether this server can be upgraded from the console, and the last upgrade |
 | POST | `/system/upgrade` | ✓ | Queue an upgrade of this server to the latest build on its channel, a switch to the other channel (`{"channel": "edge"}`), or a switch to the Enterprise images the active licence grants (`{"edition": "enterprise"}`). Instance owner only |
+| GET | `/system/k3s` | ✓ | The cluster's k3s: its release, the next validated one, the machines to restart, the last upgrade, and with `?request=` how a request went. The machines and the upgrade's steps are the server owner's only |
+| POST | `/system/k3s/upgrade` | ✓ | `{"release": "v1.37.4+k3s1"}`, as `next` gives it: queue the upgrade to it, refused when the server would move to another by then. 202 with the request id; 409 while one runs. The server's owner only, having confirmed it is them. While it runs, changes under `/orgs/{orgId}` answer 503 |
+| PUT | `/system/k3s/settings` | ✓ | `{"auto": true, "hour": 3}`: take validated patches at that hour, on the server's clock. The server's owner only, having confirmed it is them |
 | GET | `/system/edge-upgrade` | ✓ | Through a cluster agent, the edge's upgrade: a request still waiting, the one named by `?request=`, and the updater's last run as the edge reports it. The server's owner only |
 | POST | `/system/edge-upgrade` | ✓ | Asks the edge to upgrade itself and its cluster agent (`channel`: `stable` or `edge`, else its own), as Meshploy does release by release; its updater runs it. 202 with the request id. The server's owner only |
 | GET | `/system/version` | ✓ | Get current and latest platform version |
@@ -737,7 +740,7 @@ CI jobs on the workspace's machines. A runners GitHub App (Self-hosted runners o
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/health` | public | Health check |
+| GET | `/health` | public | Health check; `holds_for_k3s` says this API holds changes back during an upgrade of k3s |
 | GET | `/install.sh` | public | Install script, with this gateway's address filled in |
 | GET | `/join/macos.sh` | public | Join a Mac as a mesh-only node |
 | GET | `/join/windows.ps1` | public | Join a Windows machine as a mesh-only node |

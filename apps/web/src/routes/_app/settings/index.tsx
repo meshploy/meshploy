@@ -23,9 +23,10 @@ import {
 } from "@/lib/api"
 import { useAuthStore } from "@/store/auth-store"
 import { useIsAdmin, useOrgStore } from "@/store/org-store"
-import { Section, inputCls } from "@/components/services/form-primitives"
+import { ErrorLine, Section, inputCls } from "@/components/services/form-primitives"
 import { UpgradeDialog } from "@/components/licence/upgrade-dialog"
 import { ServerSection } from "@/components/system/server-section"
+import { K3sSection } from "@/components/system/k3s-section"
 import { CloudLinkSection } from "@/components/system/cloud-link-section"
 import {
   RegistryLoginHint,
@@ -83,7 +84,7 @@ function SettingsPage() {
       <SettingsWorkspace sections={[
         ["general", "General"], ["isolation", "Isolation"], ["appearance", "Appearance"],
         ...(EeSettingsSection ? [[EeSettingsSection.id, EeSettingsSection.label] as [string, string]] : []),
-        ["monitoring", "Monitoring"], ["backups", "Backups"], ["server", "Server"], ...(serverOwner ? [["cloud", "Meshploy Cloud"] as [string, string]] : []), ["licence", "Licence"],
+        ["monitoring", "Monitoring"], ["backups", "Backups"], ["server", "Server"], ["k3s", "Kubernetes"], ...(serverOwner ? [["cloud", "Meshploy Cloud"] as [string, string]] : []), ["licence", "Licence"],
       ]}>
       <div id="general"><GeneralSection org={org} onNameUpdated={(updated) => setCurrentOrg({ id: updated.id, name: updated.name, slug: updated.slug })} /></div>
 
@@ -101,6 +102,8 @@ function SettingsPage() {
       <div id="server" className="scroll-mt-6">
         <ServerSection />
       </div>
+
+      <div id="k3s"><K3sSection /></div>
 
       {serverOwner && <div id="cloud"><CloudLinkSection /></div>}
 
@@ -236,10 +239,7 @@ function LicenseSection() {
       {/* A licence that is installed but not in force - expired, wrong domain,
           over its node limit. Silence here would look like a broken install. */}
       {ent?.problem && (
-        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3">
-          <AlertCircle className="h-3.5 w-3.5 text-destructive shrink-0 mt-0.5" />
-          <p className="text-xs text-destructive">{ent.problem}</p>
-        </div>
+        <ErrorLine text={ent.problem} />
       )}
 
       {/* Licensed, but the binary answering has no Enterprise feature compiled

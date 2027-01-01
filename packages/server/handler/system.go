@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
+	"github.com/meshploy/packages/hostagent"
 	"github.com/meshploy/packages/server/service"
 )
 
@@ -138,6 +139,35 @@ func (h *Handler) registerSystemRoutes(api huma.API) {
 		Security:      []map[string][]string{{"bearer": {}}},
 		DefaultStatus: http.StatusAccepted,
 	}, h.RequestEdgeUpgrade)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-k3s",
+		Method:      "GET",
+		Path:        "/api/v1/system/k3s",
+		Summary:     "Report the cluster's k3s release, the next validated one, and the last upgrade",
+		Tags:        []string{"System"},
+		Security:    []map[string][]string{{"bearer": {}}},
+	}, h.GetK3s)
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "request-k3s-upgrade",
+		Method:        "POST",
+		Path:          "/api/v1/system/k3s/upgrade",
+		Summary:       "Queue an upgrade of the cluster to the next validated k3s release",
+		Tags:          []string{"System"},
+		Security:      []map[string][]string{{"bearer": {}}},
+		DefaultStatus: http.StatusAccepted,
+	}, h.RequestK3sUpgrade)
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "set-k3s-settings",
+		Method:        "PUT",
+		Path:          "/api/v1/system/k3s/settings",
+		Summary:       "Choose whether the server takes validated k3s patches by itself, and at what hour",
+		Tags:          []string{"System"},
+		Security:      []map[string][]string{{"bearer": {}}},
+		DefaultStatus: http.StatusAccepted,
+	}, h.SetK3sSettings)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-channels",
@@ -444,4 +474,85 @@ func edgeUpgradeError(err error) error {
 		return huma.Error409Conflict(err.Error())
 	}
 	return huma.Error502BadGateway("the edge could not be reached", err)
+}
+
+type GetK3sInput struct {
+	Request string `query:"request" format:"uuid" doc:"A request id an upgrade or a settings change returned, to read how it went"`
+}
+
+type K3sRequestOutput struct {
+	Body struct {
+		Request string `json:"request" doc:"Follow it with GET /api/v1/system/k3s?request=<id>"`
+	}
+}
+
+type RequestK3sUpgradeInput struct {
+	Body struct {
+		Release string `json:"release" minLength:"1" maxLength:"64" doc:"The release GET /api/v1/system/k3s gives as next: refused when the server would move to another"`
+	}
+}
+
+type SetK3sSettingsInput struct {
+	Body struct {
+		Auto bool `json:"auto" doc:"Take validated patches of the same Kubernetes minor at night"`
+		Hour int  `json:"hour" minimum:"0" maximum:"23" doc:"The hour it starts at, on the server's clock"`
+	}
+}
+
+func (h *Handler) GetK3s(ctx context.Context, input *GetK3sInput) (*struct{ Body service.K3sStatus }, error) {
+	userID, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, err := h.svc.System.GetK3s(ctx, userID, input.Request)
+	if err != nil {
+		return nil, k3sError(err)
+	}
+	return &struct{ Body service.K3sStatus }{Body: st}, nil
+}
+
+// allowK3sChange is the person who owns the server, having confirmed it's them.
+func (h *Handler) allowK3sChange(ctx context.Context, what string) (uuid.UUID, error) {
+	if err := h.requireServerOwner(ctx, what); err != nil {
+		return uuid.Nil, err
+	}
+	if err := h.allow(ctx, changeServer, uuid.Nil); err != nil {
+		return uuid.Nil, err
+	}
+	return requireUser(ctx)
+}
+
+func (h *Handler) RequestK3sUpgrade(ctx context.Context, input *RequestK3sUpgradeInput) (*K3sRequestOutput, error) {
+	userID, err := h.allowK3sChange(ctx, "upgrade its k3s")
+	if err != nil {
+		return nil, err
+	}
+	return k3sRequest(h.svc.System.RequestK3sUpgrade(ctx, userID, input.Body.Release))
+}
+
+func (h *Handler) SetK3sSettings(ctx context.Context, input *SetK3sSettingsInput) (*K3sRequestOutput, error) {
+	userID, err := h.allowK3sChange(ctx, "choose when its k3s takes patches")
+	if err != nil {
+		return nil, err
+	}
+	return k3sRequest(h.svc.System.SetK3sSettings(ctx, userID, hostagent.K3sSettings{Auto: input.Body.Auto, Hour: input.Body.Hour}))
+}
+
+func k3sRequest(id string, err error) (*K3sRequestOutput, error) {
+	if err != nil {
+		return nil, k3sError(err)
+	}
+	out := &K3sRequestOutput{}
+	out.Body.Request = id
+	return out, nil
+}
+
+func k3sError(err error) error {
+	switch {
+	case errors.Is(err, service.ErrNotInstanceOwner):
+		return huma.Error403Forbidden(err.Error())
+	case errors.Is(err, service.ErrK3sUpgradeRunning), errors.Is(err, service.ErrHostAgentNotReporting):
+		return huma.Error409Conflict(err.Error())
+	}
+	return huma.Error500InternalServerError("could not read or change this server's k3s", err)
 }

@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"log"
+	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	db "github.com/meshploy/packages/db"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -30,6 +32,15 @@ func (s *DeploymentService) ResumeInFlight(ctx context.Context) {
 		return
 	}
 	for _, d := range deps {
+		if _, waits := s.awaiting.Load(d.ID); waits {
+			continue // asked for since the restart, and held by an upgrade of k3s
+		}
+		if strings.HasSuffix(d.Log, waitsForK3s) {
+			// At once: a stack's rollout is picked up next, and follows what
+			// takes its place.
+			s.resume(ctx, d)
+			continue
+		}
 		go s.resume(context.WithoutCancel(ctx), d)
 	}
 	if len(deps) > 0 {
@@ -47,11 +58,16 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 		return
 	}
 	namespace := svc.Project.Slug
+	held := strings.HasSuffix(d.Log, waitsForK3s)
 
 	switch {
 	case d.BuildJobName != "" && (d.Status == db.DeploymentPending || d.Status == db.DeploymentBuilding):
 		// The job goes on in the cluster whatever the API does: follow it again.
 		if _, err := s.k8s.BatchV1().Jobs(namespace).Get(ctx, d.BuildJobName, metav1.GetOptions{}); err != nil {
+			if held {
+				s.startHeld(ctx, d)
+				return
+			}
 			s.failDeployment(d.ID, d.Log+restartNote+"its build job is gone. Deploy it again.")
 			return
 		}
@@ -73,6 +89,10 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 			registryHost: host, registryUser: user, registryPass: pass,
 		})
 
+	// The cluster may run the same image already, from before.
+	case held && d.Image == svc.Image:
+		s.startHeld(ctx, d)
+
 	case d.Status == db.DeploymentDeploying && svc.Type == db.ServiceTypeApplication:
 		// Only what reached the cluster can be watched: a workload still on
 		// an older image means the restart came before it was applied.
@@ -86,7 +106,7 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 			}
 		}
 		applied, err := s.appliedImage(ctx, &svc, namespace)
-		if err != nil || applied != d.Image {
+		if held || err != nil || applied != d.Image {
 			s.failDeployment(d.ID, d.Log+restartNote+"it had not reached the cluster yet. Deploy it again.")
 			s.db.WithContext(ctx).Model(&db.Service{}).Where("id = ? AND status = ?", svc.ID, db.ServiceDeploying).
 				Update("status", db.ServiceFailed)
@@ -111,6 +131,46 @@ func (s *DeploymentService) resume(ctx context.Context, d db.Deployment) {
 		// A database being provisioned, or a deployment that never got as
 		// far as a job: nothing in the cluster to follow.
 		s.failDeployment(d.ID, d.Log+restartNote+"there is nothing in the cluster to follow. Deploy it again.")
+	}
+}
+
+// startHeld deploys anew what was asked for during an upgrade of k3s, and
+// waited for its end when the API stopped: nothing of it had started.
+func (s *DeploymentService) startHeld(ctx context.Context, d db.Deployment) {
+	d.Log = strings.TrimSuffix(d.Log, waitsForK3s)
+	if s.dropIfReplaced(ctx, d) {
+		return
+	}
+	by, err := s.Trigger(ctx, TriggerInput{ServiceID: d.ServiceID, Commit: d.SourceCommit})
+	if err != nil {
+		s.failDeployment(d.ID, d.Log+restartNote+"it waited for the upgrade of k3s, and could not be started again: "+err.Error())
+		return
+	}
+	s.followInstead(ctx, d.ID, by.ID)
+	s.setStatus(d.ID, db.DeploymentFailed, d.Log+restartNote+"it waited for the upgrade of k3s, and another deployment takes its place.")
+}
+
+// followInstead has the stack rollouts that follow a deployment follow the one
+// that takes its place.
+func (s *DeploymentService) followInstead(ctx context.Context, old, by uuid.UUID) {
+	s.replacedBy.Store(old, by) // for the rollouts under way, which read their run once
+	var runs []db.StackRun
+	if err := s.db.WithContext(ctx).Where("status = ? AND rollout LIKE ?", db.StackRunRunning, "%"+old.String()+"%").Find(&runs).Error; err != nil {
+		log.Printf("resume deployments: the stack that follows %s: %v", old, err)
+	}
+	for _, run := range runs {
+		s.db.WithContext(ctx).Model(&run).Update("rollout", strings.ReplaceAll(run.Rollout, old.String(), by.String()))
+	}
+}
+
+// standIn is the deployment that took id's place, or id itself.
+func (s *DeploymentService) standIn(id uuid.UUID) uuid.UUID {
+	for {
+		by, ok := s.replacedBy.Load(id)
+		if !ok {
+			return id
+		}
+		id = by.(uuid.UUID)
 	}
 }
 

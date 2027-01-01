@@ -65,6 +65,16 @@ var hostRunRequest = func(req hostagent.Request) (file string, body []byte, perm
 	case hostagent.RequestRegistryGC:
 		body, err := runRegistryGC()
 		return hostagent.RegistryGCFile, body, 0o644, err
+	case hostagent.RequestClusterSettings:
+		settings, ok := hostagent.ParseK3sSettings(req.Args)
+		if !ok {
+			return "", nil, 0, errors.New("patches at night are true or false, and their hour from 0 to 23")
+		}
+		body, err := json.Marshal(settings)
+		return hostagent.K3sSettingsFile, body, 0o644, err
+	case hostagent.RequestClusterUpgrade:
+		body, err := launchRequestedK3s(req)
+		return hostagent.K3sUpgradeFile, body, 0o644, err
 	case hostagent.RequestMigratePlan:
 		src, err := dokploy.Collect(migrate.ExecRunner{})
 		if err != nil {
@@ -116,12 +126,18 @@ func (rr *requestRunner) check(report func(hostagent.Task)) {
 		if e.Name() == filepath.Base(hostagent.DNSSetupFile) {
 			continue // the DNS provider given at install, taken by the API with the first account
 		}
+		if e.Name() == filepath.Base(hostagent.BackupFile) {
+			continue // the API says a backup runs, read before an upgrade of k3s
+		}
 		req, err := hostagent.ReadRequestFile(path)
 		if err != nil {
 			// Not a request the agent will ever run: take it out of the way.
 			_ = os.Remove(path)
 			report(hostagent.Task{Error: "discarded " + e.Name() + ": " + err.Error(), At: time.Now().UTC()})
 			continue
+		}
+		if cutByK3s[req.Type] != "" && noK3sUpgrade() != nil {
+			continue // left in the inbox until the upgrade of k3s is over
 		}
 		rr.mu.Lock()
 		busy := rr.running[req.Type]
@@ -174,7 +190,10 @@ func runHostRequest(req hostagent.Request) hostagent.Task {
 	if err != nil {
 		status.State, status.Error = hostagent.RequestFailed, clipLine(err.Error())
 	}
-	_ = writeHostJSON(statusPath, status)
+	// An upgrade of k3s this started may have been refused already, and said why.
+	if said, _ := hostagent.ReadRequestStatus(hostagent.Local(hostDir), req.ID); said == nil || said.State != hostagent.RequestFailed {
+		_ = writeHostJSON(statusPath, status)
+	}
 	return hostagent.Task{OK: err == nil, Error: status.Error, At: finished}
 }
 
@@ -218,6 +237,11 @@ func takeMigrationCredential() ([]byte, error) {
 // routes, all inert, so it can be run, interrupted and run again while Dokploy
 // keeps serving.
 func runMigratePrepare() ([]byte, error) {
+	releaseK3s, err := keepK3sOut()
+	if err != nil {
+		return nil, err
+	}
+	defer releaseK3s()
 	plan, choices, err := setup.ReadConfirmedPlan()
 	if err != nil {
 		return nil, err

@@ -31,10 +31,25 @@ type migrationRuntime struct {
 	api     dokploy.ClientAPI
 	journal *journal.Journal
 	// caddyData is where Meshploy's Caddy keeps its storage on the host.
-	caddyData string
+	caddyData  string
+	releaseK3s func()
 }
 
-func openMigration() (*migrationRuntime, error) {
+func (rt *migrationRuntime) close() {
+	rt.journal.Close()
+	rt.releaseK3s()
+}
+
+func openMigration() (rt *migrationRuntime, err error) {
+	releaseK3s, err := keepK3sOut()
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			releaseK3s()
+		}
+	}()
 	plan, _, err := setup.ReadConfirmedPlan()
 	if err != nil {
 		return nil, err
@@ -51,10 +66,11 @@ func openMigration() (*migrationRuntime, error) {
 		return nil, err
 	}
 	return &migrationRuntime{
-		plan:      plan,
-		api:       dokploy.ClientAPI{C: client.New(cred.BaseURL, cred.Token), OrgID: cred.OrgID},
-		journal:   j,
-		caddyData: caddyDataDir(),
+		plan:       plan,
+		api:        dokploy.ClientAPI{C: client.New(cred.BaseURL, cred.Token), OrgID: cred.OrgID},
+		journal:    j,
+		caddyData:  caddyDataDir(),
+		releaseK3s: releaseK3s,
 	}, nil
 }
 
@@ -82,7 +98,7 @@ func runMigrateMove(groupID string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rt.journal.Close()
+	defer rt.close()
 
 	var group dokploy.Group
 	for _, g := range rt.plan.Groups {
@@ -164,7 +180,7 @@ func unservedAtCutover() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rt.journal.Close()
+	defer rt.close()
 	return dokploy.PendingAtCutover(*rt.plan, rt.journal).StuckDomains, nil
 }
 
@@ -174,7 +190,7 @@ func runMigrateCutover(edgeFirst bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rt.journal.Close()
+	defer rt.close()
 
 	// What has not moved is Cutover's own rule now: it refuses while anything
 	// can still move, and names what cannot.
@@ -246,7 +262,7 @@ func runMigrateFinish(removeVolumes, planOnly bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rt.journal.Close()
+	defer rt.close()
 
 	src, err := dokploy.Collect(migrate.ExecRunner{})
 	if err != nil {
@@ -281,7 +297,7 @@ func runMigrateRollback(groupID string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rt.journal.Close()
+	defer rt.close()
 
 	// Rollback is available until finish, and not after: what it would put
 	// back has been removed.

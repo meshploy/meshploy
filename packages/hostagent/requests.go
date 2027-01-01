@@ -61,6 +61,12 @@ const (
 	// cluster agent upgrades the edge, which runs on another machine. The
 	// upgrade itself reports in UpgradeFile.
 	RequestServerUpgrade = "server.upgrade"
+	// RequestClusterUpgrade moves the cluster to the next k3s release Meshploy
+	// has validated. Args["release"] is the one it was asked for: the host reads
+	// the list itself, and refuses when it would move to another.
+	RequestClusterUpgrade = "cluster.upgrade"
+	// RequestClusterSettings sets K3sSettings.
+	RequestClusterSettings = "cluster.settings"
 )
 
 // ServerUpgradeFile is a server.upgrade request's result, under
@@ -96,6 +102,7 @@ var RequestTypes = []string{
 	RequestMigrateDetect, RequestMigratePlan, RequestMigrateCredential,
 	RequestMigratePrepare, RequestMigrateMove, RequestMigrateCutover, RequestMigrateRollback,
 	RequestMigrateFinish, RequestDomainApply, RequestRegistryGC, RequestServerUpgrade,
+	RequestClusterUpgrade, RequestClusterSettings,
 }
 
 const (
