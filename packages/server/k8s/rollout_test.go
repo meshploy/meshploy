@@ -210,6 +210,36 @@ func TestARolloutSucceedsOnceItsPodsStayUp(t *testing.T) {
 // The procureflow API of 2026-09-29: with no readiness check, its container
 // was available the moment it started and exited a second later on missing
 // variables, and the deploy was recorded as a success. Available is not up.
+// A rolling update keeps the old pods up until the new ones are ready, and the
+// deployment counts both: an old pod must not stand for a new one that never
+// becomes ready.
+func TestAnOldPodDoesNotStandForANewOneThatIsNotReady(t *testing.T) {
+	dep := deployment("2")
+	dep.Status.Replicas, dep.Status.UpdatedReplicas, dep.Status.AvailableReplicas = 2, 1, 1
+	client := fake.NewSimpleClientset(dep, replicaSet("api-new", "2", "bbb222", depUID))
+	defer func(d time.Duration) { RolloutSettle = d }(RolloutSettle)
+	RolloutSettle = 0
+
+	got := WatchRollout(context.Background(), client, "api", "proj", time.Second, func(string) {})
+	if got.Succeeded {
+		t.Fatal("the rollout succeeded while only the old pod was available")
+	}
+}
+
+// Right after an apply, the status is still the one of the version before.
+func TestAStatusFromBeforeTheApplyIsNotTheRollouts(t *testing.T) {
+	dep := deployment("1")
+	dep.Generation, dep.Status.ObservedGeneration = 2, 1
+	dep.Status.Replicas, dep.Status.UpdatedReplicas, dep.Status.AvailableReplicas = 1, 1, 1
+	client := fake.NewSimpleClientset(dep, replicaSet("api-old", "1", "aaa111", depUID))
+	defer func(d time.Duration) { RolloutSettle = d }(RolloutSettle)
+	RolloutSettle = 0
+
+	if got := WatchRollout(context.Background(), client, "api", "proj", time.Second, func(string) {}); got.Succeeded {
+		t.Fatal("the rollout succeeded on the status of the version before it")
+	}
+}
+
 func TestAnAvailablePodThatCrashesFailsTheRollout(t *testing.T) {
 	defer func(d time.Duration) { RolloutSettle = d }(RolloutSettle)
 	RolloutSettle = time.Second

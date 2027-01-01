@@ -92,7 +92,11 @@ func WatchRollout(
 			if dep.Spec.Replicas != nil {
 				desired = *dep.Spec.Replicas
 			}
-			if dep.Status.UpdatedReplicas >= desired && dep.Status.AvailableReplicas >= desired {
+			// The status counts the old pods too, which a rolling update keeps
+			// up until the new ones are ready: it is over once none is left.
+			st := dep.Status
+			current := st.ObservedGeneration >= dep.Generation
+			if current && st.UpdatedReplicas >= desired && st.Replicas <= st.UpdatedReplicas && st.AvailableReplicas >= desired {
 				// Available is not the same as up. A container with no
 				// readiness check is available the moment it starts, and an app
 				// that exits a second later on a missing variable was recorded
