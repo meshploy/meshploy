@@ -183,6 +183,10 @@ func (s *BackupService) restoreCheck(ctx context.Context, check *db.RestoreCheck
 	check.Key, check.BackupAt, check.Bytes = newest.Key, newest.LastModified, newest.Size
 	s.db.Model(check).Updates(map[string]any{"key": check.Key, "backup_at": check.BackupAt, "bytes": check.Bytes})
 
+	// The copy runs outside its project, which is where its image is checked.
+	if err := appk8s.CheckImage(ctx, s.k8s, cfg.Service.Project.Slug, cfg.Service.Image); err != nil {
+		return err
+	}
 	// The copy has its own password, so nothing that knows the database's
 	// can reach it.
 	pass, err := randomHex(16)

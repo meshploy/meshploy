@@ -69,6 +69,9 @@ type DeploymentService struct {
 	// tcpRoutes follows a deploy with the TCP routes a service's ports ask
 	// for by being published on one address. Assigned in service.New.
 	tcpRoutes *TCPRouteService
+	// registry is the built-in registry as a pool's projects may use it; nil
+	// outside a pool.
+	registry *poolRegistry
 	// sandbox picks the runtime a service's pods take.
 	sandbox *SandboxService
 	// nodes reads a node's metrics, for a build's image download. Assigned
@@ -513,7 +516,7 @@ func (s *DeploymentService) runPipeline(ctx context.Context, a runPipelineArgs) 
 	}
 
 	// Create the build Job.
-	err := s.cluster.StartBuild(ctx, appk8s.BuildJobParams{
+	params := appk8s.BuildJobParams{
 		JobName:        a.jobName,
 		Namespace:      a.namespace,
 		Image:          builderImage,
@@ -541,7 +544,9 @@ func (s *DeploymentService) runPipeline(ctx context.Context, a runPipelineArgs) 
 		CPULimit:       a.bc.BuilderCPULimit,
 		MemoryLimit:    a.bc.BuilderMemoryLimit,
 		Source:         a.uploadedSource(),
-	})
+	}
+	s.registry.forBuild(&params, a.bc.UploadRepo)
+	err := s.cluster.StartBuild(ctx, params)
 	if err != nil {
 		s.failDeployment(a.deployment.ID, "failed to create build job: "+err.Error())
 		return

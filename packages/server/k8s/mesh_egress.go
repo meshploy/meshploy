@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/equality"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes"
 )
 
@@ -22,8 +23,11 @@ import (
 //
 // So each Meshploy namespace in a pool keeps a second policy, apart from its
 // isolation (which holds only what comes in and which an organization may
-// turn off): its pods reach anything but the mesh, and of the mesh only the
-// cluster's own nodes (the registry a build pushes to, a published port).
+// turn off): its pods reach each other and the internet, and nothing private,
+// neither the mesh nor the networks a node is on. Of the cluster's own nodes,
+// at their mesh and public addresses, they reach the ports meant for them: the
+// web, the API a build pushes through, a published port. What else a
+// node listens on, such as its metrics, is not for a tenant's code.
 // Only IPv4 is allowed out, as the clusters Meshploy makes are IPv4 only.
 
 // MeshEgressPolicyName names the policy that keeps a pool's pods off the mesh.
@@ -32,21 +36,65 @@ const MeshEgressPolicyName = "meshploy-mesh-egress"
 // MeshPrefix is the mesh's IPv4 range, Headscale's default.
 const MeshPrefix = "100.64.0.0/10"
 
+// notTheInternet are the ranges a pool's pods have no business in: the mesh,
+// private networks (the pods' own gateway and the nodes' container networks
+// among them) and the address cloud providers answer a machine's settings on.
+var notTheInternet = []string{MeshPrefix, "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"}
+
+// apiPort is the API's on the gateway, where a pool's builds push their images
+// (package registryguard). The registry's own port is not open to pods.
+const apiPort = 4000
+
+// nodePorts are what a pool's pods reach on the cluster's nodes.
+func nodePorts() []networkingv1.NetworkPolicyPort {
+	tcp, udp := corev1.ProtocolTCP, corev1.ProtocolUDP
+	port := func(proto *corev1.Protocol, first, last int32) networkingv1.NetworkPolicyPort {
+		p := intstr.FromInt32(first)
+		out := networkingv1.NetworkPolicyPort{Protocol: proto, Port: &p}
+		if last > first {
+			out.EndPort = &last
+		}
+		return out
+	}
+	return []networkingv1.NetworkPolicyPort{
+		port(&tcp, 80, 0), port(&tcp, 443, 0), port(&udp, 443, 0),
+		port(&tcp, apiPort, 0),
+		port(&tcp, 30000, 32767), port(&udp, 30000, 32767), // published ports
+	}
+}
+
 // MeshEgressPolicy is the policy for one namespace. nodes are the cluster
-// nodes' mesh addresses, one IP each.
-func MeshEgressPolicy(namespace string, nodes []string) *networkingv1.NetworkPolicy {
+// nodes' addresses, on the mesh and public, one IPv4 each. api are the API
+// container's own: its port is published by the container engine, so on the
+// gateway a packet to it is on its way there by the time a policy reads it.
+func MeshEgressPolicy(namespace string, nodes, api []string) *networkingv1.NetworkPolicy {
+	nodes = slices.Compact(slices.Sorted(slices.Values(nodes)))
+	outside := slices.Clone(notTheInternet)
+	_, mesh, _ := net.ParseCIDR(MeshPrefix)
+	for _, ip := range nodes {
+		if !mesh.Contains(net.ParseIP(ip)) {
+			outside = append(outside, ip+"/32")
+		}
+	}
+	each := func(ips []string) []networkingv1.NetworkPolicyPeer {
+		var to []networkingv1.NetworkPolicyPeer
+		for _, ip := range ips {
+			to = append(to, networkingv1.NetworkPolicyPeer{IPBlock: &networkingv1.IPBlock{CIDR: ip + "/32"}})
+		}
+		return to
+	}
 	rules := []networkingv1.NetworkPolicyEgressRule{
 		// Every pod in the cluster: what Services and DNS lead to.
 		{To: []networkingv1.NetworkPolicyPeer{{NamespaceSelector: &metav1.LabelSelector{}}}},
-		{To: []networkingv1.NetworkPolicyPeer{{IPBlock: &networkingv1.IPBlock{CIDR: "0.0.0.0/0", Except: []string{MeshPrefix}}}}},
+		{To: []networkingv1.NetworkPolicyPeer{{IPBlock: &networkingv1.IPBlock{CIDR: "0.0.0.0/0", Except: outside}}}},
 	}
-	nodes = slices.Compact(slices.Sorted(slices.Values(nodes)))
 	if len(nodes) > 0 {
-		var to []networkingv1.NetworkPolicyPeer
-		for _, ip := range nodes {
-			to = append(to, networkingv1.NetworkPolicyPeer{IPBlock: &networkingv1.IPBlock{CIDR: ip + "/32"}})
-		}
-		rules = append(rules, networkingv1.NetworkPolicyEgressRule{To: to})
+		rules = append(rules, networkingv1.NetworkPolicyEgressRule{To: each(nodes), Ports: nodePorts()})
+	}
+	if len(api) > 0 {
+		tcp, port := corev1.ProtocolTCP, intstr.FromInt32(apiPort)
+		rules = append(rules, networkingv1.NetworkPolicyEgressRule{To: each(api),
+			Ports: []networkingv1.NetworkPolicyPort{{Protocol: &tcp, Port: &port}}})
 	}
 	return &networkingv1.NetworkPolicy{
 		ObjectMeta: metav1.ObjectMeta{
@@ -63,8 +111,8 @@ func MeshEgressPolicy(namespace string, nodes []string) *networkingv1.NetworkPol
 
 // ApplyMeshEgress puts a namespace's mesh egress policy in place, or brings
 // it up to date.
-func ApplyMeshEgress(ctx context.Context, client kubernetes.Interface, namespace string, nodes []string) error {
-	return applyPolicy(ctx, client, MeshEgressPolicy(namespace, nodes))
+func ApplyMeshEgress(ctx context.Context, client kubernetes.Interface, namespace string, nodes, api []string) error {
+	return applyPolicy(ctx, client, MeshEgressPolicy(namespace, nodes, api))
 }
 
 // RemoveMeshEgress takes a namespace's mesh egress policy away.

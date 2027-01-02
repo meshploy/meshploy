@@ -11,6 +11,7 @@ import (
 	meshdb "github.com/meshploy/packages/db"
 	"github.com/meshploy/packages/server/config"
 	appk8s "github.com/meshploy/packages/server/k8s"
+	"github.com/meshploy/packages/server/registryguard"
 	"github.com/meshploy/packages/server/templates"
 	"gorm.io/gorm"
 	"k8s.io/client-go/kubernetes"
@@ -55,11 +56,14 @@ type Services struct {
 	MetricsHistory  *MetricsHistoryService
 	GitIntegrations *GitIntegrationService
 	Registries      *RegistryService
-	Storage         *StorageService
-	DNSProviders    *DNSProviderService
-	Backups         *BackupService
-	System          *SystemService
-	K3s             *K3sHold
+	// RegistryGuard is where a pool's builds push their images; nil outside a
+	// pool.
+	RegistryGuard *registryguard.Guard
+	Storage       *StorageService
+	DNSProviders  *DNSProviderService
+	Backups       *BackupService
+	System        *SystemService
+	K3s           *K3sHold
 	// Fleet is the link to an account plane (Meshploy Cloud); idle until enrolled.
 	Fleet          *FleetService
 	Notifications  *NotificationService
@@ -448,6 +452,18 @@ func New(db *gorm.DB, cfg ...*config.Config) *Services {
 	// Before Follow's first sync, so a pool never gets the policy without it.
 	svc.MeshAccess.SetPool(c != nil && c.MeshPool)
 	svc.Isolation.SetPool(c != nil && c.MeshPool)
+	if c != nil && c.MeshPool {
+		appk8s.RegisterJobMutator(appk8s.RootlessBuilds{})
+		if c.BuiltinRegistryEndpoint != "" && k8sClient != nil {
+			registry, err := newPoolRegistry(db, c.BuiltinRegistryEndpoint, c.APIPort, c.EncryptionKey)
+			if err != nil {
+				log.Fatalf("pool: %v", err)
+			}
+			deployments.registry = registry
+			svc.RegistryGuard = registry.guard
+			appk8s.CheckImagesIn(k8sClient, registry.checkImage)
+		}
+	}
 	go svc.MeshAccess.Follow(context.Background())
 	go svc.Isolation.Start(context.Background())
 	svc.Runners = newRunnerService(db, k8sClient)

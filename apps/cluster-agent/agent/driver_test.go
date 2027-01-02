@@ -56,7 +56,7 @@ func agentDriver(t *testing.T, addr string, id Identity) *appk8s.AgentDriver {
 func TestAgentDriverThroughTheAgent(t *testing.T) {
 	api := newAPIServer(t)
 	a, cs, facts := testAgent(t, api)
-	appk8s.RegisterJobMutator(RootlessBuilds{})
+	appk8s.RegisterJobMutator(appk8s.RootlessBuilds{})
 	addr, id := servedAgent(t, a)
 	d := agentDriver(t, addr, id)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)

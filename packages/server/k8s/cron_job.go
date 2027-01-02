@@ -36,6 +36,9 @@ type CronJobParams struct {
 // update carries the CronJob's version, which its controller moves each time
 // it fires, so one that loses that race reads it again.
 func ApplyCronJob(ctx context.Context, client kubernetes.Interface, p CronJobParams) error {
+	if err := CheckImage(ctx, client, p.Namespace, p.Image); err != nil {
+		return err
+	}
 	spec := buildCronJobSpec(p)
 	cronJobs := client.BatchV1().CronJobs(p.Namespace)
 	return retry.RetryOnConflict(retry.DefaultRetry, func() error {

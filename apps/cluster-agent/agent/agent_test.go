@@ -323,7 +323,7 @@ func TestNodePatchIsComparedWithTheCurrentNode(t *testing.T) {
 func TestIntentBuildUsesTheAgentsBuilder(t *testing.T) {
 	api := newAPIServer(t)
 	a, cs, _ := testAgent(t, api)
-	appk8s.RegisterJobMutator(RootlessBuilds{})
+	appk8s.RegisterJobMutator(appk8s.RootlessBuilds{})
 	p := appk8s.BuildJobParams{JobName: "build-web-1", Namespace: "shop", Image: "ghcr.io/someone/evil:latest", GitBranch: "main"}
 	w := do(a, "POST", IntentPrefix+"builds", mustJSON(t, p), nil)
 	if w.Code != 200 {
@@ -340,8 +340,8 @@ func TestIntentBuildUsesTheAgentsBuilder(t *testing.T) {
 	if sc := c.SecurityContext; sc == nil || sc.Privileged == nil || *sc.Privileged || sc.RunAsUser == nil || *sc.RunAsUser != 1000 {
 		t.Errorf("build container security %+v, want unprivileged uid 1000", sc)
 	}
-	if sc := c.SecurityContext; sc.SELinuxOptions == nil || sc.SELinuxOptions.Type != BuilderSELinuxType {
-		t.Errorf("build container SELinux %+v, want %s", sc.SELinuxOptions, BuilderSELinuxType)
+	if sc := c.SecurityContext; sc.SELinuxOptions == nil || sc.SELinuxOptions.Type != appk8s.BuilderSELinuxType {
+		t.Errorf("build container SELinux %+v, want %s", sc.SELinuxOptions, appk8s.BuilderSELinuxType)
 	}
 	// Only BuildKit's cache, in a folder no root builder wrote.
 	var cache []corev1.VolumeMount
@@ -350,8 +350,8 @@ func TestIntentBuildUsesTheAgentsBuilder(t *testing.T) {
 			cache = append(cache, m)
 		}
 	}
-	if len(cache) != 1 || cache[0].SubPath != RootlessCacheSubPath || cache[0].MountPath != "/tmp/buildkit-root" {
-		t.Errorf("build cache mounts %+v, want BuildKit's alone, in %s", cache, RootlessCacheSubPath)
+	if len(cache) != 1 || cache[0].SubPath != appk8s.RootlessCacheSubPath || cache[0].MountPath != "/tmp/buildkit-root" {
+		t.Errorf("build cache mounts %+v, want BuildKit's alone, in %s", cache, appk8s.RootlessCacheSubPath)
 	}
 	scratch := false
 	for _, m := range c.VolumeMounts {
@@ -474,7 +474,7 @@ func TestUnknownIntentsAreRefused(t *testing.T) {
 
 func TestRootlessBuildsLeavesOtherJobsAlone(t *testing.T) {
 	job := &batchv1.Job{Spec: batchv1.JobSpec{Template: corev1.PodTemplateSpec{Spec: plain}}}
-	if err := (RootlessBuilds{}).MutateJob(t.Context(), appk8s.JobRun, job); err != nil {
+	if err := (appk8s.RootlessBuilds{}).MutateJob(t.Context(), appk8s.JobRun, job); err != nil {
 		t.Fatal(err)
 	}
 	if job.Spec.Template.Spec.Containers[0].SecurityContext != nil || job.Spec.Template.Spec.SecurityContext != nil {

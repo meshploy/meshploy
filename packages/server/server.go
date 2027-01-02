@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -102,9 +103,21 @@ func New(cfg *config.Config, db *gorm.DB) *http.Server {
 
 	stopBackground = func(wait time.Duration) { svc.Runners.Stop(wait) }
 
+	var root http.Handler = r
+	if svc.RegistryGuard != nil {
+		// A registry's clients ask at /v2/ of whatever host they are given, so
+		// it is served ahead of the API's own routes, sign-in and logs.
+		root = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if strings.HasPrefix(req.URL.Path, "/v2/") {
+				svc.RegistryGuard.ServeHTTP(w, req)
+				return
+			}
+			r.ServeHTTP(w, req)
+		})
+	}
 	return &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.APIPort),
-		Handler: r,
+		Handler: root,
 	}
 }
 

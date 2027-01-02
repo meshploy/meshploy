@@ -108,6 +108,7 @@ func TestAPoolKeepsEveryNamespaceOffTheMesh(t *testing.T) {
 	acme := db.Organization{Name: "acme", Slug: "acme-" + uuid.NewString()[:8]}
 	require.NoError(t, gdb.Create(&acme).Error)
 	require.NoError(t, gdb.Create(&db.Project{OrganizationID: acme.ID, Name: "Shop", Slug: "shop"}).Error)
+	require.NoError(t, gdb.Create(&db.Node{OrganizationID: acme.ID, Name: "gw", PublicIP: "203.0.113.7"}).Error)
 	meshploy := map[string]string{"managed-by": "meshploy"}
 	client := fake.NewSimpleClientset(
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "shop", Labels: meshploy}},
@@ -124,7 +125,8 @@ func TestAPoolKeepsEveryNamespaceOffTheMesh(t *testing.T) {
 	for _, ns := range []string{"shop", "blog"} {
 		p, err := policies(ns).Get(ctx, appk8s.MeshEgressPolicyName, metav1.GetOptions{})
 		require.NoError(t, err, ns)
-		assert.Equal(t, "100.64.0.1/32", p.Spec.Egress[len(p.Spec.Egress)-1].To[0].IPBlock.CIDR, "the node stays reachable")
+		assert.Equal(t, "100.64.0.1/32", p.Spec.Egress[2].To[0].IPBlock.CIDR, "the node stays reachable")
+		assert.Contains(t, p.Spec.Egress[1].To[0].IPBlock.Except, "203.0.113.7/32", "at its public address too, on the same ports only")
 	}
 	_, err := policies("kube-system").Get(ctx, appk8s.MeshEgressPolicyName, metav1.GetOptions{})
 	assert.Error(t, err, "namespaces Meshploy did not make are left alone")

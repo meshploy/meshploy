@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"log"
+	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -165,12 +167,23 @@ func (s *IsolationService) sweepMeshEgress(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// The cluster knows its nodes by their mesh addresses alone.
+	var public []string
+	if err := s.db.WithContext(ctx).Model(&db.Node{}).Where("public_ip <> ''").Pluck("public_ip", &public).Error; err != nil {
+		return err
+	}
+	for _, addr := range public {
+		if ip := net.ParseIP(addr); ip != nil && ip.To4() != nil {
+			nodes = append(nodes, ip.To4().String())
+		}
+	}
+	api := containerAddresses()
 	existing, err := appk8s.MeshployNamespaces(ctx, s.k8s)
 	if err != nil {
 		return err
 	}
 	for ns := range existing {
-		if err := appk8s.ApplyMeshEgress(ctx, s.k8s, ns, nodes); err != nil {
+		if err := appk8s.ApplyMeshEgress(ctx, s.k8s, ns, nodes, api); err != nil {
 			return err
 		}
 	}
@@ -245,4 +258,21 @@ func (s *IsolationService) Neighbours(ctx context.Context) (map[string][]string,
 		}
 	}
 	return out, nil
+}
+
+// containerAddresses are this process's own on private networks: the container
+// engine's, where the API runs on a gateway.
+func containerAddresses() []string {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsPrivate() {
+			out = append(out, n.IP.String())
+		}
+	}
+	slices.Sort(out)
+	return out
 }

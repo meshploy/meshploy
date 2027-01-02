@@ -355,7 +355,7 @@ func (s *JobService) applyCronJob(ctx context.Context, job *db.Job) {
 		return
 	}
 	_ = appk8s.EnsureNamespace(ctx, s.k8s, project.Slug)
-	_ = appk8s.ApplyCronJob(ctx, s.k8s, appk8s.CronJobParams{
+	err = appk8s.ApplyCronJob(ctx, s.k8s, appk8s.CronJobParams{
 		RuntimeClass:      runtime,
 		Name:              job.K8sName,
 		Namespace:         project.Slug,
@@ -375,6 +375,10 @@ func (s *JobService) applyCronJob(ctx context.Context, job *db.Job) {
 		// project's is paused there.
 		Suspend: checkProjectHold(ctx, s.db, job.ProjectID) != nil,
 	})
+	if err != nil {
+		log.Printf("job %s: schedule not updated: %v", job.Name, err)
+		s.db.WithContext(ctx).Model(job).Update("status", db.JobStatusFailed)
+	}
 }
 
 func dbConcurrencyToK8s(p db.ConcurrencyPolicy) batchv1.ConcurrencyPolicy {

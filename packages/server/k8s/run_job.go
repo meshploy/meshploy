@@ -32,6 +32,9 @@ type RunJobParams struct {
 
 // CreateRunJob submits a K8s Job that runs the user's image and command.
 func CreateRunJob(ctx context.Context, client kubernetes.Interface, p RunJobParams) error {
+	if err := CheckImage(ctx, client, p.Namespace, p.Image); err != nil {
+		return err
+	}
 	ttl := int32(3600)
 	backoff := int32(0) // no retries — let the user re-trigger
 

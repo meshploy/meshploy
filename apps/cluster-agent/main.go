@@ -105,7 +105,7 @@ func cmdServe(args []string) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	appk8s.RegisterJobMutator(agent.RootlessBuilds{})
+	appk8s.RegisterJobMutator(appk8s.RootlessBuilds{})
 	a, err := agent.New(cfg, agent.NewClusterFacts(cs, *approval), agent.BuildOptions{Image: *builder})
 	if err != nil {
 		log.Fatal(err)

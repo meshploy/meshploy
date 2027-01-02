@@ -115,6 +115,9 @@ type VolumeAttachment struct {
 
 // ApplyDeployment creates or updates a K8s Deployment.
 func ApplyDeployment(ctx context.Context, client kubernetes.Interface, p WorkloadParams) error {
+	if err := CheckImage(ctx, client, p.Namespace, p.Image); err != nil {
+		return err
+	}
 	// Applied here rather than at each call site: a service created by hand used
 	// to reach the cluster with no resources block at all, so a stack service was
 	// capped while an identical hand-made one was unbounded.
@@ -585,6 +588,9 @@ type DatabaseWorkloadParams struct {
 
 // ApplyDatabaseDeployment creates-or-updates a PVC and Deployment for a managed database.
 func ApplyDatabaseDeployment(ctx context.Context, client kubernetes.Interface, p DatabaseWorkloadParams) error {
+	if err := CheckImage(ctx, client, p.Namespace, p.Image); err != nil {
+		return err
+	}
 	pvcName := p.Name + "-data"
 	storageGB := p.StorageGB
 	if storageGB == 0 {
@@ -1064,6 +1070,9 @@ func DeleteWorkload(ctx context.Context, client kubernetes.Interface, name, name
 // for good to running once. retries is how many times a failed run is tried
 // again; 0 runs it exactly once.
 func RunOnce(ctx context.Context, client kubernetes.Interface, p WorkloadParams, retries int32) error {
+	if err := CheckImage(ctx, client, p.Namespace, p.Image); err != nil {
+		return err
+	}
 	withResourceDefaults(&p)
 	labels, podSpec := workloadPod(p)
 	podSpec.RestartPolicy = corev1.RestartPolicyNever

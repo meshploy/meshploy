@@ -400,3 +400,15 @@ func BackupBeatForTest(t *testing.T, every time.Duration) {
 	t.Cleanup(func() { k3sBackupBeat = orig })
 	k3sBackupBeat = every
 }
+
+// UsePoolRegistryForTest makes svcs a pool's, with its built-in registry at
+// endpoint.
+func UsePoolRegistryForTest(svcs *Services, client kubernetes.Interface, endpoint string) {
+	r, err := newPoolRegistry(svcs.Deployments.db, endpoint, 4000, "a secret")
+	if err != nil {
+		panic(err)
+	}
+	svcs.Deployments.registry = r
+	svcs.RegistryGuard = r.guard
+	appk8s.CheckImagesIn(client, r.checkImage)
+}
