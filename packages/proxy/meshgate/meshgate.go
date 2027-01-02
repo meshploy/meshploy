@@ -7,9 +7,11 @@
 // answers them only when they may see what it leads to. Owners and admins of
 // the route's organisation, and the cluster's own machines, always pass.
 //
-// It applies only while the mesh policy is enforced: until then every machine
-// reaches every other anyway, and an install moving to the policy sees what it
-// would block on the Access page before anything is closed.
+// A caller from outside the mesh is refused whatever the policy: a request
+// that came in on a public address may name any host. Which machine of the
+// mesh may open what is decided only while the policy is enforced: until then
+// every machine reaches every other anyway, and an install moving to the
+// policy sees what it would block on the Access page before anything is closed.
 package meshgate
 
 import (
@@ -168,21 +170,23 @@ func (g *Gate) Check(addr string, t Target) Verdict {
 
 // Decide is the verdict for a caller's address on an internal route.
 func (s *Snapshot) Decide(addr string, t Target) Verdict {
-	if !s.Enforced {
-		return Verdict{Allowed: true, Reason: "the mesh policy is not enforced"}
-	}
 	ip := net.ParseIP(addr)
 	if ip == nil {
 		return Verdict{Reason: "the caller's address is unreadable"}
 	}
-	m, known := s.machines[ip.String()]
-	if !known {
-		// Caddy listens for internal names on the gateway's mesh address
-		// alone, so a caller from outside the mesh is on the gateway itself:
-		// a process or a container there.
-		if !onMesh(ip) && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
+	if !onMesh(ip) {
+		// A process or a container on the gateway has an address of its own
+		// there. Anyone else came in from outside.
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
 			return Verdict{Allowed: true, Reason: "the gateway itself"}
 		}
+		return Verdict{Reason: "not on the mesh"}
+	}
+	if !s.Enforced {
+		return Verdict{Allowed: true, Reason: "the mesh policy is not enforced"}
+	}
+	m, known := s.machines[ip.String()]
+	if !known {
 		return Verdict{Reason: "a machine Meshploy does not know"}
 	}
 	v := Verdict{Machine: m.name}

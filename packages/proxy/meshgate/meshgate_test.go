@@ -195,11 +195,29 @@ func TestANetworkRuleToTheGatewaysWebPortOpensEveryInternalRoute(t *testing.T) {
 	}
 }
 
-func TestNothingIsCheckedUntilThePolicyIsEnforced(t *testing.T) {
+// Until the policy is enforced every machine of the mesh passes, and still
+// nobody from outside it.
+func TestOnlyTheMeshPassesWhileThePolicyIsOff(t *testing.T) {
 	w := newWorld()
 	w.s.Enforced = false
-	if got := w.s.Decide("203.0.113.9", w.to(w.app)); !got.Allowed {
-		t.Errorf("refused while not enforced: %s", got.Reason)
+	for addr, want := range map[string]bool{
+		"100.64.0.5":         true, // a member's laptop, whatever it is granted
+		"100.64.0.99":        true, // a machine Meshploy does not know
+		"fd7a:115c:a1e0::9":  true,
+		"127.0.0.1":          true, // the gateway itself
+		"::1":                true,
+		"172.18.0.4":         true, // a container on it
+		"10.42.0.7":          true,
+		"203.0.113.9":        false,
+		"::ffff:203.0.113.9": false,
+		"2001:db8::9":        false,
+		"100.128.0.1":        false, // just past the mesh's range
+		"":                   false,
+		"not an address":     false,
+	} {
+		if got := w.s.Decide(addr, w.to(w.app)); got.Allowed != want {
+			t.Errorf("%q: allowed %v, want %v (%s)", addr, got.Allowed, want, got.Reason)
+		}
 	}
 }
 

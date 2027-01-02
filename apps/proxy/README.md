@@ -112,7 +112,7 @@ An internal route is reached over the mesh, and every internal route shares the 
 - a member's machine when the member is granted what the route leads to (the route, its service, the service's stack, or its project or the project above its level) and has not switched off reaching it from their machines; a database is off until switched on;
 - a machine a network rule opens the gateway's port 443 to.
 
-Anyone else gets a 403 "Not shared with you". It follows the `mesh` count, so a grant or a new owner takes effect within a second. Until the policy is enforced, every caller passes.
+Anyone else gets a 403 "Not shared with you". It follows the `mesh` count, so a grant or a new owner takes effect within a second. Until the policy is enforced, every machine on the mesh passes. A caller from outside the mesh is refused either way.
 
 ---
 

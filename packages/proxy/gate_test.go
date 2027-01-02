@@ -145,3 +145,40 @@ func TestInternalRoutesAskTheMeshGate(t *testing.T) {
 		})
 	}
 }
+
+// A request through Caddy is judged by the visitor Caddy names. One from
+// outside the mesh never opens an internal route, the policy on or off; a
+// public route answers it.
+func TestInternalRoutesRefuseVisitorsFromOutsideTheMesh(t *testing.T) {
+	withGates(t)
+	for _, c := range []struct {
+		name     string
+		internal bool
+		enforced bool
+		visitor  string
+		want     int
+	}{
+		{"internal, policy off, from the internet", true, false, "203.0.113.7", http.StatusForbidden},
+		{"internal, policy on, from the internet", true, true, "203.0.113.7", http.StatusForbidden},
+		{"internal, policy off, over the mesh", true, false, "100.64.0.9", http.StatusOK},
+		{"public, policy off, from the internet", false, false, "203.0.113.7", http.StatusOK},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h, hits := routedHandler(t, cache.TargetEntry{Internal: c.internal, RouteID: uuid.New(), OrgID: uuid.New()})
+			g := meshgate.New(nil)
+			g.Set(&meshgate.Snapshot{Enforced: c.enforced})
+			h.CheckInternal(g)
+			req := httptest.NewRequest(http.MethodGet, "http://app.example.com/", nil)
+			req.RemoteAddr = "127.0.0.1:50000" // Caddy
+			req.Header.Set("X-Forwarded-For", c.visitor)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Fatalf("status %d, want %d", rec.Code, c.want)
+			}
+			if (c.want == http.StatusOK) != (*hits == 1) {
+				t.Errorf("app hits %d", *hits)
+			}
+		})
+	}
+}
