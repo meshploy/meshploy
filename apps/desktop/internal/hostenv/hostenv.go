@@ -59,8 +59,10 @@ func Command(name string, args ...string) *exec.Cmd {
 }
 
 // Prepare gives cmd the system's environment, and the home folder to start
-// in, when the app runs from an AppImage.
+// in, when the app runs from an AppImage. On Windows it keeps a console
+// program from opening a console window.
 func Prepare(cmd *exec.Cmd) {
+	hideConsole(cmd)
 	appdir := os.Getenv("APPDIR")
 	if appdir == "" || os.Getenv("APPIMAGE") == "" {
 		return

@@ -5,6 +5,7 @@ package discover
 
 import (
 	"context"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -65,20 +66,42 @@ func unescape(s string) string {
 // Browse listens for wait and returns every install heard, each once, by
 // name.
 func Browse(ctx context.Context, wait time.Duration) ([]Found, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	browse := listen
+	if runtime.GOOS == "windows" {
+		browse = ask
+	}
+	heard, err := browse(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]Found{}
+	for _, f := range heard {
+		seen[f.APIURL] = f
+	}
+	out := make([]Found, 0, len(seen))
+	for _, f := range seen {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// listen hears announcements on mDNS's own port, until ctx ends.
+func listen(ctx context.Context) ([]Found, error) {
 	resolver, err := zeroconf.NewResolver(nil)
 	if err != nil {
 		return nil, err
 	}
 	entries := make(chan *zeroconf.ServiceEntry)
-	ctx, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
-	seen := map[string]Found{}
+	var out []Found
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for e := range entries {
 			if f, ok := FromTXT(e.Instance, e.HostName, e.Text); ok {
-				seen[f.APIURL] = f
+				out = append(out, f)
 			}
 		}
 	}()
@@ -87,10 +110,5 @@ func Browse(ctx context.Context, wait time.Duration) ([]Found, error) {
 	}
 	<-ctx.Done()
 	<-done
-	out := make([]Found, 0, len(seen))
-	for _, f := range seen {
-		out = append(out, f)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }

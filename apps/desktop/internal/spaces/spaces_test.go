@@ -131,3 +131,19 @@ func TestAdoptAccounts(t *testing.T) {
 		t.Fatalf("email %q", got.Email)
 	}
 }
+
+// A domain typed alone leads to its console; what is not a domain does not.
+func TestConsoleOf(t *testing.T) {
+	for base, want := range map[string]string{
+		"https://example.com":         "https://console.example.com",
+		"https://console.example.com": "",
+		"https://api.example.com":     "",
+		"https://192.168.1.5":         "",
+		"https://example.com:8443":    "",
+		"https://meshbox":             "",
+	} {
+		if got := ConsoleOf(base); got != want {
+			t.Errorf("ConsoleOf(%q) = %q, want %q", base, got, want)
+		}
+	}
+}

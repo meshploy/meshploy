@@ -54,9 +54,15 @@ function Warn($m)    { Write-Host "  !  $m" -ForegroundColor Yellow }
 function Fail($m)    { Write-Host "  X  $m" -ForegroundColor Red; throw "Meshploy join stopped." }
 function Header($m)  { Write-Host ""; Write-Host $m -ForegroundColor White }
 
-# The body of a refused request, which Invoke-RestMethod otherwise hides.
+# What a refused request said, which Invoke-RestMethod otherwise hides: the
+# API's own sentence, or the status when something else answered.
 function ErrorBody($err) {
-  if ($err.ErrorDetails -and $err.ErrorDetails.Message) { return $err.ErrorDetails.Message }
+  if ($err.ErrorDetails -and $err.ErrorDetails.Message) {
+    try {
+      $answer = $err.ErrorDetails.Message | ConvertFrom-Json -ErrorAction Stop
+      if ($answer.detail) { return $answer.detail }
+    } catch { }
+  }
   return $err.Exception.Message
 }
 

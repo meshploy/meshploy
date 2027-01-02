@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -126,11 +127,33 @@ export CURL_CA_BUNDLE="$bundle"
 			// Root: the authority goes there.
 			b.WriteString(`certutil -addstore -f Root (Join-Path $PSScriptRoot 'meshploy-ca.crt') | Out-Null` + "\n")
 		}
-		fmt.Fprintf(&b, "& ([scriptblock]::Create((Invoke-RestMethod %s/join/windows.ps1))) -Token %s\n", api, p.Token)
+		// It runs in a hidden window of its own, whose output the app cannot
+		// read: what it says is left in a file beside it. An uncaught error
+		// ends it with exit code 1.
+		fmt.Fprintf(&b, "& ([scriptblock]::Create((Invoke-RestMethod %s/join/windows.ps1))) -Token %s *>&1 |\n"+
+			"  ForEach-Object { \"$_\" } | Out-File -Encoding utf8 (Join-Path $PSScriptRoot '%s')\n", api, p.Token, windowsLog)
 		return b.String(), ".ps1", nil
 	}
 	return "", "", fmt.Errorf("joining from %s is not supported", p.OS)
 }
+
+// windowsLog is where the Windows script leaves its output.
+const windowsLog = "join.log"
+
+// windowsLaunch asks for administrator rights and runs the script named by
+// MESHPLOY_JOIN_SCRIPT, ending with its exit code, or with declinedCode when
+// the person says no. The path comes by the environment, so no character of a
+// person's folder name means anything here; the quotes keep its spaces.
+const windowsLaunch = `$ErrorActionPreference = 'Stop'
+try {
+  $p = Start-Process powershell -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $env:MESHPLOY_JOIN_SCRIPT + '"')
+} catch { exit 223 }
+exit $p.ExitCode`
+
+const declinedCode = 223
+
+// errDeclined is a join the person did not give administrator rights for.
+var errDeclined = errors.New("joining needs administrator rights, which were not given")
 
 // Run writes the plan's script to a private folder and runs it with
 // administrator rights, asking the person for them the system's own way.
@@ -165,10 +188,50 @@ func Run(ctx context.Context, p Plan) (string, error) {
 		cmd = exec.CommandContext(ctx, "osascript", "-e",
 			fmt.Sprintf(`do shell script "/bin/bash %s" with administrator privileges`, path))
 	case "windows":
-		cmd = exec.CommandContext(ctx, "powershell", "-NoProfile", "-Command",
-			fmt.Sprintf(`Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','%s'`, path))
+		cmd = exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", windowsLaunch)
+		cmd.Env = append(os.Environ(), "MESHPLOY_JOIN_SCRIPT="+path)
 	}
 	hostenv.Prepare(cmd)
-	out, err := cmd.CombinedOutput()
-	return string(out), err
+	b, err := cmd.CombinedOutput()
+	out := string(b)
+	if p.OS == "windows" {
+		if log, lerr := os.ReadFile(filepath.Join(dir, windowsLog)); lerr == nil {
+			out = strings.TrimPrefix(string(log), "\ufeff")
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == declinedCode {
+			return out, errDeclined
+		}
+	}
+	return out, explain(out, err)
+}
+
+var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// errorMarks are what the scripts put before an error.
+var errorMarks = []string{"X  ", "✘"}
+
+// explain puts what a failed join said went wrong in its error, which is what
+// the window shows: an exit code alone tells the person nothing. That is the
+// last line a script marked as an error, or the last line of all.
+func explain(out string, err error) error {
+	if err == nil {
+		return nil
+	}
+	why := ""
+	marked := false
+	for _, line := range strings.Split(ansi.ReplaceAllString(out, ""), "\n") {
+		line = strings.TrimSpace(line)
+		was := line
+		for _, mark := range errorMarks {
+			line = strings.TrimSpace(strings.TrimPrefix(line, mark))
+		}
+		if isMarked := line != was; line != "" && (isMarked || !marked) {
+			why, marked = line, isMarked
+		}
+	}
+	if why == "" {
+		return fmt.Errorf("the join did not finish: %w", err)
+	}
+	return fmt.Errorf("the join did not finish: %s", why)
 }

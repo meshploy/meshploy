@@ -1,6 +1,7 @@
 package join
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -79,5 +80,24 @@ func TestScriptRefusesWhatItCannotCarry(t *testing.T) {
 		if _, _, err := Script(p); err == nil {
 			t.Errorf("accepted %+v", p)
 		}
+	}
+}
+
+// A join that failed says why in the error, which is all the window shows.
+func TestAFailedJoinSaysWhy(t *testing.T) {
+	failed := errors.New("exit status 1")
+	for out, want := range map[string]string{
+		"  -> Downloading\n\x1b[0;31m  X  The gateway refused this token.\x1b[0m\n\n": "the join did not finish: The gateway refused this token.",
+		"  X  The gateway refused this token.\r\n<html>\r\n501\r\n":                   "the join did not finish: The gateway refused this token.",
+		"\x1b[0;31m  ✘\x1b[0m  No systemd here.\n":                                    "the join did not finish: No systemd here.",
+		"first\nlast\n": "the join did not finish: last",
+		"":              "the join did not finish: exit status 1",
+	} {
+		if err := explain(out, failed); err == nil || err.Error() != want {
+			t.Errorf("%q: %v, want %q", out, err, want)
+		}
+	}
+	if err := explain("  X  something it got past", nil); err != nil {
+		t.Errorf("a join that worked gave %v", err)
 	}
 }

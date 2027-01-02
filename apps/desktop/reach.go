@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/meshploy/apps/desktop/internal/join"
+	"github.com/meshploy/apps/desktop/internal/localport"
 	"github.com/meshploy/packages/client"
 )
 
@@ -125,8 +127,8 @@ func shareOf(s client.PortShare) Share {
 }
 
 // thisMachine is how this computer is named among a space's machines: its
-// node ID when /etc/meshploy/node.conf is readable (it is root's), else its
-// hostname, which it joined with.
+// node ID when /etc/meshploy/node.conf is readable (it is root's), else the
+// name it joined with.
 func (a *App) thisMachine() (id, name string) {
 	if b, err := os.ReadFile("/etc/meshploy/node.conf"); err == nil {
 		for _, line := range strings.Split(string(b), "\n") {
@@ -135,7 +137,7 @@ func (a *App) thisMachine() (id, name string) {
 			}
 		}
 	}
-	return id, a.hostname
+	return id, join.ThisNode(a.hostname)
 }
 
 // fromHere keeps the shares made from this computer.
@@ -198,6 +200,9 @@ type ShareForm struct {
 func (a *App) SharePort(ref SpaceRef, f ShareForm) (Share, error) {
 	if f.Port < 1 || f.Port > 65535 {
 		return Share{}, errors.New("a port is a number from 1 to 65535")
+	}
+	if err := localport.Check(f.Port); err != nil {
+		return Share{}, err
 	}
 	id, name := a.thisMachine()
 	node := id

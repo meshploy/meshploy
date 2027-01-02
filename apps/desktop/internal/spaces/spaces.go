@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -432,6 +433,17 @@ func Normalize(typed string) (string, error) {
 		return "", fmt.Errorf("%q is not a web address", typed)
 	}
 	return u.Scheme + "://" + u.Host, nil
+}
+
+// ConsoleOf is where the console of an install whose domain was typed answers:
+// console.<domain>. Empty for an address, a port or a name of the platform's.
+func ConsoleOf(base string) string {
+	u, err := url.Parse(base)
+	if err != nil || u.Port() != "" || net.ParseIP(u.Hostname()) != nil || !strings.Contains(u.Host, ".") ||
+		strings.HasPrefix(u.Host, "console.") || strings.HasPrefix(u.Host, "api.") {
+		return ""
+	}
+	return u.Scheme + "://console." + u.Host
 }
 
 func readJSON(path string, v any) error {

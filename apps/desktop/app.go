@@ -218,6 +218,13 @@ func (a *App) AddByAddress(typed, fingerprint string) (SpaceView, error) {
 		c.SetTransport(rt)
 	}
 	info, err := c.LoginInfo()
+	// The domain alone is what people remember: its console is at a name under it.
+	if console := spaces.ConsoleOf(base); err != nil && caPEM == "" && console != "" {
+		cc := client.New(console, "")
+		if i, cerr := cc.LoginInfo(); cerr == nil {
+			base, c, info, err = console, cc, i, nil
+		}
+	}
 	if err != nil {
 		var unknown x509.UnknownAuthorityError
 		if caPEM == "" && errors.As(err, &unknown) {

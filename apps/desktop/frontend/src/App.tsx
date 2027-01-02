@@ -583,7 +583,7 @@ function InstallDetail({ target, onError, askJoinFirst }: { target: Target; onEr
           <p>
             This computer joins {target.name}'s private network as a machine of yours, so its apps open by name from here.
             {target.local && " It also trusts the space's certificate authority for the whole computer."}
-            {check.keeps && ` ${capitalise(check.keeps)} stays connected.`} Your system asks for an administrator's password.
+            {check.keeps && ` ${capitalise(check.keeps)} stays connected.`} Your system asks you to allow it.
           </p>
           <div className="mt-3 flex gap-2">
             <button onClick={join} disabled={joining === "running"} className="btn-primary">
@@ -661,6 +661,12 @@ function endsIn(ends?: string) {
   const hours = Math.round(mins / 60)
   if (hours < 48) return `ends in ${hours} h`
   return `ends in ${Math.round(hours / 24)} days`
+}
+
+/** Extending gives a share a new end from now: what is left of it and 8 hours more, a share's most being 30 days. */
+function extended(ends: string) {
+  const left = Math.max(0, new Date(ends).getTime() - Date.now()) / 60_000
+  return `${Math.min(Math.round(left) + 8 * 60, 30 * 24 * 60)}m`
 }
 
 const ENGINE = { postgres: "PostgreSQL", mysql: "MySQL", redis: "Redis", mongodb: "MongoDB" } as Record<string, string>
@@ -768,7 +774,7 @@ function FromHereRow(props: { sh: Share; target: Target; space?: string; onChang
           {copied ? "Copied" : "Copy link"}
         </button>
         {sh.ends && (
-          <button className="btn-small" disabled={busy} onClick={() => act(() => app.ExtendShare(target.ref, sh.id, "8h", false))}>
+          <button className="btn-small" disabled={busy} onClick={() => act(() => app.ExtendShare(target.ref, sh.id, extended(sh.ends!), false))}>
             Extend
           </button>
         )}
@@ -1486,7 +1492,7 @@ function SharedSpaceRow({ account, space }: { account: Space; space: AccountSpac
           )}
           <p>
             This computer joins {space.name}'s private network as a machine of yours, and counts toward the space's computers.
-            {check.keeps && ` ${capitalise(check.keeps)} stays connected.`} Your system asks for an administrator's password.
+            {check.keeps && ` ${capitalise(check.keeps)} stays connected.`} Your system asks you to allow it.
           </p>
           <div className="mt-3 flex gap-2">
             <button onClick={join} disabled={joining === "running"} className="btn-primary">

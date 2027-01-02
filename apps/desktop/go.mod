@@ -6,7 +6,9 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/grandcat/zeroconf v1.0.0
 	github.com/meshploy/packages/client v0.0.0
+	github.com/miekg/dns v1.1.27
 	github.com/wailsapp/wails/v3 v3.1.0
+	golang.org/x/net v0.65.0
 )
 
 require (
@@ -15,9 +17,7 @@ require (
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
-	github.com/miekg/dns v1.1.27 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
-	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 )
