@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.34.0](https://github.com/meshploy/meshploy/compare/v0.33.0...v0.34.0) (2027-01-02)
+
+
+### Features
+
+* change a database's password everywhere it is used ([6ca8992](https://github.com/meshploy/meshploy/commit/6ca899293749adec7532db90935f469db6f932f6))
+* decide who can do what in one grid, and give access to production alone ([#78](https://github.com/meshploy/meshploy/issues/78)) ([446e6ed](https://github.com/meshploy/meshploy/commit/446e6edadf10bcdd62a4b4da7842290674e55b32))
+* **desktop:** Windows installer with WebView2, and update notices ([a987d71](https://github.com/meshploy/meshploy/commit/a987d7166de5d2aea61707c7a175b2498c746849))
+* keep projects apart in builds, network and registry ([15b770a](https://github.com/meshploy/meshploy/commit/15b770a69a0e87fe1feaf6fbef8224a2d0f77815))
+* **models:** download model files once and mount them in apps ([70e5ce8](https://github.com/meshploy/meshploy/commit/70e5ce88801cf7b15f002c618f3e1a63b72ae42f))
+* **models:** run a chat model as an API your apps can call ([79bf5c3](https://github.com/meshploy/meshploy/commit/79bf5c314ef58953bd20f0da1fd83009c57ee9e7))
+* **services:** check an app is ready before it takes traffic ([6588515](https://github.com/meshploy/meshploy/commit/6588515f92de9e61cdc90bc28f927e602e3dd878))
+* **services:** limit how many requests an app takes at a time ([25b391a](https://github.com/meshploy/meshploy/commit/25b391a9a6cdb67b68510d5ab425f2dd9efae296))
+* **services:** say when an app runs a version with a known hole ([a8ff4b3](https://github.com/meshploy/meshploy/commit/a8ff4b3bd8eab0a030e6afa43cf8a650c9aeb40a))
+* **services:** say when no machine has the memory an app asks for ([43b6be0](https://github.com/meshploy/meshploy/commit/43b6be0f365c2cfc5eb074007ab4773297c8d2ae))
+* upgrade the cluster's k3s, once each release has passed a full trial ([#81](https://github.com/meshploy/meshploy/issues/81)) ([52570e7](https://github.com/meshploy/meshploy/commit/52570e7ce1e08a42b5507da27782108a4fe85a8b))
+
+
+### Bug Fixes
+
+* **builder:** rebuild edited uploads and changed build variables ([0629f42](https://github.com/meshploy/meshploy/commit/0629f42cd050a7534eb604fc55664f9568262cc1))
+* **cli:** keep the edge config when an upgrade rolls back ([602fb33](https://github.com/meshploy/meshploy/commit/602fb3372209d5d74eeb06b77a5abf5425891e12))
+* **deploy:** a new version that never gets ready is a failed deploy ([42595a7](https://github.com/meshploy/meshploy/commit/42595a75339aa0ae282cb333f74b73b4503efee9))
+* **desktop:** join, find servers and share ports on Windows ([2e36538](https://github.com/meshploy/meshploy/commit/2e36538b556a3e5573167ebac13c813a0fcb83a2))
+* **edge:** keep query strings and headers out of Caddy's error log ([a7dcc1f](https://github.com/meshploy/meshploy/commit/a7dcc1f9a2b719082d06d2cdaed615f685d8ecfd))
+* **k8s:** stop a database before starting its replacement ([e18b396](https://github.com/meshploy/meshploy/commit/e18b396019c2d629116a82bd664c02bff0103856))
+* **models:** stop the old copy of a model before starting the new one ([20cb483](https://github.com/meshploy/meshploy/commit/20cb4831d3e904844420dfaf142a74128a97d227))
+* **proxy:** answer internal routes only to the mesh ([99d860a](https://github.com/meshploy/meshploy/commit/99d860a341dde5c080c59b085d42786b6f80cc3e))
+* **templates:** move the built-in pgAdmin to 9.20 ([7607a57](https://github.com/meshploy/meshploy/commit/7607a5712f7ce97153765c7e61e43c43650e26f0))
+* **uninstall:** remove k3s and leave the cluster on a worker ([63f900b](https://github.com/meshploy/meshploy/commit/63f900b342342123482531551143726dcf9c7562))
+* **web:** name the Meshploy app on its sign-in page ([79af597](https://github.com/meshploy/meshploy/commit/79af597dc722de525b40519eda188ab5980915a7))
+
 ## [0.33.0](https://github.com/meshploy/meshploy/compare/v0.32.0...v0.33.0) (2026-12-29)
 
 
