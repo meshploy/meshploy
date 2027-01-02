@@ -14,7 +14,7 @@
 #   Flags (append after a bare --):
 #     sudo bash -c "$(curl -fsSL URL)" _ --reinstall
 #     sudo bash -c "$(curl -fsSL URL)" _ --reinstall --wipe-data
-#     sudo bash -c "$(curl -fsSL URL)" _ --uninstall
+#     sudo bash -c "$(curl -fsSL URL)" _ --uninstall [--yes]
 #     sudo bash -c "$(curl -fsSL URL)" _ --cli-only   # install/update CLI binary only
 #     sudo bash -c "$(curl -fsSL URL)" _ --template   # prepare a provider's server image:
 #                                                     # setup runs on each server's first boot
@@ -44,9 +44,11 @@ DNS_MODE_FLAG=""
 AUTO=false
 PROVISION_TOKEN=""
 PROVISION_API=""
+UNINSTALL_ARGS=""
 for arg in "$@"; do
   case "$arg" in
     --uninstall)  MODE="uninstall" ;;
+    --yes)        UNINSTALL_ARGS="--yes" ;;
     --reinstall)  MODE="reinstall" ;;
     --wipe-data)  WIPE_DATA=true ;;
     --cli-only)   CLI_ONLY=true ;;
@@ -256,6 +258,6 @@ case "$MODE" in
     exec "$CLI_BIN" node install
     ;;
   uninstall)
-    exec "$CLI_BIN" node uninstall
+    exec "$CLI_BIN" node uninstall ${UNINSTALL_ARGS:+"$UNINSTALL_ARGS"}
     ;;
 esac

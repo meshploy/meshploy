@@ -40,17 +40,29 @@ done
 MESHPLOY_DIR="${MESHPLOY_DIR:-/opt/meshploy}"
 MESHPLOY_CLI="${MESHPLOY_CLI:-/usr/local/bin/meshploy}"
 
-# Auto-detect worker: no docker-compose.yml in deploy dir and k3s-agent is present
-if ! $WORKER && ! [[ -f "$MESHPLOY_DIR/docker-compose.yml" ]] && command -v k3s &>/dev/null && systemctl is-enabled k3s-agent &>/dev/null 2>&1; then
+# is_worker reports whether this machine joined someone else's gateway. The
+# deploy files say nothing: get.sh unpacks them on every machine. Only a gateway
+# or an edge has a .env beside them, and a machine on the mesh alone has no k3s,
+# so node.conf is what says it joined.
+is_worker() {
+  [[ -f "$MESHPLOY_DIR/.env" ]] && return 1
+  [[ -f "${NODE_CONF:-/etc/meshploy/node.conf}" || -f "${K3S_AGENT_UNIT:-/etc/systemd/system/k3s-agent.service}" ]]
+}
+if ! $WORKER && is_worker; then
   WORKER=true
 fi
 
+# What was asked about and kept, so the last line does not claim more than was
+# done.
+KEPT=false
 confirm() {
   # confirm <prompt> — skipped when --yes is passed
   if $YES; then return 0; fi
   echo -e -n "  ${BOLD}$1${RESET} [y/N]: "
   read -r yn
-  [[ "$yn" =~ ^[Yy]$ ]]
+  [[ "$yn" =~ ^[Yy]$ ]] && return 0
+  KEPT=true
+  return 1
 }
 
 # Meshploy's own mesh daemon (meshploy-tailscaled, on meshploy0) is what a
@@ -476,7 +488,11 @@ fi
 # ── Done ──────────────────────────────────────────────────────────────────────
 echo
 hr
-echo -e "  ${BOLD}${GREEN}✔  Meshploy uninstalled.${RESET}"
+if $KEPT; then
+  echo -e "  ${BOLD}${YELLOW}⚠  Meshploy is partly uninstalled: what you chose to keep is still here.${RESET}"
+else
+  echo -e "  ${BOLD}${GREEN}✔  Meshploy uninstalled.${RESET}"
+fi
 hr
 
 if $REINSTALL; then
