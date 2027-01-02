@@ -88,20 +88,23 @@ function Approve({ code, path, signIn }: { code: string; path: string; signIn: s
     )
   }
   const host = login.data!.host
+  // The desktop app signs in the same way, and names itself in the label.
+  const isApp = host.startsWith("Meshploy app on ")
+  const who = isApp ? `The ${host}` : `The terminal on ${host}`
   if (done) {
     return (
       <div className={card}>
         {done === "approved" ? (
           <Heading
             icon={<CheckCircle2 className="h-5 w-5 text-primary" />}
-            title="The CLI is signed in"
-            text={`The terminal on ${host} is signed in as you. You can close this tab and go back to it.`}
+            title={isApp ? "The Meshploy app is signed in" : "The CLI is signed in"}
+            text={`${who} is signed in as you. You can close this tab and go back to it.`}
           />
         ) : (
           <Heading
             icon={<XCircle className="h-5 w-5 text-muted-foreground" />}
             title="Denied"
-            text={`The terminal on ${host} was not signed in.`}
+            text={`${who} was not signed in.`}
           />
         )}
       </div>
@@ -111,11 +114,11 @@ function Approve({ code, path, signIn }: { code: string; path: string; signIn: s
     <div className={card}>
       <Heading
         icon={<TerminalSquare className="h-5 w-5 text-primary" />}
-        title="Sign in the Meshploy CLI"
-        text={<>A terminal on <span className="font-medium text-foreground">{host}</span> is asking to act as you.</>}
+        title={isApp ? "Sign in the Meshploy app" : "Sign in the Meshploy CLI"}
+        text={<>{isApp ? "The" : "A terminal on"} <span className="font-medium text-foreground">{host}</span> is asking to act as you.</>}
       />
       <div className="rounded-lg border border-border/60 bg-muted/20 px-4 py-3 text-center">
-        <p className="text-xs text-muted-foreground">Approve only if your terminal shows this code</p>
+        <p className="text-xs text-muted-foreground">Approve only if {isApp ? "the app" : "your terminal"} shows this code</p>
         <p className="mt-1 font-mono text-2xl font-semibold tracking-[0.2em] text-foreground">{login.data!.user_code}</p>
       </div>
       <p className="text-xs text-muted-foreground leading-relaxed">
