@@ -9,11 +9,15 @@ import (
 
 	"github.com/meshploy/apps/desktop/internal/account"
 	"github.com/meshploy/apps/desktop/internal/spaces"
+	"github.com/meshploy/apps/desktop/internal/update"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // trayEvery is how often the tray asks the spaces again by itself.
 const trayEvery = 5 * time.Minute
+
+// updateEvery is how often the app asks whether a newer version is out.
+const updateEvery = 24 * time.Hour
 
 // trayAsk bounds asking one space for its apps or workspaces.
 const trayAsk = 15 * time.Second
@@ -33,6 +37,11 @@ type trayMenu struct {
 	// which Quit offers to stop.
 	mu     sync.Mutex
 	shares []trayShare
+
+	// newer is the released version this one is behind, asked updateEvery.
+	// Only run reads and writes it, and build, which run calls.
+	newer   string
+	askedAt time.Time
 }
 
 // trayShare is a share from this computer, and the space it is in.
@@ -67,6 +76,13 @@ func (t *trayMenu) run(ctx context.Context) {
 	defer tick.Stop()
 	for {
 		entries := t.gather(ctx)
+		if time.Since(t.askedAt) > updateEvery {
+			// Not known is not said: a computer that is offline asks again
+			// the next time the menu is built.
+			if v, err := update.Newer(ctx, update.Releases, version); err == nil {
+				t.newer, t.askedAt = v, time.Now()
+			}
+		}
 		menu := t.build(entries)
 		application.InvokeAsync(func() { t.tray.SetMenu(menu) })
 		select {
@@ -195,6 +211,9 @@ func workspaceLabel(w account.Workspace) string {
 func (t *trayMenu) build(entries []trayEntry) *application.Menu {
 	m := t.app.NewMenu()
 	m.Add("Open Meshploy").OnClick(func(*application.Context) { t.show() })
+	if t.newer != "" {
+		m.Add("Version " + t.newer + " is out: download it").OnClick(func(*application.Context) { openURL(update.Page) })
+	}
 	if len(entries) > 0 {
 		m.AddSeparator()
 	}

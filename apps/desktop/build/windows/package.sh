@@ -20,14 +20,15 @@ WINRES="github.com/tc-hib/go-winres@v0.3.3"
 # The icon, the manifest (high-DPI aware, current controls) and the version
 # shown in the file's properties go into the exe as a resource Go links in.
 rm -f rsrc_windows_*.syso
-GOWORK=off go run "$WINRES" simply --arch amd64 --icon build/windows/icon.ico --manifest gui \
-  --product-name Meshploy --file-description "Meshploy" --copyright "Meshploy" \
-  --product-version "$VERSION4" --file-version "$VERSION4" --original-filename meshploy-desktop.exe
+# The icon is there twice: Wails loads the window's from 32512 and a dialog's
+# from 3.
+GOWORK=off go run "$WINRES" make --arch amd64 --in build/windows/winres.json \
+  --product-version "$VERSION4" --file-version "$VERSION4"
 trap 'rm -f rsrc_windows_*.syso' EXIT
 
 mkdir -p "$OUT" build/dist
 GOWORK=off GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags production -trimpath \
-  -ldflags="-s -w -H windowsgui" -o "$OUT/meshploy-desktop.exe" .
+  -ldflags="-s -w -X main.version=$VERSION -H windowsgui" -o "$OUT/meshploy-desktop.exe" .
 
 cp ../../LICENSE "$OUT/LICENSE.txt"
 cp ../../TRADEMARK.md "$OUT/TRADEMARK.md"

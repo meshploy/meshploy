@@ -24,7 +24,7 @@ NFPM="github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0"
 BIN="build/bin/linux-$ARCH/meshploy-desktop"
 mkdir -p "$(dirname "$BIN")" build/dist
 GOWORK=off CGO_ENABLED=1 go build -tags gtk3,production -trimpath \
-  -ldflags="-s -w" -o "$BIN" .
+  -ldflags="-s -w -X main.version=$VERSION" -o "$BIN" .
 
 # The packages take the binary from one place, whichever machine built it,
 # and the notices for what it bundles beside it.

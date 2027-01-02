@@ -36,6 +36,8 @@ Plan: `internal-docs/plans/upcoming/desktop-app.md`.
   (`join_space`): the account plane has the pool mint it for the person, so
   the computer is theirs there, on the network only, and counts toward the
   space's computers.
+- `internal/update`: once a day, whether a newer version is released; the
+  tray's menu then offers its page. Nothing installs itself.
 - `internal/join`: the console's per-system join script, run with
   administrator rights after the person asks (pkexec, the macOS
   administrator prompt, UAC); the token travels in a private file, never on a
@@ -144,8 +146,8 @@ high-DPI manifest and the version go into the exe through `go-winres`.
 The installer (`build/windows/installer.nsi`) installs for the person running
 it, in `%LOCALAPPDATA%\Programs\Meshploy`, with no administrator: joining the
 mesh asks for that when it is done. It adds a Start menu entry and an entry in
-Installed apps, closes a running copy before upgrading it, and stops if
-WebView2, which draws the window, is missing. Uninstalling removes the app and
+Installed apps, closes a running copy before upgrading it, and gets
+Microsoft's WebView2, which draws the window, when it is missing. Uninstalling removes the app and
 its start-at-login entry, and keeps the spaces signed in to.
 
 ## Releases
@@ -172,6 +174,7 @@ needs GTK and WebKitGTK's development files, which CI's checks do not have.
 - Signing: an Apple Developer ID with notarisation, a Windows code-signing
   certificate. Until the installer is signed, Windows SmartScreen warns
   before running it.
-- Not yet run on a real Mac or Windows machine.
+- Not yet run on a real Mac. On Windows 11 (amd64) it is tested in a virtual
+  machine; finding servers on the network has not been tried there.
 - Windows on Arm runs the amd64 build through emulation; there is no arm64
   one yet.

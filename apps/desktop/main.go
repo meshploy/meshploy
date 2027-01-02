@@ -29,6 +29,10 @@ var trayIcon []byte
 //go:embed build/tray-template.png
 var trayTemplate []byte
 
+// version is this build's, set by the packaging scripts; empty in a build made
+// by hand.
+var version string
+
 // appID is the app's id on every system: its desktop entry and icon on
 // Linux, its single-instance name everywhere.
 const appID = "com.meshploy.desktop"
@@ -93,7 +97,9 @@ func main() {
 		MinHeight:        520,
 		URL:              "/",
 		BackgroundColour: application.NewRGB(14, 20, 17),
-		Hidden:           slices.Contains(os.Args[1:], hiddenFlag),
+		// The app is dark whatever the system's theme, its title bar too.
+		Windows: application.WindowsWindow{Theme: application.Dark},
+		Hidden:  slices.Contains(os.Args[1:], hiddenFlag),
 	})
 	// Closing hides the window; the app keeps running in the tray.
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
