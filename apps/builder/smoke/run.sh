@@ -120,9 +120,10 @@ expect() {
 # An uploaded folder: stored as a blob in the registry, as the API stores it,
 # and fetched by the build instead of a clone.
 upload_build() {
-    local dest="$1"
-    log "Uploading dockerfile/ as a folder"
-    tar -czf "${WORK}/upload.tar.gz" -C "${HERE}/app/dockerfile" .
+    local builder="$1" from="$2" dest="$3" want="$4"
+    log "Uploading ${from##*/}/ as a folder"
+    # Without the files' dates, as the CLI and the console pack a folder.
+    tar --mtime=@0 -czf "${WORK}/upload.tar.gz" -C "${from}" .
     local digest location
     digest="sha256:$(sha256sum "${WORK}/upload.tar.gz" | cut -d' ' -f1)"
     location="$(curl -fsS -D - -o /dev/null -X POST "http://${REGISTRY}/v2/smoke/upload-source/blobs/uploads/" \
@@ -131,19 +132,28 @@ upload_build() {
     curl -fsS -X PUT -H "Content-Type: application/octet-stream" --data-binary "@${WORK}/upload.tar.gz" \
         "${location}$([[ "${location}" == *\?* ]] && echo '&' || echo '?')digest=${digest}" >/dev/null \
         || fail "could not store the folder in the registry"
-    log "Building the uploaded folder with dockerfile, ${MODE}"
+    log "Building the uploaded folder with ${builder}, ${MODE}"
     # shellcheck disable=SC2046
     docker run --rm --network host $(as) $(caches) \
         -e HOME="$(home)" \
         -e SOURCE_URL="http://${REGISTRY}/v2/smoke/upload-source/blobs/${digest}" \
         -e SOURCE_DIGEST="${digest}" \
-        -e SOURCE_NAME=dockerfile \
-        -e BUILDER=dockerfile \
+        -e SOURCE_NAME="${from##*/}" \
+        -e BUILDER="${builder}" \
         -e IMAGE_DEST="${dest}" \
         -e REGISTRY_HOST="${REGISTRY}" \
         -e BUILD_ENV_VARS="GREETING=from-an-upload" \
-        "${IMAGE}" || fail "dockerfile build of the uploaded folder, ${MODE}"
-    expect "${dest}" "dockerfile build says from-an-upload"
+        "${IMAGE}" || fail "${builder} build of the uploaded folder, ${MODE}"
+    expect "${dest}" "${want}"
+}
+
+# A folder uploaded again with an edit that leaves a file's size as it was: the
+# new file is built, not the last one from the cache.
+upload_edited() {
+    local builder="$1" file="$2"
+    cp -r "${HERE}/app/${builder}" "${WORK}/edited-${builder}-${MODE}"
+    sed -i 's/build says/build said/' "${WORK}/edited-${builder}-${MODE}/${file}"
+    upload_build "${builder}" "${WORK}/edited-${builder}-${MODE}" "${REGISTRY}/smoke/edited-${builder}-${MODE}:ci" "${builder} build said from-an-upload"
 }
 
 all_builds() {
@@ -160,7 +170,11 @@ all_builds() {
     build nixpacks railpack "${REGISTRY}/smoke/retired-${MODE}:ci"
     expect "${REGISTRY}/smoke/retired-${MODE}:ci" "railpack build says from-a-build-arg"
 
-    upload_build "${REGISTRY}/smoke/uploaded-${MODE}:ci"
+    for builder in dockerfile railpack; do
+        upload_build "${builder}" "${HERE}/app/${builder}" "${REGISTRY}/smoke/uploaded-${builder}-${MODE}:ci" "${builder} build says from-an-upload"
+    done
+    upload_edited dockerfile main.go
+    upload_edited railpack index.js
 }
 
 MODE=root CACHE=root all_builds

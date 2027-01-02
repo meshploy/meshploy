@@ -122,7 +122,9 @@ fetch_upload() {
         die "The uploaded folder has a link leading out of it"
     fi
     mkdir -p "${WORKDIR}"
-    tar -xzf "${archive}" -C "${WORKDIR}" --no-same-owner
+    # -m: the files are packed without their dates, and BuildKit takes a file
+    # of the same size and date as the last build's for the same file.
+    tar -xzmf "${archive}" -C "${WORKDIR}" --no-same-owner
     rm -f "${archive}"
     cd "${WORKDIR}"
     log "Unpacked $(find . -type f | wc -l) files"
@@ -464,6 +466,9 @@ case "${BUILDER}" in
   If the app is in a folder of the repository rather than at its root, build from that folder."
     fi
 
+    # BuildKit leaves a secret's value out of what it caches a step by, so a
+    # changed variable alone would hand back the last build's result.
+    SECRETS_HASH="$(printf '%s' "${BUILD_ENV_VARS:-}" | sha256sum | cut -d' ' -f1)"
     log "Building and pushing via BuildKit frontend → ${IMAGE_DEST}"
     buildctl build \
         --frontend=gateway.v0 \
@@ -472,6 +477,7 @@ case "${BUILDER}" in
         --local dockerfile="${BUILD_DIR}" \
         --output "type=image,name=${IMAGE_DEST},push=true,registry.insecure=true" \
         --progress plain \
+        --opt build-arg:secrets-hash="${SECRETS_HASH}" \
         "${RAILPACK_SECRET_FLAGS[@]+"${RAILPACK_SECRET_FLAGS[@]}"}"
     ;;
 
